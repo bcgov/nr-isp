@@ -115,18 +115,21 @@ public class MillService {
   }
 
   /**
-   * Returns false when no mill has the ID. {@code MILL_AUDIT} records inserts and updates only,
-   * so the log line is the record of who deleted a mill.
+   * Deletes the mill and records the deletion in {@code MILL_AUDIT}. Returns false when no mill has
+   * the ID. The {@code MREP_MILL_FK} foreign key refuses to delete a mill that has sales summary
+   * reports; the exception rolls the audit row back with the rest of the transaction.
    *
    * @param username IDIR username of the user deleting the mill
    */
   @Transactional
   public boolean deleteMill(long millId, String username) {
-    boolean deleted = millRepository.deleteById(millId) > 0;
-    if (deleted) {
-      log.info("Deleted mill ID {} for {}", millId, username);
+    if (millRepository.lockById(millId).isEmpty()) {
+      return false;
     }
-    return deleted;
+    millRepository.insertDeleteAudit(millId, username);
+    millRepository.deleteById(millId);
+    log.info("Deleted mill ID {} for {}", millId, username);
+    return true;
   }
 
   @Transactional(readOnly = true)

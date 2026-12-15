@@ -16,7 +16,8 @@ import org.springframework.stereotype.Repository;
 
 /**
  * The {@code THE.MILL} table. The SQL names the schema so it does not depend on public synonyms
- * resolving to it. The {@code MILL_B_I_U} trigger writes {@code MILL_AUDIT}.
+ * resolving to it. The {@code MILL_B_I_U} trigger writes {@code MILL_AUDIT} for inserts and
+ * updates; {@link #insertDeleteAudit} writes it for deletes.
  */
 @Repository
 @Profile("oracle")
@@ -85,8 +86,44 @@ public class MillRepository {
         parameters(mill));
   }
 
+  /** The mill with this ID, locked until the transaction ends so no one else changes it meanwhile. */
+  public Optional<Mill> lockById(long millId) {
+    return jdbcTemplate
+        .query(
+            "SELECT " + COLUMNS + " FROM THE.MILL WHERE MILL_ID = :millId FOR UPDATE",
+            Map.of("millId", millId),
+            MillRepository::mapRow)
+        .stream()
+        .findFirst();
+  }
+
+  /**
+   * Records the deletion of a mill in {@code MILL_AUDIT}, which the {@code MILL_B_I_U} trigger
+   * covers only for inserts and updates. Call it just before deleting the row, in the same
+   * transaction, so a delete the database refuses leaves no audit row behind.
+   *
+   * <p>The row is a snapshot of the mill being deleted, with the time of the deletion in {@code
+   * ENTRY_TIMESTAMP} and the deleting user in {@code UPDATE_USERID}. That is the shape of the {@code
+   * DELETE} rows already in the table, so readers such as report R10 treat every deletion alike.
+   * {@code MAUD_SEQ} is used as it is, as the trigger uses it: no writer allocates audit IDs in
+   * blocks.
+   */
+  public void insertDeleteAudit(long millId, String username) {
+    jdbcTemplate.update(
+        "INSERT INTO THE.MILL_AUDIT (MILL_AUDIT_ID, AUDIT_ACTION, MILL_ID, MILL_NUMBER, MILL_NAME, "
+            + "ISP_SELL_PRICE_ZONE_CODE, CLIENT_NUMBER, CLIENT_LOCN_CODE, EFFECTIVE_DATE, "
+            + "EXPIRY_DATE, COMMENTS, REVISION_COUNT, ENTRY_USERID, ENTRY_TIMESTAMP, "
+            + "UPDATE_USERID, UPDATE_TIMESTAMP) "
+            + "SELECT THE.MAUD_SEQ.NEXTVAL, 'DELETE', MILL_ID, MILL_NUMBER, MILL_NAME, "
+            + "ISP_SELL_PRICE_ZONE_CODE, CLIENT_NUMBER, CLIENT_LOCN_CODE, EFFECTIVE_DATE, "
+            + "EXPIRY_DATE, COMMENTS, REVISION_COUNT, ENTRY_USERID, CURRENT_TIMESTAMP, "
+            + ":username, UPDATE_TIMESTAMP FROM THE.MILL WHERE MILL_ID = :millId",
+        Map.of("millId", millId, "username", username));
+  }
+
   public int deleteById(long millId) {
-    return jdbcTemplate.update("DELETE FROM THE.MILL WHERE MILL_ID = :millId", Map.of("millId", millId));
+    return jdbcTemplate.update(
+        "DELETE FROM THE.MILL WHERE MILL_ID = :millId", Map.of("millId", millId));
   }
 
   private static MapSqlParameterSource parameters(Mill mill) {

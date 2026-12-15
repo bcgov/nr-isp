@@ -6,8 +6,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
 import ca.bc.gov.nrs.isp.dto.Mill;
+import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -115,6 +119,48 @@ class MillRepositoryTest {
     assertThat(repository.deleteById(1)).isEqualTo(1);
     assertThat(repository.deleteById(1)).isZero();
     assertThat(repository.findAll()).isEmpty();
+  }
+
+  @Test
+  void locksAMillByIdAndFindsNoneForAnUnknownId() {
+    repository.insert(mill(1, 100, "Alpha Mill", "JSMITH"));
+
+    assertThat(repository.lockById(1)).get().extracting(Mill::millName).isEqualTo("Alpha Mill");
+    assertThat(repository.lockById(2)).isEmpty();
+  }
+
+  @Test
+  void recordsADeletionAsASnapshotOfTheMillWithTheDeletingUser() {
+    repository.insert(mill(1, 100, "Alpha Mill", "JSMITH"));
+    repository.update(mill(1, 100, "Renamed Mill", "BJONES"));
+    Mill beforeDelete = repository.lockById(1).orElseThrow();
+
+    repository.insertDeleteAudit(1, "CDELETE");
+
+    List<Map<String, Object>> audit =
+        database.jdbc.queryForList("SELECT * FROM THE.MILL_AUDIT", Map.of());
+    assertThat(audit).hasSize(1);
+    Map<String, Object> row = audit.get(0);
+    assertThat(row)
+        .containsEntry("MILL_AUDIT_ID", BigDecimal.ONE)
+        .containsEntry("AUDIT_ACTION", "DELETE")
+        .containsEntry("MILL_ID", BigDecimal.ONE)
+        .containsEntry("MILL_NUMBER", BigDecimal.valueOf(100))
+        .containsEntry("MILL_NAME", "Renamed Mill")
+        .containsEntry("CLIENT_NUMBER", "00012345")
+        .containsEntry("CLIENT_LOCN_CODE", "01")
+        .containsEntry("COMMENTS", "Note")
+        .containsEntry("REVISION_COUNT", BigDecimal.valueOf(2))
+        .containsEntry("ENTRY_USERID", "JSMITH")
+        .containsEntry("UPDATE_USERID", "CDELETE");
+    assertThat(((Timestamp) row.get("EFFECTIVE_DATE")).toLocalDateTime().toLocalDate())
+        .isEqualTo(EFFECTIVE);
+    assertThat(((Timestamp) row.get("EXPIRY_DATE")).toLocalDateTime().toLocalDate())
+        .isEqualTo(OPEN);
+    assertThat(((Timestamp) row.get("UPDATE_TIMESTAMP")).toInstant())
+        .isEqualTo(beforeDelete.updateTimestamp().toInstant());
+    assertThat(((Timestamp) row.get("ENTRY_TIMESTAMP")).toInstant())
+        .isCloseTo(Instant.now(), within(1, MINUTES));
   }
 
   @Test
