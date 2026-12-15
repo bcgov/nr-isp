@@ -215,7 +215,11 @@ class ChipLineValidatorTest {
     void keepsTheAverageUnitPriceOfAConvertedVolumeThatRoundsToZero() {
       DerivedChipLine derived =
           derive(
-              chipLine().rollupSpeciesOnly("CE").unitOfMeasure("M3").volume("0.001").amount("0.10"));
+              chipLine()
+                  .rollupSpeciesOnly("CE")
+                  .unitOfMeasure("M3")
+                  .volume("0.001")
+                  .amount("0.10"));
 
       assertThat(derived.convertedVolume()).isEqualTo(new BigDecimal("0.000"));
       assertThat(derived.averageUnitPrice()).isEqualTo(new BigDecimal("283.17"));
@@ -310,8 +314,8 @@ class ChipLineValidatorTest {
     }
 
     /**
-     * Provisional (D-09j). The original took whichever factor the database returned first and
-     * raised CHIP_DEST, the flag for destination OTH.
+     * Provisional (D-09j). Any one of the factors could be the wrong one, so none is used, and
+     * CHIP_DEST keeps its one meaning: destination OTH.
      */
     @Test
     void mustHaveOnlyOneConversionFactor() {
@@ -421,7 +425,8 @@ class ChipLineValidatorTest {
       DerivedChipLine derived = derive(chipLine().species("SP").rollupSpecies("ZZ"));
 
       assertThat(messages(derived))
-          .containsExactly("Rollup species ZZ is not a valid chip rollup species code on 2026-10-31.");
+          .containsExactly(
+              "Rollup species ZZ is not a valid chip rollup species code on 2026-10-31.");
       assertThat(codes(derived)).containsExactly("CHIP_ROLLUP_SPECIES_INVALID");
       assertThat(derived.chipRollupCode()).isNull();
       assertThat(facts.questionsAsked()).doesNotContain("findChipRollupCodesOfSpecies");
@@ -435,7 +440,7 @@ class ChipLineValidatorTest {
           .containsExactly("CHIP_SPECIES_INVALID", "CHIP_ROLLUP_SPECIES_INVALID");
     }
 
-    /** The original stored no rollup, or the species code if it happened to be a rollup code. */
+    /** Without a rollup species the line has no price range and no place in the chip totals. */
     @Test
     void aSpeciesAloneMustRollUpToSomething() {
       facts.treeSpeciesCodes.add("PL");
@@ -451,7 +456,7 @@ class ChipLineValidatorTest {
       assertThat(facts.questionsAsked()).doesNotContain("findChipPriceRanges");
     }
 
-    /** The original stored whichever rollup species the database returned first. */
+    /** Any one of the rollup species could be the wrong one, so none is guessed. */
     @Test
     void aSpeciesAloneMustRollUpToOnlyOneRollupSpecies() {
       facts.chipRollupCodesBySpecies.put("SP", Set.of("WW", "CE"));
@@ -618,7 +623,7 @@ class ChipLineValidatorTest {
       assertThat(derived.chipDestinationId()).isNull();
     }
 
-    /** The original stored the first destination row with the code, of any date. */
+    /** The stored destination must be the one record in effect for the report month. */
     @Test
     void mustBeInEffectOnlyOnce() {
       facts.destinationIdsByCode.put("OTH", List.of(502L, 503L));
@@ -652,7 +657,8 @@ class ChipLineValidatorTest {
 
       DerivedChipLine accented =
           derive(chipLine().destinationCode("OTH").destinationDescription("é".repeat(61)));
-      assertThat(codes(accented)).containsExactly("CHIP_DEST", "CHIP_DESTINATION_DESCRIPTION_TOO_LONG");
+      assertThat(codes(accented))
+          .containsExactly("CHIP_DEST", "CHIP_DESTINATION_DESCRIPTION_TOO_LONG");
       assertThat(messages(accented).get(1)).contains("it takes 122 bytes");
     }
 
@@ -753,8 +759,10 @@ class ChipLineValidatorTest {
 
     @Test
     void negativeValuesAreFlaggedWithTheirOwnMessages() {
-      assertThat(
-              derive(chipLine().rollupSpeciesOnly("CE").volume("-1.000").amount("-1.00")).findings())
+      DerivedChipLine derived =
+          derive(chipLine().rollupSpeciesOnly("CE").volume("-1.000").amount("-1.00"));
+
+      assertThat(derived.findings())
           .extracting(MillReportFinding::code, MillReportFinding::message)
           .containsExactly(
               tuple("NEG_VOL", "Volume is less than 0. Please verify."),
@@ -799,7 +807,7 @@ class ChipLineValidatorTest {
     }
   }
 
-  /** Derived values must fit the columns too: the original failed on insert. */
+  /** Derived values must fit their columns too, or the line could not be stored. */
   @Nested
   class DerivedValueColumns {
 
