@@ -60,12 +60,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const value = useMemo<AuthContextType>(() => {
     const roles = user?.roles ?? []
+    const hasAnyRole = roles.length > 0
     return {
       status,
       user,
       isConfigured: isOidcConfigured(),
-      hasAnyRole: roles.length > 0,
+      hasAnyRole,
       isAdmin: roles.includes('ISP_ADMIN'),
+      // The API grants staff roles only to IDIR and client grants only to Business BCeID, so a user
+      // never has both; staff pages win if a misconfiguration ever produced both.
+      isSubmitter: !hasAnyRole && (user?.clientNumbers ?? []).length > 0,
       login: startOidcLogin,
       logout: () => endOidcSession(),
       refresh,

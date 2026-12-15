@@ -13,7 +13,7 @@ import { fetchApiStatus, fetchSessionUser } from '@/service/session-service'
 import { apiGetJson } from '@/service/api-service'
 import type * as ApiService from '@/service/api-service'
 import type * as OidcService from '@/service/oidc-service'
-import { approver, authValue, renderWithProviders } from '@/__tests__/test-utils'
+import { approver, authValue, renderWithProviders, submitter } from '@/__tests__/test-utils'
 
 vi.mock('@/service/oidc-service', async (importOriginal) => ({
   ...(await importOriginal<typeof OidcService>()),
@@ -91,6 +91,18 @@ describe('pages', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Log out' }))
 
     expect(auth.logout).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['IDIR', approver, /IDIR account does not have an ISP role/],
+    ['Business BCeID', submitter, /Business BCeID account is not authorized/],
+  ])('tells a %s user without access how to get it and who is signed in', (_name, user, text) => {
+    renderWithProviders(<NoAccess />, {
+      auth: authValue({ status: 'signed-in', user: { ...user, roles: [], clientNumbers: [] } }),
+    })
+
+    expect(screen.getByText(text)).toBeInTheDocument()
+    expect(screen.getByText(new RegExp(`logged in as ${user.username}`))).toBeInTheDocument()
   })
 
   it('mounts the router', () => {
