@@ -40,6 +40,36 @@ public interface LumberReferenceFacts {
   Optional<LumberGrade> findLumberGrade(String lumberGradeCode, LocalDate referenceDate);
 
   /**
+   * Whether non-CLS lumber may be reported in this volume unit.
+   *
+   * @param volumeUnitOfMeasure the unit as submitted
+   */
+  boolean isVolumeUnitAllowedForNonClsLumber(String volumeUnitOfMeasure, LocalDate referenceDate);
+
+  /**
+   * Whether a lumber finish type is in effect.
+   *
+   * @param lumberFinishTypeCode the finish as submitted
+   */
+  boolean isLumberFinishTypeInEffect(String lumberFinishTypeCode, LocalDate referenceDate);
+
+  /**
+   * Finds every conversion factor in effect for non-CLS lumber of this volume unit and finish
+   * whose thickness and width ranges include the given size. A range limit that is not set leaves
+   * that side open; set limits are inclusive.
+   *
+   * @param thickness thickness in whole millimetres
+   * @param width width in whole millimetres
+   * @return the matching factors, in any order; empty when none matches
+   */
+  List<LumberConversionFactor> findNonClsConversionFactors(
+      String volumeUnitOfMeasure,
+      String lumberFinishTypeCode,
+      int thickness,
+      int width,
+      LocalDate referenceDate);
+
+  /**
    * Finds the ranges in effect for the average price of CLS lumber of one species and grade sold
    * from a selling price zone. There is normally one; when there are several, a price outside any
    * of them is flagged.
@@ -51,6 +81,15 @@ public interface LumberReferenceFacts {
       long ispTreeSpeciesId,
       String lumberGradeCode,
       LocalDate referenceDate);
+
+  /**
+   * Finds the ranges in effect for the average price of non-CLS lumber of one species sold from a
+   * selling price zone, with the same meaning as {@link #findClsUnitPriceRanges}.
+   *
+   * @return the ranges, empty when none is set for this combination
+   */
+  List<LumberUnitPriceRange> findNonClsUnitPriceRanges(
+      String sellPriceZoneCode, long ispTreeSpeciesId, LocalDate referenceDate);
 
   /** What a species code names on the reference date. */
   sealed interface LumberSpecies {
@@ -79,6 +118,14 @@ public interface LumberReferenceFacts {
    *     not, or when the grade has no rollup in effect
    */
   record LumberGrade(String randomLengthsRollupProductCode, String studsRollupProductCode) {}
+
+  /**
+   * How a non-CLS volume converts to thousand board feet.
+   *
+   * @param ispLumberVolConvFactorId the volume code stored on the line
+   * @param conversionFactor what the submitted volume is multiplied by
+   */
+  record LumberConversionFactor(String ispLumberVolConvFactorId, BigDecimal conversionFactor) {}
 
   /**
    * Expected average price per unit of converted volume, inclusive at both ends.

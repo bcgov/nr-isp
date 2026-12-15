@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import ca.bc.gov.nrs.isp.millreportvalidation.DerivedLumberLine.LumberGroup;
+import ca.bc.gov.nrs.isp.millreportvalidation.LumberReferenceFacts.LumberConversionFactor;
 import ca.bc.gov.nrs.isp.millreportvalidation.LumberReferenceFacts.LumberGrade;
 import ca.bc.gov.nrs.isp.millreportvalidation.LumberReferenceFacts.LumberSpecies;
 import ca.bc.gov.nrs.isp.millreportvalidation.LumberReferenceFacts.LumberUnitPriceRange;
@@ -24,9 +25,12 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -37,8 +41,9 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.util.unit.DataSize;
 
 /**
- * Lumber line rules. Unless a test says otherwise, the report is for October 2026 from a mill in
- * selling price zone Z1, and the reference data is assumed: synthetic, not production.
+ * Lumber line rules for CLS and non-CLS lines. Unless a test says otherwise, the report is for
+ * October 2026 from a mill in selling price zone Z1, and the reference data is assumed:
+ * synthetic, not production.
  */
 class LumberLineValidatorTest {
 
@@ -47,6 +52,7 @@ class LumberLineValidatorTest {
   private static final long SP = 17L;
   private static final long FI = 9L;
   private static final long CE = 6L;
+  private static final long WH = 20L;
 
   private final LumberLineValidator validator = new LumberLineValidator();
   private final AssumedLumberReferenceFacts facts = new AssumedLumberReferenceFacts();
@@ -82,6 +88,10 @@ class LumberLineValidatorTest {
                 LumberLineValidator.LUMBER_WIDTH_REQUIRED,
                 LumberLineValidator.LUMBER_WIDTH_INVALID,
                 LumberLineValidator.LUMBER_CLS_VOLUME_UNIT_INVALID,
+                LumberLineValidator.LUMBER_VOLUME_UNIT_REQUIRED,
+                LumberLineValidator.LUMBER_NON_CLS_VOLUME_UNIT_NOT_ALLOWED,
+                LumberLineValidator.LUMBER_FINISH_TYPE_REQUIRED,
+                LumberLineValidator.LUMBER_FINISH_TYPE_NOT_IN_EFFECT,
                 LumberLineValidator.LUMBER_VOLUME_OUT_OF_RANGE,
                 LumberLineValidator.LUMBER_AMOUNT_OUT_OF_RANGE,
                 LumberLineValidator.LUMBER_CONVERTED_VOLUME_TOO_LARGE,
@@ -105,6 +115,10 @@ class LumberLineValidatorTest {
             "LUMBER_WIDTH_REQUIRED",
             "LUMBER_WIDTH_INVALID",
             "LUMBER_CLS_VOLUME_UNIT_INVALID",
+            "LUMBER_VOLUME_UNIT_REQUIRED",
+            "LUMBER_NON_CLS_VOLUME_UNIT_NOT_ALLOWED",
+            "LUMBER_FINISH_TYPE_REQUIRED",
+            "LUMBER_FINISH_TYPE_NOT_IN_EFFECT",
             "LUMBER_VOLUME_OUT_OF_RANGE",
             "LUMBER_AMOUNT_OUT_OF_RANGE",
             "LUMBER_CONVERTED_VOLUME_TOO_LARGE",
@@ -126,7 +140,12 @@ class LumberLineValidatorTest {
                 LumberLineValidator.FLAG_NEGATIVE_VOLUME,
                 LumberLineValidator.FLAG_NEGATIVE_AMOUNT,
                 LumberLineValidator.FLAG_CLS_PRICE_ABOVE_RANGE,
-                LumberLineValidator.FLAG_CLS_PRICE_BELOW_RANGE))
+                LumberLineValidator.FLAG_CLS_PRICE_BELOW_RANGE,
+                LumberLineValidator.FLAG_NON_CLS_THICKNESS_ABOVE_MAXIMUM,
+                LumberLineValidator.FLAG_NON_CLS_WIDTH_ABOVE_MAXIMUM,
+                LumberLineValidator.FLAG_NO_SINGLE_CONVERSION_FACTOR,
+                LumberLineValidator.FLAG_NON_CLS_PRICE_ABOVE_RANGE,
+                LumberLineValidator.FLAG_NON_CLS_PRICE_BELOW_RANGE))
         .containsExactly(
             "GRD_OT",
             "GRD1",
@@ -138,7 +157,12 @@ class LumberLineValidatorTest {
             "NEG_VOL",
             "NEG_AMT",
             "CLS_RNG_H",
-            "CLS_RNG_L")
+            "CLS_RNG_L",
+            "MAX_THK_NC",
+            "MAX_WID_NC",
+            "CONVERT",
+            "NC_RNG_H",
+            "NC_RNG_L")
         .allMatch(messageName -> messageName.length() <= 10);
   }
 
@@ -185,6 +209,163 @@ class LumberLineValidatorTest {
                   "X1-INV-0101"),
               clsDerived(
                   2, 29, SP, "EC", null, "S", 2, 4, "40.250", "12880.00", "40.250", "320.00"));
+    }
+
+    @Test
+    void fixture02NonClsOnlyConvertsTheFirstLineAndLeavesTheSecondForStaff() {
+      LumberLineValidationResult result = validateFixture("02-non-cls-only.xml");
+
+      assertThat(result.derivedLumberLines())
+          .containsExactly(
+              nonClsDerived(
+                  1, 18, SP, "3E", 38, 89, "MBM", "D", "24.000", "13500.00", "35.801", "377.09"),
+              nonClsDerived(2, 28, SP, null, 50, 120, "M3", "R", "3.500", "1200.00", null, null));
+      assertThat(result.findings())
+          .extracting(
+              MillReportFinding::kind,
+              MillReportFinding::code,
+              MillReportFinding::xmlLineNumber,
+              MillReportFinding::submittedDetail,
+              MillReportFinding::message)
+          .containsExactly(
+              tuple(
+                  Kind.REVIEW_FLAG,
+                  "NC_RNG_L",
+                  18,
+                  lumberDetail(1),
+                  "Average price 377.09 is below the expected range of 400.00 to 1200.00 for this"
+                      + " species. Staff will review it before approving the report."),
+              tuple(
+                  Kind.REVIEW_FLAG,
+                  "CONVERT",
+                  28,
+                  lumberDetail(2),
+                  "No conversion factor matches volume unit M3, finish R, thickness 50 mm and"
+                      + " width 120 mm. Staff will complete the converted volume and average price"
+                      + " before approving the report."));
+    }
+
+    @Test
+    void fixture04MixedDerivesEveryLumberLineWithItsFlags() {
+      LumberLineValidationResult result = validateFixture("04-mixed-with-flags.xml");
+
+      assertThat(result.derivedLumberLines())
+          .containsExactly(
+              clsDerived(
+                  1,
+                  18,
+                  SP,
+                  "2B",
+                  "Synthetic premium",
+                  "R",
+                  2,
+                  4,
+                  "80.000",
+                  "76000.00",
+                  "80.000",
+                  "950.00"),
+              nonClsDerived(
+                  2, 29, FI, "3E", 38, 89, "MBM", "D", "10.000", "9000.00", "14.917", "603.34"),
+              clsDerived(
+                  3,
+                  39,
+                  CE,
+                  "OT",
+                  "Synthetic mixed grade",
+                  "R",
+                  1,
+                  6,
+                  "5.000",
+                  "2500.00",
+                  "5.000",
+                  "500.00"),
+              withInvoiceNumber(
+                  clsDerived(
+                      4, 50, SP, "2B", null, "R", 2, 4, "-2.000", "-1100.00", "-2.000", "550.00"),
+                  "X1-CREDIT-01"));
+      assertThat(result.findings())
+          .extracting(
+              MillReportFinding::submittedDetail,
+              MillReportFinding::xmlLineNumber,
+              MillReportFinding::kind,
+              MillReportFinding::code)
+          .containsExactly(
+              tuple(lumberDetail(1), 18, Kind.REVIEW_FLAG, "GRD1"),
+              tuple(lumberDetail(1), 18, Kind.REVIEW_FLAG, "CLS_RNG_H"),
+              tuple(lumberDetail(3), 39, Kind.REVIEW_FLAG, "GRD_OT"),
+              tuple(lumberDetail(4), 50, Kind.REVIEW_FLAG, "NEG_VOL"),
+              tuple(lumberDetail(4), 50, Kind.REVIEW_FLAG, "NEG_AMT"));
+    }
+
+    /**
+     * Each missing value is reported once, in file order, and a species that cannot be used gets
+     * no price range flags, because there is no range to compare with.
+     */
+    @Test
+    void fixture05ReportsEachLumberProblemOnceInFileOrder() {
+      LumberLineValidationResult result = validateFixture("05-invalid-business.xml");
+
+      assertThat(result.findings())
+          .extracting(
+              MillReportFinding::submittedDetail,
+              MillReportFinding::xmlLineNumber,
+              MillReportFinding::kind,
+              MillReportFinding::code,
+              MillReportFinding::message)
+          .containsExactly(
+              tuple(
+                  lumberDetail(1),
+                  18,
+                  Kind.BLOCKING_ERROR,
+                  "LUMBER_THICKNESS_REQUIRED",
+                  "Thickness is required."),
+              tuple(
+                  lumberDetail(1),
+                  18,
+                  Kind.BLOCKING_ERROR,
+                  "LUMBER_WIDTH_REQUIRED",
+                  "Width is required."),
+              tuple(
+                  lumberDetail(1),
+                  18,
+                  Kind.BLOCKING_ERROR,
+                  "LUMBER_FINISH_TYPE_REQUIRED",
+                  "Finish type is required for non-CLS lumber (thickWidthUom MM)."),
+              tuple(
+                  lumberDetail(2),
+                  26,
+                  Kind.BLOCKING_ERROR,
+                  "LUMBER_SPECIES_NOT_ALLOWED_FOR_LUMBER",
+                  "Species AL is not an ISP species for lumber."),
+              tuple(
+                  lumberDetail(3),
+                  36,
+                  Kind.BLOCKING_ERROR,
+                  "LUMBER_LENGTH_REQUIRED",
+                  "Length is required for CLS lumber (thickWidthUom IN)."));
+      assertThat(result.derivedLumberLines().get(0))
+          .isEqualTo(
+              nonClsDerived(
+                  1, 18, WH, null, null, null, "MBM", null, "202.453", "104289.00", null, null));
+      assertThat(facts.conversionFactorLookups).isEmpty();
+    }
+
+    @Test
+    void fixture14ReportsAnUnknownNonClsSpeciesAsAnErrorAndStillConverts() {
+      LumberLineValidationResult result = validateFixture("14-legacy-noncls-unknown-species.xml");
+
+      assertThat(result.findings())
+          .extracting(MillReportFinding::code, MillReportFinding::message)
+          .containsExactly(
+              tuple(
+                  "LUMBER_SPECIES_NOT_IN_EFFECT",
+                  "Species QQ is not an ISP species code in effect on 2026-10-31."));
+      assertThat(result.derivedLumberLines())
+          .containsExactly(
+              nonClsDerived(
+                  1, 17, null, "3E", 38, 89, "MBM", "D", "24.000", "13500.00", "35.801",
+                  "377.09"));
+      assertThat(facts.unitPriceRangeLookups).isEmpty();
     }
 
     /**
@@ -1043,34 +1224,30 @@ class LumberLineValidatorTest {
 
     @Test
     void anAnswerOfNullIsASystemFailureNotAFinding() {
-      LumberReferenceFacts answersNull =
-          new LumberReferenceFacts() {
-            @Override
-            public LumberSpecies findLumberSpecies(String speciesCode, LocalDate referenceDate) {
-              return null;
-            }
+      facts.speciesByCode.put("SP", null);
 
-            @Override
-            public Optional<LumberGrade> findLumberGrade(
-                String lumberGradeCode, LocalDate referenceDate) {
-              return null;
-            }
-
-            @Override
-            public List<LumberUnitPriceRange> findClsUnitPriceRanges(
-                String sellPriceZoneCode,
-                long ispTreeSpeciesId,
-                String lumberGradeCode,
-                LocalDate referenceDate) {
-              return null;
-            }
-          };
-
-      assertThatThrownBy(
-              () ->
-                  validator.validateUploadedLumberLines(
-                      report(2026, 10, List.of(clsLine().build())), ZONE, answersNull))
+      assertThatThrownBy(() -> validate(clsLine().build()))
           .isInstanceOf(NullPointerException.class);
+    }
+
+    @Test
+    void readsNonClsReferenceDataAsOfTheReportMonthsLastDay() {
+      validate(nonClsLine().build());
+
+      assertThat(facts.referenceDatesAsked()).containsOnly(OCTOBER_2026_LAST_DAY);
+      assertThat(facts.questionsAsked)
+          .containsExactly(
+              "species SP", "unit MBM", "finish D", "factors MBM/D/38/89", "NCLS ranges Z1/17");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"species", "unit", "finish", "grade", "factors", "NCLS ranges"})
+    void aFailedNonClsLookupPropagatesUnchanged(String failingQuestion) {
+      DataAccessResourceFailureException failure = databaseUnavailable();
+      facts.failure = failure;
+      facts.failingQuestion = failingQuestion;
+
+      assertThatThrownBy(() -> validate(nonClsLine().grade("2B").build())).isSameAs(failure);
     }
 
     @Test
@@ -1085,6 +1262,323 @@ class LumberLineValidatorTest {
 
     private static DataAccessResourceFailureException databaseUnavailable() {
       return new DataAccessResourceFailureException("database unavailable");
+    }
+  }
+
+  @Nested
+  class NonClsDimensions {
+
+    @Test
+    void areReadFromThicknessAndWidthInMillimetres() {
+      LumberLineValidationResult result = validate(nonClsLine().build());
+
+      assertThat(result.findings()).isEmpty();
+      assertThat(result.derivedLumberLines())
+          .containsExactly(
+              nonClsDerived(
+                  1, 18, SP, "3E", 38, 89, "MBM", "D", "10.000", "9000.00", "14.917", "603.34"));
+    }
+
+    @Test
+    void sizeIsNotRead() {
+      assertThat(validate(nonClsLine().size("2x4").build()).findings()).isEmpty();
+      assertThat(codes(validate(nonClsLine().thicknessAndWidth(null, null).size("38x89").build())))
+          .containsExactly("LUMBER_THICKNESS_REQUIRED", "LUMBER_WIDTH_REQUIRED");
+      assertThat(facts.conversionFactorLookups).hasSize(1);
+    }
+
+    @Test
+    void thicknessAndWidthAreEachRequired() {
+      assertThat(codes(validate(nonClsLine().thickness(null).build())))
+          .containsExactly("LUMBER_THICKNESS_REQUIRED");
+      assertThat(codes(validate(nonClsLine().width(null).build())))
+          .containsExactly("LUMBER_WIDTH_REQUIRED");
+      assertThat(facts.conversionFactorLookups).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+      "0, 89, LUMBER_THICKNESS_INVALID",
+      "-38, 89, LUMBER_THICKNESS_INVALID",
+      "38.5, 89, LUMBER_THICKNESS_INVALID",
+      "38, 0, LUMBER_WIDTH_INVALID",
+      "38, -89, LUMBER_WIDTH_INVALID",
+      "38, 88.9, LUMBER_WIDTH_INVALID"
+    })
+    void mustBeWholeMillimetresFrom1To999(String thickness, String width, String expectedCode) {
+      LumberLineValidationResult result =
+          validate(nonClsLine().thicknessAndWidth(thickness, width).build());
+
+      assertThat(codes(result)).containsExactly(expectedCode);
+      assertThat(result.findings().get(0).message()).contains("whole number of millimetres");
+      assertThat(facts.conversionFactorLookups).isEmpty();
+    }
+
+    @Test
+    void acceptsAWholeNumberWrittenWithDecimals() {
+      assertThat(derivedLine(nonClsLine().thicknessAndWidth("38.00", "89.0").build()))
+          .extracting(DerivedLumberLine::thickness, DerivedLumberLine::width)
+          .containsExactly(38, 89);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+      "350, 89, CONVERT",
+      "351, 89, MAX_THK_NC CONVERT",
+      "38, 350, CONVERT",
+      "38, 351, MAX_WID_NC CONVERT",
+      "351, 351, MAX_THK_NC MAX_WID_NC CONVERT"
+    })
+    void flagsThicknessOrWidthAbove350Millimetres(
+        String thickness, String width, String expectedFlags) {
+      assertThat(codes(validate(nonClsLine().thicknessAndWidth(thickness, width).build())))
+          .containsExactlyElementsOf(flagList(expectedFlags));
+    }
+  }
+
+  @Nested
+  class NonClsUnitFinishAndGrade {
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"  "})
+    void finishTypeIsRequired(String blankFinishType) {
+      LumberLineValidationResult result =
+          validate(nonClsLine().finishType(blankFinishType).build());
+
+      assertThat(codes(result)).containsExactly("LUMBER_FINISH_TYPE_REQUIRED");
+      assertThat(result.derivedLumberLines().get(0).ispLumberVolConvFactorId()).isNull();
+      assertThat(facts.conversionFactorLookups).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"X", "d"})
+    void finishTypeMustBeInEffect(String finishType) {
+      assertThat(validate(nonClsLine().finishType(finishType).build()).findings())
+          .extracting(MillReportFinding::code, MillReportFinding::message)
+          .containsExactly(
+              tuple(
+                  "LUMBER_FINISH_TYPE_NOT_IN_EFFECT",
+                  "Finish type "
+                      + finishType
+                      + " is not a lumber finish type in effect on 2026-10-31."));
+      assertThat(facts.conversionFactorLookups).isEmpty();
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void volumeUnitIsRequired(String blankVolumeUnit) {
+      assertThat(codes(validate(nonClsLine().volumeUnit(blankVolumeUnit).build())))
+          .containsExactly("LUMBER_VOLUME_UNIT_REQUIRED");
+      assertThat(facts.conversionFactorLookups).isEmpty();
+    }
+
+    @Test
+    void volumeUnitMustBeAllowedForNonClsLumber() {
+      assertThat(validate(nonClsLine().volumeUnit("BDT").build()).findings())
+          .extracting(MillReportFinding::code, MillReportFinding::message)
+          .containsExactly(
+              tuple(
+                  "LUMBER_NON_CLS_VOLUME_UNIT_NOT_ALLOWED",
+                  "Volume unit BDT is not a unit allowed for non-CLS lumber on 2026-10-31."));
+      assertThat(facts.conversionFactorLookups).isEmpty();
+    }
+
+    @Test
+    void unitAndFinishAreKeptForReview() {
+      assertThat(derivedLine(nonClsLine().volumeUnit("M3").finishType("R").build()))
+          .extracting(
+              DerivedLumberLine::volumeUnitOfMeasure,
+              DerivedLumberLine::finishType,
+              DerivedLumberLine::lumberProductCode,
+              DerivedLumberLine::lumberGroup)
+          .containsExactly("M3", "R", "NC", LumberGroup.NON_CLS);
+    }
+
+    @Test
+    void anOptionalGradeIsStoredWithoutReviewWhenItIsInEffect() {
+      LumberLineValidationResult result =
+          validate(nonClsLine().grade("2B").gradeDescription("Mill grade").build());
+
+      assertThat(result.findings()).isEmpty();
+      assertThat(result.derivedLumberLines().get(0))
+          .extracting(DerivedLumberLine::lumberGradeCode, DerivedLumberLine::gradeDescription)
+          .containsExactly("2B", "Mill grade");
+    }
+
+    @Test
+    void aGradeThatIsGivenMustBeInEffect() {
+      LumberLineValidationResult result = validate(nonClsLine().grade("ZZ").build());
+
+      assertThat(codes(result)).containsExactly("LUMBER_GRADE_NOT_IN_EFFECT");
+      assertThat(result.derivedLumberLines().get(0).lumberGradeCode()).isNull();
+    }
+
+    @Test
+    void gradeDescriptionMustFitItsColumn() {
+      assertThat(codes(validate(nonClsLine().gradeDescription("D".repeat(121)).build())))
+          .containsExactly("LUMBER_GRADE_DESCRIPTION_TOO_LONG");
+    }
+  }
+
+  @Nested
+  class NonClsConversion {
+
+    @Test
+    void usesTheOneMatchingFactorAskedForWithWholeMillimetres() {
+      DerivedLumberLine derived = derivedLine(nonClsLine().thicknessAndWidth("38.0", "89").build());
+
+      assertThat(derived.ispLumberVolConvFactorId()).isEqualTo("3E");
+      assertThat(facts.conversionFactorLookups).containsExactly("MBM/D/38/89");
+    }
+
+    /** 1.4917 x 24 = 35.8008: 13500.00 / 35.8008 = 377.0865, but 13500.00 / 35.801 = 377.0844. */
+    @Test
+    void averagePriceDividesByTheConvertedVolumeBeforeItIsRounded() {
+      DerivedLumberLine derived =
+          derivedLine(nonClsLine().volumeAndAmount("24.000", "13500.00").build());
+
+      assertThat(derived.convertedVolume()).isEqualTo(new BigDecimal("35.801"));
+      assertThat(derived.averageUnitPrice()).isEqualTo(new BigDecimal("377.09"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0.001, 0.002", "-0.001, -0.002", "0.003, 0.005", "1.000, 1.500"})
+    void convertedVolumeIsRoundedHalfAwayFromZero(String volume, String expectedConvertedVolume) {
+      facts.conversionFactorRows.add(
+          new ConversionFactorRow("H1", "M3", "D", null, null, null, null, "1.5"));
+
+      assertThat(
+              derivedLine(nonClsLine().volumeUnit("M3").volumeAndAmount(volume, "100.00").build())
+                  .convertedVolume())
+          .isEqualTo(new BigDecimal(expectedConvertedVolume));
+    }
+
+    @Test
+    void noMatchingFactorLeavesConvertedVolumeAndPriceForStaff() {
+      LumberLineValidationResult result =
+          validate(nonClsLine().thicknessAndWidth("25", "89").build());
+
+      assertThat(codes(result)).containsExactly("CONVERT");
+      assertThat(result.derivedLumberLines().get(0))
+          .extracting(
+              DerivedLumberLine::ispLumberVolConvFactorId,
+              DerivedLumberLine::convertedVolume,
+              DerivedLumberLine::averageUnitPrice)
+          .containsOnlyNulls();
+      assertThat(facts.unitPriceRangeLookups).isEmpty();
+    }
+
+    @Test
+    void severalMatchingFactorsAreNotGuessedBetween() {
+      facts.conversionFactorRows.add(
+          new ConversionFactorRow("0S", "MBM", "D", null, null, null, null, ".6162127"));
+      facts.conversionFactorRows.add(
+          new ConversionFactorRow("4E", "MBM", "D", 30, 60, 70, 200, ".6321"));
+
+      LumberLineValidationResult result = validate(nonClsLine().build());
+
+      assertThat(result.findings())
+          .extracting(MillReportFinding::kind, MillReportFinding::code, MillReportFinding::message)
+          .containsExactly(
+              tuple(
+                  Kind.REVIEW_FLAG,
+                  "CONVERT",
+                  "3 conversion factors match volume unit MBM, finish D, thickness 38 mm and width"
+                      + " 89 mm. Staff will choose one and complete the converted volume and"
+                      + " average price before approving the report."));
+      assertThat(result.derivedLumberLines().get(0))
+          .extracting(
+              DerivedLumberLine::ispLumberVolConvFactorId,
+              DerivedLumberLine::convertedVolume,
+              DerivedLumberLine::averageUnitPrice)
+          .containsOnlyNulls();
+    }
+
+    @Test
+    void zeroVolumeHasAZeroConvertedVolumeAndNoPrice() {
+      LumberLineValidationResult result =
+          validate(nonClsLine().volumeAndAmount("0.000", "9000.00").build());
+
+      assertThat(result.findings()).isEmpty();
+      assertThat(result.derivedLumberLines().get(0))
+          .extracting(DerivedLumberLine::convertedVolume, DerivedLumberLine::averageUnitPrice)
+          .containsExactly(new BigDecimal("0.000"), null);
+      assertThat(facts.unitPriceRangeLookups).isEmpty();
+    }
+
+    @Test
+    void negativeVolumeAndAmountAreFlaggedAndConverted() {
+      LumberLineValidationResult result =
+          validate(nonClsLine().volumeAndAmount("-10.000", "-9000.00").build());
+
+      assertThat(codes(result)).containsExactly("NEG_VOL", "NEG_AMT");
+      assertThat(result.derivedLumberLines().get(0))
+          .extracting(DerivedLumberLine::convertedVolume, DerivedLumberLine::averageUnitPrice)
+          .containsExactly(new BigDecimal("-14.917"), new BigDecimal("603.34"));
+    }
+
+    @Test
+    void refusesAConvertedVolumeTooLargeToStore() {
+      LumberLineValidationResult result =
+          validate(nonClsLine().volumeAndAmount("9999999.999", "999999999.99").build());
+
+      assertThat(result.findings())
+          .extracting(MillReportFinding::code, MillReportFinding::message)
+          .containsExactly(
+              tuple(
+                  "LUMBER_CONVERTED_VOLUME_TOO_LARGE",
+                  "Converted volume 14916999.999 is too large to store: it may have at most 7"
+                      + " digits before the decimal point. Check the volume."),
+              tuple(
+                  "NC_RNG_L",
+                  "Average price 67.04 is below the expected range of 400.00 to 1200.00 for this"
+                      + " species. Staff will review it before approving the report."));
+      assertThat(result.derivedLumberLines().get(0).convertedVolume()).isNull();
+    }
+  }
+
+  @Nested
+  class NonClsPriceRange {
+
+    /** A factor of 1 for M3 finish D makes the average price the amount divided by the volume. */
+    @BeforeEach
+    void convertCubicMetresOneForOne() {
+      facts.conversionFactorRows.add(
+          new ConversionFactorRow("T1", "M3", "D", null, null, null, null, "1"));
+    }
+
+    /** SP non-CLS lumber in zone Z1 expects 400.00 to 1200.00; volume is 10.000. */
+    @ParameterizedTest
+    @CsvSource({
+      "3999.90, 399.99, NC_RNG_L",
+      "4000.00, 400.00, ''",
+      "12000.00, 1200.00, ''",
+      "12000.10, 1200.01, NC_RNG_H"
+    })
+    void flagsAStoredPriceOutsideTheRangeIncludingBothLimits(
+        String amount, String expectedAveragePrice, String expectedFlags) {
+      LumberLineValidationResult result =
+          validate(nonClsLine().volumeUnit("M3").volumeAndAmount("10.000", amount).build());
+
+      assertThat(result.derivedLumberLines().get(0).averageUnitPrice())
+          .isEqualTo(new BigDecimal(expectedAveragePrice));
+      assertThat(codes(result)).containsExactlyElementsOf(flagList(expectedFlags));
+      assertThat(facts.unitPriceRangeLookups)
+          .containsExactly(new UnitPriceRangeLookup("NCLS", ZONE, SP, null, OCTOBER_2026_LAST_DAY));
+    }
+
+    @Test
+    void noRangeForTheSpeciesMeansNoFlag() {
+      assertThat(
+              codes(
+                  validate(
+                      nonClsLine()
+                          .species("WH")
+                          .volumeUnit("M3")
+                          .volumeAndAmount("10.000", "1.00")
+                          .build())))
+          .isEmpty();
     }
   }
 
@@ -1160,6 +1654,40 @@ class LumberLineValidatorTest {
         null);
   }
 
+  /** A non-CLS line as derived from a file with no grade and no invoice number. */
+  private static DerivedLumberLine nonClsDerived(
+      int positionInFile,
+      int xmlLineNumber,
+      Long ispTreeSpeciesId,
+      String ispLumberVolConvFactorId,
+      Integer thickness,
+      Integer width,
+      String volumeUnitOfMeasure,
+      String finishType,
+      String volume,
+      String totalSales,
+      String convertedVolume,
+      String averageUnitPrice) {
+    return new DerivedLumberLine(
+        lumberDetail(positionInFile),
+        xmlLineNumber,
+        LumberGroup.NON_CLS,
+        ispTreeSpeciesId,
+        null,
+        null,
+        "NC",
+        ispLumberVolConvFactorId,
+        thickness,
+        width,
+        volumeUnitOfMeasure,
+        finishType,
+        new BigDecimal(volume),
+        new BigDecimal(totalSales),
+        convertedVolume == null ? null : new BigDecimal(convertedVolume),
+        averageUnitPrice == null ? null : new BigDecimal(averageUnitPrice),
+        null);
+  }
+
   private static DerivedLumberLine withInvoiceNumber(DerivedLumberLine line, String invoiceNumber) {
     return new DerivedLumberLine(
         line.submittedDetail(),
@@ -1183,6 +1711,20 @@ class LumberLineValidatorTest {
 
   private static LumberLineBuilder clsLine() {
     return new LumberLineBuilder();
+  }
+
+  /**
+   * A valid non-CLS line: SP, finish D, 38 by 89 mm, 10.000 MBM for 9000.00. Factor 3E (1.4917)
+   * converts it to 14.917, an average price of 603.34 within SP's non-CLS range.
+   */
+  private static LumberLineBuilder nonClsLine() {
+    return new LumberLineBuilder()
+        .grade(null)
+        .finishType("D")
+        .thicknessAndWidth("38", "89")
+        .length(null)
+        .thicknessAndWidthUnit("MM")
+        .volumeAndAmount("10.000", "9000.00");
   }
 
   /**
@@ -1304,11 +1846,33 @@ class LumberLineValidatorTest {
       String lumberGradeCode,
       LocalDate referenceDate) {}
 
+  /** One ISP_LUMBER_VOL_CONV_FACTOR row; a null limit leaves that side open. */
+  record ConversionFactorRow(
+      String ispLumberVolConvFactorId,
+      String volumeUnit,
+      String finishType,
+      Integer minimumThickness,
+      Integer maximumThickness,
+      Integer minimumWidth,
+      Integer maximumWidth,
+      String conversionFactor) {
+
+    boolean matches(String unit, String finish, int thickness, int width) {
+      return volumeUnit.equals(unit)
+          && finishType.equals(finish)
+          && (minimumThickness == null || minimumThickness <= thickness)
+          && (maximumThickness == null || thickness <= maximumThickness)
+          && (minimumWidth == null || minimumWidth <= width)
+          && (maximumWidth == null || width <= maximumWidth);
+    }
+  }
+
   /**
    * Assumed reference data, answered as stored data would be, recording each question asked.
    * Species: AL (not for lumber), CE 6, FI 9, SP 17, WH 20. Grades: 2B rolls up to R only, EC and
    * OT to S and R, ST to S only, AD has no rollup. CLS ranges in zone Z1: SP 2B 300-900, SP EC
-   * 100-500, FI ST 300-900; none for CE OT.
+   * 100-500, FI ST 300-900; none for CE OT. Non-CLS: units MBM and M3, finishes D and R, one
+   * factor 3E (MBM, D, 30-60 by 70-200 mm, 1.4917), ranges SP and FI 400-1200, none for WH.
    */
   static final class AssumedLumberReferenceFacts implements LumberReferenceFacts {
 
@@ -1335,7 +1899,19 @@ class LumberLineValidatorTest {
                 "Z1/17/EC", List.of(range("100.00", "500.00")),
                 "Z1/9/ST", List.of(range("300.00", "900.00"))));
 
+    final Set<String> nonClsVolumeUnits = new HashSet<>(Set.of("MBM", "M3"));
+    final Set<String> finishTypes = new HashSet<>(Set.of("D", "R"));
+    final List<ConversionFactorRow> conversionFactorRows =
+        new ArrayList<>(
+            List.of(new ConversionFactorRow("3E", "MBM", "D", 30, 60, 70, 200, "1.4917")));
+    final Map<String, List<LumberUnitPriceRange>> nonClsUnitPriceRanges =
+        new HashMap<>(
+            Map.of(
+                "Z1/17", List.of(range("400.00", "1200.00")),
+                "Z1/9", List.of(range("400.00", "1200.00"))));
+
     final List<String> questionsAsked = new ArrayList<>();
+    final List<String> conversionFactorLookups = new ArrayList<>();
     final List<UnitPriceRangeLookup> unitPriceRangeLookups = new ArrayList<>();
     private final List<LocalDate> referenceDates = new ArrayList<>();
     RuntimeException failure;
@@ -1355,6 +1931,50 @@ class LumberLineValidatorTest {
     public Optional<LumberGrade> findLumberGrade(String lumberGradeCode, LocalDate referenceDate) {
       ask("grade " + lumberGradeCode, referenceDate);
       return Optional.ofNullable(gradesByCode.get(lumberGradeCode));
+    }
+
+    @Override
+    public boolean isVolumeUnitAllowedForNonClsLumber(
+        String volumeUnitOfMeasure, LocalDate referenceDate) {
+      ask("unit " + volumeUnitOfMeasure, referenceDate);
+      return nonClsVolumeUnits.contains(volumeUnitOfMeasure);
+    }
+
+    @Override
+    public boolean isLumberFinishTypeInEffect(
+        String lumberFinishTypeCode, LocalDate referenceDate) {
+      ask("finish " + lumberFinishTypeCode, referenceDate);
+      return finishTypes.contains(lumberFinishTypeCode);
+    }
+
+    @Override
+    public List<LumberConversionFactor> findNonClsConversionFactors(
+        String volumeUnitOfMeasure,
+        String lumberFinishTypeCode,
+        int thickness,
+        int width,
+        LocalDate referenceDate) {
+      String key = volumeUnitOfMeasure + "/" + lumberFinishTypeCode + "/" + thickness + "/" + width;
+      ask("factors " + key, referenceDate);
+      conversionFactorLookups.add(key);
+      return conversionFactorRows.stream()
+          .filter(row -> row.matches(volumeUnitOfMeasure, lumberFinishTypeCode, thickness, width))
+          .map(
+              row ->
+                  new LumberConversionFactor(
+                      row.ispLumberVolConvFactorId(), new BigDecimal(row.conversionFactor())))
+          .toList();
+    }
+
+    @Override
+    public List<LumberUnitPriceRange> findNonClsUnitPriceRanges(
+        String sellPriceZoneCode, long ispTreeSpeciesId, LocalDate referenceDate) {
+      String key = sellPriceZoneCode + "/" + ispTreeSpeciesId;
+      ask("NCLS ranges " + key, referenceDate);
+      unitPriceRangeLookups.add(
+          new UnitPriceRangeLookup(
+              "NCLS", sellPriceZoneCode, ispTreeSpeciesId, null, referenceDate));
+      return nonClsUnitPriceRanges.getOrDefault(key, List.of());
     }
 
     @Override

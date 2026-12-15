@@ -1,5 +1,6 @@
 package ca.bc.gov.nrs.isp.millreportvalidation;
 
+import ca.bc.gov.nrs.isp.millreportvalidation.LumberReferenceFacts.LumberConversionFactor;
 import ca.bc.gov.nrs.isp.millreportvalidation.LumberReferenceFacts.LumberGrade;
 import ca.bc.gov.nrs.isp.millreportvalidation.LumberReferenceFacts.LumberSpecies;
 import ca.bc.gov.nrs.isp.millreportvalidation.LumberReferenceFacts.LumberUnitPriceRange;
@@ -66,6 +67,11 @@ public class LumberLineValidator {
   public static final String LUMBER_WIDTH_REQUIRED = "LUMBER_WIDTH_REQUIRED";
   public static final String LUMBER_WIDTH_INVALID = "LUMBER_WIDTH_INVALID";
   public static final String LUMBER_CLS_VOLUME_UNIT_INVALID = "LUMBER_CLS_VOLUME_UNIT_INVALID";
+  public static final String LUMBER_VOLUME_UNIT_REQUIRED = "LUMBER_VOLUME_UNIT_REQUIRED";
+  public static final String LUMBER_NON_CLS_VOLUME_UNIT_NOT_ALLOWED =
+      "LUMBER_NON_CLS_VOLUME_UNIT_NOT_ALLOWED";
+  public static final String LUMBER_FINISH_TYPE_REQUIRED = "LUMBER_FINISH_TYPE_REQUIRED";
+  public static final String LUMBER_FINISH_TYPE_NOT_IN_EFFECT = "LUMBER_FINISH_TYPE_NOT_IN_EFFECT";
   public static final String LUMBER_VOLUME_OUT_OF_RANGE = "LUMBER_VOLUME_OUT_OF_RANGE";
   public static final String LUMBER_AMOUNT_OUT_OF_RANGE = "LUMBER_AMOUNT_OUT_OF_RANGE";
   public static final String LUMBER_CONVERTED_VOLUME_TOO_LARGE =
@@ -89,6 +95,11 @@ public class LumberLineValidator {
   public static final String FLAG_NEGATIVE_AMOUNT = "NEG_AMT";
   public static final String FLAG_CLS_PRICE_ABOVE_RANGE = "CLS_RNG_H";
   public static final String FLAG_CLS_PRICE_BELOW_RANGE = "CLS_RNG_L";
+  public static final String FLAG_NON_CLS_THICKNESS_ABOVE_MAXIMUM = "MAX_THK_NC";
+  public static final String FLAG_NON_CLS_WIDTH_ABOVE_MAXIMUM = "MAX_WID_NC";
+  public static final String FLAG_NO_SINGLE_CONVERSION_FACTOR = "CONVERT";
+  public static final String FLAG_NON_CLS_PRICE_ABOVE_RANGE = "NC_RNG_H";
+  public static final String FLAG_NON_CLS_PRICE_BELOW_RANGE = "NC_RNG_L";
 
   static final String CLS_THICKNESS_AND_WIDTH_UNIT = "IN";
   static final String NON_CLS_THICKNESS_AND_WIDTH_UNIT = "MM";
@@ -101,6 +112,7 @@ public class LumberLineValidator {
 
   static final String RANDOM_LENGTHS_PRODUCT_CODE = "R";
   static final String STUDS_PRODUCT_CODE = "S";
+  static final String NON_CLS_PRODUCT_CODE = "NC";
   static final String OTHER_GRADE_CODE = "OT";
   static final String STUD_GRADE_CODE = "ST";
 
@@ -112,6 +124,8 @@ public class LumberLineValidator {
   static final int MAXIMUM_STUD_WIDTH_INCHES = 6;
   static final int MAXIMUM_USUAL_CLS_THICKNESS_INCHES = 12;
   static final int MAXIMUM_USUAL_CLS_WIDTH_INCHES = 14;
+  static final int MAXIMUM_USUAL_NON_CLS_THICKNESS_MILLIMETRES = 350;
+  static final int MAXIMUM_USUAL_NON_CLS_WIDTH_MILLIMETRES = 350;
 
   /*
    * Sizes of the MILL_REPORT_LUMBER_DETAIL columns. The schema allows longer text and more digits
@@ -300,7 +314,7 @@ public class LumberLineValidator {
         return deriveClsLine();
       }
       if (NON_CLS_THICKNESS_AND_WIDTH_UNIT.equals(thicknessAndWidthUnit)) {
-        throw new UnsupportedOperationException("Non-CLS lumber lines are not checked yet");
+        return deriveNonClsLine();
       }
       error(
           LUMBER_THICKNESS_AND_WIDTH_UNIT_INVALID,
@@ -363,6 +377,72 @@ public class LumberLineValidator {
           dimensions.width(),
           line.volumeUnitOfMeasure(),
           null,
+          volume,
+          totalSales,
+          convertedValues == null ? null : convertedValues.convertedVolume(),
+          convertedValues == null ? null : convertedValues.averageUnitPrice(),
+          invoiceNumber);
+    }
+
+    /**
+     * Non-CLS lumber is converted to thousand board feet by the one factor that matches its
+     * volume unit, finish, thickness and width. Size is not read: a non-CLS line states its
+     * thickness and width in millimetres.
+     */
+    private DerivedLumberLine deriveNonClsLine() {
+      Long ispTreeSpeciesId = lumberSpeciesIdOrNull();
+      boolean volumeUnitAllowed = isNonClsVolumeUnitAllowed();
+      Integer thickness =
+          requiredDimensionOrNull(line.thickness(), Dimension.THICKNESS, "millimetres");
+      Integer width = requiredDimensionOrNull(line.width(), Dimension.WIDTH, "millimetres");
+      flagUnusualNonClsDimensions(thickness, width);
+      String finishType = nonClsFinishTypeOrNull();
+      String lumberGradeCode = nonClsLumberGradeCodeOrNull();
+      String gradeDescription =
+          storableTextOrNull(
+              line.gradeDescription(),
+              GRADE_DESCRIPTION_MAX_BYTES,
+              LUMBER_GRADE_DESCRIPTION_TOO_LONG,
+              "Grade description");
+      LumberConversionFactor conversionFactor = null;
+      if (volumeUnitAllowed && thickness != null && width != null && finishType != null) {
+        conversionFactor =
+            singleConversionFactorOrNull(
+                facts.findNonClsConversionFactors(
+                    line.volumeUnitOfMeasure(), finishType, thickness, width, referenceDate),
+                finishType,
+                thickness,
+                width);
+      }
+      BigDecimal volume = storableVolumeOrNull();
+      BigDecimal totalSales = storableTotalSalesOrNull();
+      ConvertedValues convertedValues = null;
+      if (conversionFactor != null && volume != null && totalSales != null) {
+        convertedValues =
+            convertedValues(conversionFactor.conversionFactor().multiply(volume), totalSales);
+        if (canCheckPriceRanges(convertedValues, ispTreeSpeciesId)) {
+          flagPriceOutsideRanges(
+              facts.findNonClsUnitPriceRanges(sellPriceZoneCode, ispTreeSpeciesId, referenceDate),
+              convertedValues.averageUnitPrice(),
+              FLAG_NON_CLS_PRICE_ABOVE_RANGE,
+              FLAG_NON_CLS_PRICE_BELOW_RANGE,
+              "species");
+        }
+      }
+      String invoiceNumber = storableInvoiceNumberOrNull();
+      return new DerivedLumberLine(
+          submittedDetail,
+          line.xmlLineNumber(),
+          DerivedLumberLine.LumberGroup.NON_CLS,
+          ispTreeSpeciesId,
+          lumberGradeCode,
+          gradeDescription,
+          NON_CLS_PRODUCT_CODE,
+          conversionFactor == null ? null : conversionFactor.ispLumberVolConvFactorId(),
+          thickness,
+          width,
+          line.volumeUnitOfMeasure(),
+          line.finishType(),
           volume,
           totalSales,
           convertedValues == null ? null : convertedValues.convertedVolume(),
@@ -445,6 +525,126 @@ public class LumberLineValidator {
                 lumberGradeCode));
       }
       return lumberGrade.get();
+    }
+
+    private boolean isNonClsVolumeUnitAllowed() {
+      String volumeUnit = line.volumeUnitOfMeasure();
+      if (isBlank(volumeUnit)) {
+        error(LUMBER_VOLUME_UNIT_REQUIRED, "volumeUnitOfMeasure is required.");
+        return false;
+      }
+      if (!facts.isVolumeUnitAllowedForNonClsLumber(volumeUnit, referenceDate)) {
+        error(
+            LUMBER_NON_CLS_VOLUME_UNIT_NOT_ALLOWED,
+            clientMessage(
+                "Volume unit %s is not a unit allowed for non-CLS lumber on %s.",
+                volumeUnit,
+                referenceDate));
+        return false;
+      }
+      return true;
+    }
+
+    private String nonClsFinishTypeOrNull() {
+      String finishType = line.finishType();
+      if (isBlank(finishType)) {
+        error(
+            LUMBER_FINISH_TYPE_REQUIRED,
+            "Finish type is required for non-CLS lumber (thickWidthUom MM).");
+        return null;
+      }
+      if (!facts.isLumberFinishTypeInEffect(finishType, referenceDate)) {
+        error(
+            LUMBER_FINISH_TYPE_NOT_IN_EFFECT,
+            clientMessage(
+                "Finish type %s is not a lumber finish type in effect on %s.",
+                finishType,
+                referenceDate));
+        return null;
+      }
+      return finishType;
+    }
+
+    /**
+     * Provisional, pending business confirmation: a non-CLS line needs no grade, but a grade it
+     * states must be in effect, so the stored grade is always one that exists. The alternative is
+     * to store no grade for non-CLS lines.
+     */
+    private String nonClsLumberGradeCodeOrNull() {
+      String lumberGradeCode = line.lumberGrade();
+      if (isBlank(lumberGradeCode)) {
+        return null;
+      }
+      if (facts.findLumberGrade(lumberGradeCode, referenceDate).isEmpty()) {
+        error(
+            LUMBER_GRADE_NOT_IN_EFFECT,
+            clientMessage(
+                "Grade %s is not a lumber grade in effect on %s.", lumberGradeCode, referenceDate));
+        return null;
+      }
+      return lumberGradeCode;
+    }
+
+    /**
+     * Provisional, pending business confirmation: the factor is used only when exactly one
+     * matches. With none, or with several that would give different volumes, the line is accepted
+     * without a converted volume or price and flagged for staff to complete, because the mill
+     * cannot name the factor in its file and guessing would store a wrong volume. The alternative
+     * is to refuse such a line.
+     */
+    private LumberConversionFactor singleConversionFactorOrNull(
+        List<LumberConversionFactor> matchingConversionFactors,
+        String finishType,
+        int thickness,
+        int width) {
+      if (matchingConversionFactors.size() == 1) {
+        return matchingConversionFactors.get(0);
+      }
+      String lineDescription =
+          clientMessage(
+              "volume unit %s, finish %s, thickness %d mm and width %d mm",
+              line.volumeUnitOfMeasure(),
+              finishType,
+              thickness,
+              width);
+      if (matchingConversionFactors.isEmpty()) {
+        flag(
+            FLAG_NO_SINGLE_CONVERSION_FACTOR,
+            "No conversion factor matches "
+                + lineDescription
+                + ". Staff will complete the converted volume and average price before approving"
+                + " the report.");
+      } else {
+        flag(
+            FLAG_NO_SINGLE_CONVERSION_FACTOR,
+            clientMessage(
+                "%d conversion factors match %s. Staff will choose one and complete the converted"
+                    + " volume and average price before approving the report.",
+                matchingConversionFactors.size(),
+                lineDescription));
+      }
+      return null;
+    }
+
+    private void flagUnusualNonClsDimensions(Integer thickness, Integer width) {
+      if (thickness != null && thickness > MAXIMUM_USUAL_NON_CLS_THICKNESS_MILLIMETRES) {
+        flag(
+            FLAG_NON_CLS_THICKNESS_ABOVE_MAXIMUM,
+            clientMessage(
+                "Thickness %d millimetres is more than %d millimetres, the usual maximum for"
+                    + " non-CLS lumber. Staff will review it before approving the report.",
+                thickness,
+                MAXIMUM_USUAL_NON_CLS_THICKNESS_MILLIMETRES));
+      }
+      if (width != null && width > MAXIMUM_USUAL_NON_CLS_WIDTH_MILLIMETRES) {
+        flag(
+            FLAG_NON_CLS_WIDTH_ABOVE_MAXIMUM,
+            clientMessage(
+                "Width %d millimetres is more than %d millimetres, the usual maximum for non-CLS"
+                    + " lumber. Staff will review it before approving the report.",
+                width,
+                MAXIMUM_USUAL_NON_CLS_WIDTH_MILLIMETRES));
+      }
     }
 
     /** CLS lumber states its size, such as 2x4, or its thickness and width, but not both. */
