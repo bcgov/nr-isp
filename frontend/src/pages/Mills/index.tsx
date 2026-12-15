@@ -1,6 +1,7 @@
 import { Add, Checkmark, Close, Subtract } from '@carbon/icons-react'
 import {
   Button,
+  Checkbox,
   Column,
   DatePicker,
   DatePickerInput,
@@ -28,13 +29,16 @@ import { useAuth } from '@/context/auth/useAuth'
 import { useNotifications } from '@/context/notification/useNotifications'
 import { useNewlyAddedRowPin } from '@/hooks/useNewlyAddedRowPin'
 import { useScrollToTopOnError } from '@/hooks/useScrollToTopOnError'
-import type { MillModel, MillRow } from '@/interfaces/Mill'
+import type { MillModel, MillRow, NewMill } from '@/interfaces/Mill'
+import { ApiError } from '@/service/api-service'
 import {
+  addMillVersion,
+  createMill,
   deleteMill,
   exportMills,
   getIspSellPriceZoneCodes,
   getMills,
-  saveMill,
+  updateMill,
 } from '@/service/mills-service'
 import { toIsoLocalDate } from '@/utils/dateFormatter'
 import {
@@ -94,6 +98,10 @@ const ACTIVE_OPTIONS = [
 
 const NO_ZONE: Zone = { code: '', description: 'Select...' }
 
+const OPEN_EXPIRY_DATE = '9999-12-31'
+
+const NEW_VERSION_LABEL = 'New version of an existing mill number'
+
 // Matches the id ReusableDataTable rows are keyed by (see rowsToDisplay below), so a just-saved
 // mill can be found in refetched data using the same identity the table itself uses.
 const millRowId = (mill: MillModel): string => String(mill.millId || mill.millNumber)
@@ -115,7 +123,10 @@ const RequiredLabel = ({ children }: { children: ReactNode }) => (
   </strong>
 )
 
-/** Mill names maintenance: search, add, edit, delete and export mills. */
+/**
+ * Mill names maintenance: search, add, edit, delete and export mills. A mill number can have several
+ * versions, one row each; adding a version of an existing number is a separate, deliberate choice.
+ */
 const MillsPage = () => {
   const { isAdmin: canWrite } = useAuth()
   const [mills, setMills] = useState<MillModel[]>([])
@@ -131,6 +142,7 @@ const MillsPage = () => {
 
   const [isAddOpen, setIsAddOpen] = useState(false)
   const [newRow, setNewRow] = useState<Partial<MillModel>>({})
+  const [isNewVersionOfExistingNumber, setIsNewVersionOfExistingNumber] = useState(false)
 
   const [editingRowIds, setEditingRowIds] = useState(() => new Set<string>())
   const [editedValues, setEditedValues] = useState<Record<string, Partial<MillRow>>>({})
@@ -243,15 +255,17 @@ const MillsPage = () => {
     }
   }
 
+  /** Names of mills with other numbers; versions of one mill number may share a name. */
+  const namesOfOtherMillNumbers = (millNumber: number | undefined): string[] =>
+    mills.filter((mill) => mill.millNumber !== millNumber).map((mill) => mill.millName)
+
   const handleSave = async (editingId: string, currentData: Partial<MillRow>) => {
     const originalMill = mills.find((m) => String(m.millId) === editingId)
-    if (!originalMill) return
+    if (originalMill?.millId === undefined) return
 
     const newMillName = currentData.millName?.trim() || ''
     if (newMillName && newMillName.toLowerCase() !== originalMill.millName.trim().toLowerCase()) {
-      const otherMillNames = mills
-        .filter((mill) => String(mill.millId) !== editingId)
-        .map((mill) => mill.millName)
+      const otherMillNames = namesOfOtherMillNumbers(originalMill.millNumber)
       const nameDuplicateError = validateNoDuplicate(newMillName, otherMillNames, 'mill name')
       if (nameDuplicateError) {
         setError(editingId, nameDuplicateError)
@@ -270,8 +284,7 @@ const MillsPage = () => {
     setError(editingId, null)
 
     try {
-      await saveMill({
-        millNumber: originalMill.millNumber,
+      await updateMill(originalMill.millId, {
         millName: currentData.millName ?? originalMill.millName,
         ispSellPriceZoneCode: currentData.ispSellPriceZoneCode ?? originalMill.ispSellPriceZoneCode,
         clientNumber: currentData.clientNumber ?? originalMill.clientNumber,
@@ -279,32 +292,51 @@ const MillsPage = () => {
         comments: currentData.comments ?? originalMill.comments,
         effectiveDate,
         expiryDate,
+        // The edit started from the row as it was when Edit was pressed, so send that revision:
+        // the API refuses the edit if the mill changed since.
+        revisionCount: currentData.revisionCount ?? originalMill.revisionCount,
       })
       await refreshMills()
       notifySuccess('Mill saved')
     } catch (err) {
       setError(editingId, err instanceof Error ? err.message : 'Failed to save mill.')
+      if (err instanceof ApiError && err.status === 409) {
+        // Someone else changed or deleted the mill. Returning normally ends the edit, so the row
+        // shows the current values for the user to review before editing again.
+        await refreshMills()
+        return
+      }
       throw err
     }
   }
 
+  const clearNewRow = () => {
+    setNewRow({})
+    setIsNewVersionOfExistingNumber(false)
+    setError('newRow', null)
+  }
+
   const handleAddSave = async () => {
-    if (newRow.millNumber !== undefined) {
-      const numberDuplicateError = validateNoDuplicate(
-        String(newRow.millNumber),
-        mills.map((mill) => String(mill.millNumber)),
-        'mill number',
+    const numberExists = mills.some((mill) => mill.millNumber === newRow.millNumber)
+    if (isNewVersionOfExistingNumber && !numberExists) {
+      setError(
+        'newRow',
+        `Mill number ${newRow.millNumber} does not exist yet. To add it as a new mill, deselect "${NEW_VERSION_LABEL}".`,
       )
-      if (numberDuplicateError) {
-        setError('newRow', numberDuplicateError)
-        return
-      }
+      return
+    }
+    if (!isNewVersionOfExistingNumber && numberExists) {
+      setError(
+        'newRow',
+        `Mill number ${newRow.millNumber} already exists. To record a new owner or period for it, select "${NEW_VERSION_LABEL}".`,
+      )
+      return
     }
 
     if (newRow.millName) {
       const nameDuplicateError = validateNoDuplicate(
         newRow.millName,
-        mills.map((mill) => mill.millName),
+        namesOfOtherMillNumbers(newRow.millNumber),
         'mill name',
       )
       if (nameDuplicateError) {
@@ -313,28 +345,34 @@ const MillsPage = () => {
       }
     }
 
+    const dateError = validateDateRange(newRow.effectiveDate, newRow.expiryDate)
+    if (dateError) {
+      setError('newRow', dateError)
+      return
+    }
+
     setError('newRow', null)
 
-    const payload = {
+    const payload: NewMill = {
       millNumber: Number(newRow.millNumber),
       millName: newRow.millName || '',
       ispSellPriceZoneCode: newRow.ispSellPriceZoneCode,
       clientNumber: newRow.clientNumber || '',
       clientLocnCode: newRow.clientLocnCode || '',
       effectiveDate: newRow.effectiveDate,
-      expiryDate: '9999-12-31',
+      expiryDate: newRow.expiryDate || OPEN_EXPIRY_DATE,
       comments: newRow.comments || '',
     }
     try {
-      await saveMill(payload)
+      const saved = await (isNewVersionOfExistingNumber ? addMillVersion : createMill)(payload)
       const refreshed = await refreshMills()
       pinFromRows(
         refreshed.map((m) => ({ ...m, id: millRowId(m) })),
-        (m) => m.millNumber === payload.millNumber,
+        (m) => m.millId === saved.millId,
       )
       setIsAddOpen(false)
-      setNewRow({})
-      notifySuccess('Mill added')
+      clearNewRow()
+      notifySuccess(isNewVersionOfExistingNumber ? 'Mill version added' : 'Mill added')
     } catch (err) {
       setError('newRow', err instanceof Error ? err.message : 'Failed to save mill.')
     }
@@ -545,6 +583,13 @@ const MillsPage = () => {
           )}
           {canWrite && isAddOpen && (
             <div className="add-line-item-box">
+              <Checkbox
+                id="new-mill-is-version"
+                className="isp-mills__new-version"
+                labelText={NEW_VERSION_LABEL}
+                checked={isNewVersionOfExistingNumber}
+                onChange={(_, { checked }) => setIsNewVersionOfExistingNumber(checked)}
+              />
               <div className="line-item-row">
                 <div className="line-item-field line-item-field--num" title="Mill Number">
                   <TextInput
@@ -643,6 +688,25 @@ const MillsPage = () => {
                     />
                   </DatePicker>
                 </div>
+                <div className="line-item-field" title="Expiry Date (empty: no expiry)">
+                  <DatePicker
+                    key={`expiry-date-${newRow.expiryDate || 'empty'}`}
+                    dateFormat="Y-m-d"
+                    datePickerType="single"
+                    value={newRow.expiryDate}
+                    onChange={(dates: Date[]) => {
+                      if (dates[0]) {
+                        setNewRow((prev) => ({ ...prev, expiryDate: toIsoLocalDate(dates[0]) }))
+                      }
+                    }}
+                  >
+                    <DatePickerInput
+                      id="new-expiry"
+                      labelText={<strong>Expiry Date</strong>}
+                      placeholder="YYYY-MM-DD"
+                    />
+                  </DatePicker>
+                </div>
                 <div className="line-item-field line-item-field--actions" title="Actions">
                   <span className="cds--label line-item-actions-label" aria-hidden="true">
                     &nbsp;
@@ -670,10 +734,7 @@ const MillsPage = () => {
                       iconDescription="Clear"
                       kind="ghost"
                       size="md"
-                      onClick={() => {
-                        setNewRow({})
-                        setError('newRow', null)
-                      }}
+                      onClick={clearNewRow}
                     />
                   </div>
                 </div>

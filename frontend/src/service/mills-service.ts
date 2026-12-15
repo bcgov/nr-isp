@@ -1,4 +1,4 @@
-import type { IspSellPriceZoneCode, MillModel } from '@/interfaces/Mill'
+import type { IspSellPriceZoneCode, MillModel, MillUpdate, NewMill } from '@/interfaces/Mill'
 import {
   ApiError,
   apiDownload,
@@ -12,18 +12,35 @@ export const getMills = (): Promise<MillModel[]> => apiGetJson<MillModel[]>('/mi
 export const getIspSellPriceZoneCodes = (): Promise<IspSellPriceZoneCode[]> =>
   apiGetJson<IspSellPriceZoneCode[]>('/isp-sell-price-zone-codes')
 
-/** Creates the mill, or updates the one with the same mill number. */
-export const saveMill = async (payload: Partial<MillModel>): Promise<MillModel> => {
-  const response = await apiFetch('/mills', {
-    method: 'POST',
+const sendMill = async (
+  path: string,
+  method: 'POST' | 'PUT',
+  body: NewMill | MillUpdate,
+): Promise<MillModel> => {
+  const response = await apiFetch(path, {
+    method,
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(body),
   })
   if (!response.ok) {
     throw new ApiError(response.status, await readErrorMessage(response, 'Failed to save mill.'))
   }
   return (await response.json()) as MillModel
 }
+
+/** Adds a mill number that has no versions yet. */
+export const createMill = (mill: NewMill): Promise<MillModel> => sendMill('/mills', 'POST', mill)
+
+/** Adds a version of an existing mill number, for example for its owner from a given date. */
+export const addMillVersion = (mill: NewMill): Promise<MillModel> =>
+  sendMill(`/mills/${mill.millNumber}/versions`, 'POST', mill)
+
+/**
+ * Edits one mill version. Fails with an ApiError of status 409 when the version changed or was
+ * deleted after update.revisionCount was read.
+ */
+export const updateMill = (millId: number, update: MillUpdate): Promise<MillModel> =>
+  sendMill(`/mills/${millId}`, 'PUT', update)
 
 export const deleteMill = async (millId: number): Promise<void> => {
   const response = await apiFetch(`/mills/${millId}`, { method: 'DELETE' })
