@@ -1,6 +1,6 @@
 import type { SessionUser } from '@/interfaces/SessionUser'
 
-export type AuthStatus = 'loading' | 'signed-out' | 'signed-in' | 'error'
+export type AuthStatus = 'loading' | 'signed-out' | 'signed-in' | 'signing-out' | 'error'
 
 /** Ministry staff sign in with IDIR, forest clients with Business BCeID. */
 export type LoginProvider = 'idir' | 'business-bceid'

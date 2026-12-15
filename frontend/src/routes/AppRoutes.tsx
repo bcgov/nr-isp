@@ -45,6 +45,9 @@ const AppRoutes = () => {
   if (status === 'loading') {
     return <Loading withOverlay description="Loading session…" />
   }
+  if (status === 'signing-out') {
+    return <Loading withOverlay description="Logging out…" />
+  }
 
   return (
     <Routes>

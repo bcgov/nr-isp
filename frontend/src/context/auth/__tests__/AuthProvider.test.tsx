@@ -1,25 +1,27 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '@/context/auth/AuthProvider'
-import { notifySessionExpired } from '@/context/auth/session-events'
+import { notifySessionExpired, wasSessionEnded } from '@/context/auth/session-events'
 import { useAuth } from '@/context/auth/useAuth'
 import { ApiError } from '@/service/api-service'
-import { getUserManager, restoreOidcUser } from '@/service/oidc-service'
+import { endOidcSession, getOidcUser, isSessionEnded } from '@/service/oidc-service'
 import { fetchSessionUser } from '@/service/session-service'
 import { approver, submitter } from '@/__tests__/test-utils'
 
 vi.mock('@/service/oidc-service', () => ({
   AUTH_CALLBACK_PATH: '/authCallback',
   endOidcSession: vi.fn(),
-  getUserManager: vi.fn(() => ({ removeUser: vi.fn().mockResolvedValue(undefined) })),
+  getOidcUser: vi.fn(),
   isOidcConfigured: vi.fn(() => true),
-  restoreOidcUser: vi.fn(),
+  isSessionEnded: vi.fn(),
   startOidcLogin: vi.fn(),
 }))
 vi.mock('@/service/session-service', () => ({ fetchSessionUser: vi.fn() }))
 
+const SSO_LOGOUT_URL = 'https://logontest7.gov.bc.ca/clp-cgi/logoff.cgi?retnow=1'
+
 const Probe = () => {
-  const { status, hasAnyRole, isAdmin, isSubmitter, user, refresh } = useAuth()
+  const { status, hasAnyRole, isAdmin, isSubmitter, user, refresh, logout } = useAuth()
   return (
     <>
       <p>status:{status}</p>
@@ -28,6 +30,7 @@ const Probe = () => {
       <p>submitter:{String(isSubmitter)}</p>
       <p>user:{user?.username ?? 'none'}</p>
       <button onClick={() => void refresh()}>refresh</button>
+      <button onClick={() => void logout()}>logout</button>
     </>
   )
 }
@@ -39,18 +42,26 @@ const renderProvider = () =>
     </AuthProvider>,
   )
 
+const assign = vi.fn()
+const reload = vi.fn()
+
 describe('AuthProvider', () => {
   beforeEach(() => {
-    vi.mocked(restoreOidcUser).mockResolvedValue({ access_token: 'token' } as never)
+    vi.stubGlobal('location', { ...window.location, assign, reload })
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.mocked(getOidcUser).mockResolvedValue({ access_token: 'token' } as never)
+    vi.mocked(isSessionEnded).mockReturnValue(false)
     vi.mocked(fetchSessionUser).mockResolvedValue(approver)
+    vi.mocked(endOidcSession).mockImplementation(async (navigate) => navigate?.(SSO_LOGOUT_URL))
   })
 
   afterEach(() => {
+    vi.unstubAllGlobals()
     vi.clearAllMocks()
   })
 
   it('is signed out without a stored SSO session', async () => {
-    vi.mocked(restoreOidcUser).mockResolvedValue(null)
+    vi.mocked(getOidcUser).mockResolvedValue(null)
     renderProvider()
     expect(await screen.findByText('status:signed-out')).toBeInTheDocument()
     expect(fetchSessionUser).not.toHaveBeenCalled()
@@ -88,27 +99,96 @@ describe('AuthProvider', () => {
     expect(screen.getByText(`submitter:${expected.submitter}`)).toBeInTheDocument()
   })
 
-  it('treats an API 401 as signed out and other failures as an error', async () => {
-    vi.mocked(fetchSessionUser).mockRejectedValueOnce(new ApiError(401, 'unauthorized'))
-    const { unmount } = renderProvider()
-    expect(await screen.findByText('status:signed-out')).toBeInTheDocument()
-    unmount()
+  it('ends the whole SSO session when the API rejects the token after a refresh', async () => {
+    vi.mocked(fetchSessionUser).mockRejectedValue(new ApiError(401, 'unauthorized'))
+    renderProvider()
 
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(SSO_LOGOUT_URL))
+    expect(screen.getByText('status:signing-out')).toBeInTheDocument()
+    expect(wasSessionEnded()).toBe(true)
+  })
+
+  it('offers a retry when the API fails for another reason', async () => {
     vi.mocked(fetchSessionUser).mockRejectedValueOnce(new ApiError(503, 'unavailable'))
     renderProvider()
     expect(await screen.findByText('status:error')).toBeInTheDocument()
+    expect(endOidcSession).not.toHaveBeenCalled()
 
     act(() => screen.getByRole('button', { name: 'refresh' }).click())
     expect(await screen.findByText('status:signed-in')).toBeInTheDocument()
   })
 
-  it('signs out when the session expires', async () => {
+  it('ends the whole SSO session when SSO refuses the stored refresh token', async () => {
+    vi.mocked(getOidcUser).mockRejectedValue(new Error('invalid_grant'))
+    vi.mocked(isSessionEnded).mockReturnValue(true)
+    renderProvider()
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(SSO_LOGOUT_URL))
+    expect(wasSessionEnded()).toBe(true)
+    expect(fetchSessionUser).not.toHaveBeenCalled()
+  })
+
+  it('keeps the session for a retry when SSO cannot be reached', async () => {
+    vi.mocked(getOidcUser).mockRejectedValueOnce(new Error('network'))
+    renderProvider()
+
+    expect(await screen.findByText('status:error')).toBeInTheDocument()
+    expect(endOidcSession).not.toHaveBeenCalled()
+    act(() => screen.getByRole('button', { name: 'refresh' }).click())
+    expect(await screen.findByText('status:signed-in')).toBeInTheDocument()
+  })
+
+  it('forgets everything the user left in the tab when they log out', async () => {
     renderProvider()
     expect(await screen.findByText('status:signed-in')).toBeInTheDocument()
+    window.sessionStorage.setItem('oidc.user:issuer:client', '{"access_token":"previous"}')
+    window.sessionStorage.setItem('isp.login-destination', '/isp-inbox')
+    window.sessionStorage.setItem('isp.page-state', 'previous user filters')
+
+    act(() => screen.getByRole('button', { name: 'logout' }).click())
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(SSO_LOGOUT_URL))
+    expect(screen.getByText('status:signing-out')).toBeInTheDocument()
+    expect(screen.getByText('user:none')).toBeInTheDocument()
+    expect(window.sessionStorage.length).toBe(0)
+    expect(wasSessionEnded()).toBe(false)
+  })
+
+  it('ends the whole SSO session and says so when a request finds it expired', async () => {
+    renderProvider()
+    expect(await screen.findByText('status:signed-in')).toBeInTheDocument()
+    window.sessionStorage.setItem('isp.page-state', 'previous user filters')
 
     act(() => notifySessionExpired())
 
-    await waitFor(() => expect(screen.getByText('status:signed-out')).toBeInTheDocument())
-    expect(getUserManager).toHaveBeenCalled()
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(SSO_LOGOUT_URL))
+    expect(screen.getByText('user:none')).toBeInTheDocument()
+    expect(window.sessionStorage.getItem('isp.page-state')).toBeNull()
+    expect(wasSessionEnded()).toBe(true)
+  })
+
+  it('signs out of ISP even when SSO sign-out cannot start', async () => {
+    vi.mocked(endOidcSession).mockRejectedValue(new Error('storage unavailable'))
+    renderProvider()
+    expect(await screen.findByText('status:signed-in')).toBeInTheDocument()
+    window.sessionStorage.setItem('isp.page-state', 'previous user filters')
+
+    act(() => screen.getByRole('button', { name: 'logout' }).click())
+
+    expect(await screen.findByText('status:signed-out')).toBeInTheDocument()
+    expect(screen.getByText('user:none')).toBeInTheDocument()
+    expect(window.sessionStorage.length).toBe(0)
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('reloads a page restored from the back-forward cache', async () => {
+    renderProvider()
+    expect(await screen.findByText('status:signed-in')).toBeInTheDocument()
+
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }))
+    expect(reload).not.toHaveBeenCalled()
+
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+    expect(reload).toHaveBeenCalledOnce()
   })
 })

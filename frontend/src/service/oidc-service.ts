@@ -81,21 +81,6 @@ export const getOidcUser = async ({
   }
 }
 
-// Startup discards a session whose refresh token is missing or rejected. Other failures keep it so
-// a reload can still recover the session.
-export const restoreOidcUser = async (): Promise<User | null> => {
-  try {
-    return await getOidcUser()
-  } catch (error) {
-    if (isSessionEnded(error)) {
-      await getUserManager()
-        .removeUser()
-        .catch(() => undefined)
-    }
-    return null
-  }
-}
-
 // The hint sends the user straight to the chosen provider instead of SSO's own provider list. The
 // API accepts Business BCeID only as bceidbusiness, so that hint is fixed.
 const identityProviderHint = (provider: LoginProvider): string =>

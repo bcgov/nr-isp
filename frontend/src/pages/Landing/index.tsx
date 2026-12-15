@@ -1,7 +1,8 @@
 import { Login } from '@carbon/icons-react'
 import { Button, InlineNotification } from '@carbon/react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { clearLoginDestination, setLoginDestination } from '@/context/auth/login-destination'
+import { forgetSessionEnded, wasSessionEnded } from '@/context/auth/session-events'
 import type { LoginProvider } from '@/context/auth/types'
 import { useAuth } from '@/context/auth/useAuth'
 import { useTheme } from '@/context/theme/useTheme'
@@ -12,6 +13,10 @@ const Landing = ({ loginDestination }: { loginDestination?: string }) => {
   const { isConfigured, login } = useAuth()
   const { theme } = useTheme()
   const [errorMessage, setErrorMessage] = useState('')
+  const [sessionEnded] = useState(wasSessionEnded)
+
+  // Shown once: a later visit to this page is not the end of a session.
+  useEffect(() => forgetSessionEnded(), [])
 
   const onLogin = async (provider: LoginProvider) => {
     setErrorMessage('')
@@ -38,6 +43,14 @@ const Landing = ({ loginDestination }: { loginDestination?: string }) => {
         Ministry staff log in with IDIR. Forest clients reporting mill sales log in with Business
         BCeID.
       </p>
+      {sessionEnded && (
+        <InlineNotification
+          kind="warning"
+          lowContrast
+          title="Your session has ended"
+          subtitle="Log in again to continue."
+        />
+      )}
       {errorMessage && (
         <InlineNotification
           kind="error"

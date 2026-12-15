@@ -1,15 +1,16 @@
+import type { User } from 'oidc-client-ts'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { AuthContext } from '@/context/auth/AuthContext'
-import { SESSION_EXPIRED_EVENT } from '@/context/auth/session-events'
+import { rememberSessionEnded, SESSION_EXPIRED_EVENT } from '@/context/auth/session-events'
 import type { AuthContextType, AuthStatus } from '@/context/auth/types'
 import type { SessionUser } from '@/interfaces/SessionUser'
 import { ApiError } from '@/service/api-service'
 import {
   AUTH_CALLBACK_PATH,
   endOidcSession,
-  getUserManager,
+  getOidcUser,
   isOidcConfigured,
-  restoreOidcUser,
+  isSessionEnded,
   startOidcLogin,
 } from '@/service/oidc-service'
 import { fetchSessionUser } from '@/service/session-service'
@@ -19,8 +20,39 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [status, setStatus] = useState<AuthStatus>(isCallback ? 'signed-out' : 'loading')
   const [user, setUser] = useState<SessionUser | null>(null)
 
+  // Every way a session ends comes here, so whoever signs in next finds nothing of this user: the
+  // tab's storage (tokens, sign-in state, a saved destination and anything a page kept) is cleared,
+  // and SiteMinder and Keycloak both end their sessions. Leaving through them reloads the app, which
+  // discards everything held in memory. Repeated calls share the one sign-out.
+  const signOut = useCallback(async ({ sessionEnded }: { sessionEnded: boolean }) => {
+    // Hide the signed-in pages at once: the SSO redirects take a moment.
+    setUser(null)
+    setStatus('signing-out')
+    try {
+      await endOidcSession((endSessionUrl) => {
+        window.sessionStorage.clear()
+        if (sessionEnded) rememberSessionEnded()
+        window.location.assign(endSessionUrl)
+      })
+    } catch (error) {
+      // The tokens are already removed. Without the SSO redirect the user stays here, signed out.
+      console.error(error)
+      window.sessionStorage.clear()
+      setStatus('signed-out')
+    }
+  }, [])
+
   const loadSession = useCallback(async () => {
-    const oidcUser = await restoreOidcUser()
+    let oidcUser: User | null
+    try {
+      oidcUser = await getOidcUser()
+    } catch (error) {
+      // SSO refusing the refresh token ends the session. Any other failure, such as SSO being
+      // unreachable, may pass, so the user can try again with the session intact.
+      if (isSessionEnded(error)) await signOut({ sessionEnded: true })
+      else setStatus('error')
+      return
+    }
     if (!oidcUser) {
       setUser(null)
       setStatus('signed-out')
@@ -31,10 +63,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setStatus('signed-in')
     } catch (error) {
       setUser(null)
-      // The API rejected the token even after a refresh: treat the session as over.
-      setStatus(error instanceof ApiError && error.status === 401 ? 'signed-out' : 'error')
+      // The API rejected the token even after a refresh: the session is over.
+      if (error instanceof ApiError && error.status === 401) await signOut({ sessionEnded: true })
+      else setStatus('error')
     }
-  }, [])
+  }, [signOut])
 
   useEffect(() => {
     // The callback page finishes the code exchange, then reloads the app.
@@ -42,15 +75,20 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, [isCallback, loadSession])
 
   useEffect(() => {
-    const onExpired = () => {
-      void getUserManager()
-        .removeUser()
-        .catch(() => undefined)
-      setUser(null)
-      setStatus('signed-out')
-    }
+    const onExpired = () => void signOut({ sessionEnded: true })
     window.addEventListener(SESSION_EXPIRED_EVENT, onExpired)
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired)
+  }, [signOut])
+
+  useEffect(() => {
+    // A page restored from the back-forward cache still shows whoever was signed in when it was
+    // left, even after that user logged out or someone else logged in. Reloading shows the current
+    // session instead.
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload()
+    }
+    window.addEventListener('pageshow', onPageShow)
+    return () => window.removeEventListener('pageshow', onPageShow)
   }, [])
 
   const refresh = useCallback(async () => {
@@ -71,10 +109,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       // never has both; staff pages win if a misconfiguration ever produced both.
       isSubmitter: !hasAnyRole && (user?.clientNumbers ?? []).length > 0,
       login: startOidcLogin,
-      logout: () => endOidcSession(),
+      logout: () => signOut({ sessionEnded: false }),
       refresh,
     }
-  }, [refresh, status, user])
+  }, [refresh, signOut, status, user])
 
   return <AuthContext value={value}>{children}</AuthContext>
 }

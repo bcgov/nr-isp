@@ -1,6 +1,7 @@
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import { rememberSessionEnded, wasSessionEnded } from '@/context/auth/session-events'
 import Landing from '@/pages/Landing'
 import { authValue, renderWithProviders } from '@/__tests__/test-utils'
 
@@ -35,5 +36,22 @@ describe('Landing', () => {
     expect(screen.getByRole('button', { name: /log in with idir/i })).toBeDisabled()
     expect(screen.getByRole('button', { name: /log in with business bceid/i })).toBeDisabled()
     expect(screen.getByText(/not configured for this environment/)).toBeInTheDocument()
+  })
+
+  it('says once that the session ended', () => {
+    rememberSessionEnded()
+    const { unmount } = renderWithProviders(<Landing />)
+
+    expect(screen.getByText('Your session has ended')).toBeInTheDocument()
+    expect(wasSessionEnded()).toBe(false)
+
+    unmount()
+    renderWithProviders(<Landing />)
+    expect(screen.queryByText('Your session has ended')).not.toBeInTheDocument()
+  })
+
+  it('says nothing about the session after a deliberate logout', () => {
+    renderWithProviders(<Landing />)
+    expect(screen.queryByText('Your session has ended')).not.toBeInTheDocument()
   })
 })

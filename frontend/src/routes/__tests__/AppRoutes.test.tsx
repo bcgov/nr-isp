@@ -27,6 +27,15 @@ describe('AppRoutes', () => {
     expect(screen.getByText('Loading session…')).toBeInTheDocument()
   })
 
+  it('hides the previous user while signing out', () => {
+    renderWithProviders(<AppRoutes />, {
+      auth: authValue({ status: 'signing-out' }),
+      path: '/mills',
+    })
+    expect(screen.getByText('Logging out…')).toBeInTheDocument()
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+  })
+
   it('shows the login page to signed-out visitors', () => {
     renderWithProviders(<AppRoutes />)
     expect(screen.getByRole('heading', { level: 1, name: 'ISP' })).toBeInTheDocument()
