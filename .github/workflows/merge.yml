@@ -13,10 +13,9 @@ concurrency:
 permissions: {}
 
 jobs:
-  # Intentional quickstart-openshift build-once/promote model. This workflow deploys
-  # PR-numbered images, not images built from the merged main SHA. Before sequential
-  # merges, synchronize each later PR with main and confirm its images were refreshed
-  # from that current baseline. See docs/architecture.md#image-promotion-model.
+  # Images are built once, from the PR head, and promoted by digest. capture refuses them unless
+  # that head has this commit's tree, so a PR merged while behind main fails here, before TEST
+  # changes, instead of deploying code older than this commit.
   init:
     name: Initialize
     permissions:
@@ -58,7 +57,6 @@ jobs:
     with:
       environment: test
       target: test
-      tag: ${{ needs.init.outputs.pr }}
       backend_image: ${{ needs.init.outputs.backend_image }}
       frontend_image: ${{ needs.init.outputs.frontend_image }}
       backend_min_replicas: "2"

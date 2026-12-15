@@ -9,21 +9,27 @@ const output = (values) => {
   }
 }
 
+// A digest names exactly one image, so TEST and PROD run the bytes that were tested, whatever
+// happens to the tags afterwards.
+function validateImages(repository, images) {
+  for (const component of ['backend', 'frontend']) {
+    const image = images[`${component}_image`]
+    const prefix = `ghcr.io/${repository.toLowerCase()}/${component}@`
+    if (typeof image !== 'string' || !image.startsWith(prefix) ||
+        !/^sha256:[a-f0-9]{64}$/.test(image.slice(prefix.length))) {
+      throw new Error(`TEST and PROD require the repository's ${component} image pinned by SHA-256 digest`)
+    }
+  }
+  return { backend_image: images.backend_image, frontend_image: images.frontend_image }
+}
+
 export function validateManifest(manifest, expected) {
   for (const key of ['repository', 'sha', 'run_id', 'run_attempt']) {
     if (!expected[key] || manifest[key] !== expected[key]) {
       throw new Error(`Release manifest ${key} does not match the successful TEST run`)
     }
   }
-  for (const component of ['backend', 'frontend']) {
-    const image = manifest[`${component}_image`]
-    const prefix = `ghcr.io/${expected.repository.toLowerCase()}/${component}@`
-    if (typeof image !== 'string' || !image.startsWith(prefix) ||
-        !/^sha256:[a-f0-9]{64}$/.test(image.slice(prefix.length))) {
-      throw new Error(`Release manifest must pin the repository's ${component} image by digest`)
-    }
-  }
-  return { backend_image: manifest.backend_image, frontend_image: manifest.frontend_image }
+  return validateImages(expected.repository, manifest)
 }
 
 function main() {
@@ -35,14 +41,41 @@ function main() {
     run_attempt: env.GITHUB_RUN_ATTEMPT,
   }
   switch (process.argv[2]) {
+    case 'check-deploy': {
+      if (env.DEPLOY_ENV === 'dev') {
+        // The PR number tag moves with every push, so an older run would deploy a newer build.
+        if (!/^[a-f0-9]{40}$/.test(env.PR_HEAD_SHA ?? '') || env.IMAGE_TAG !== env.PR_HEAD_SHA ||
+            env.BACKEND_IMAGE || env.FRONTEND_IMAGE) {
+          throw new Error('PR previews deploy the images tagged with the PR head commit SHA')
+        }
+        break
+      }
+      validateImages(env.GITHUB_REPOSITORY, { backend_image: env.BACKEND_IMAGE, frontend_image: env.FRONTEND_IMAGE })
+      break
+    }
     case 'capture': {
       if (!/^[1-9][0-9]*$/.test(env.PR_NUMBER ?? '')) throw new Error('Missing merged PR number')
+      // The PR's images were built from its head commit. They hold this commit's code only if the head
+      // has this commit's tree, which merging gives only when the PR was up to date with main.
+      run('git', ['fetch', '--quiet', '--no-tags', '--depth=1', 'origin', `refs/pull/${env.PR_NUMBER}/head`])
+      const head = run('git', ['rev-parse', 'FETCH_HEAD^{commit}'])
+      if (run('git', ['rev-parse', 'FETCH_HEAD^{tree}']) !== run('git', ['rev-parse', `${env.GITHUB_SHA}^{tree}`])) {
+        throw new Error(`PR #${env.PR_NUMBER} was behind main when merged, so its images miss earlier merges. ` +
+          'Nothing was deployed. Sync the next PR with main, wait for its checks and merge it to deploy main.')
+      }
       const images = {}
       for (const component of ['backend', 'frontend']) {
         const repository = `ghcr.io/${env.GITHUB_REPOSITORY.toLowerCase()}/${component}`
-        const digest = run('docker', ['buildx', 'imagetools', 'inspect',
-          `${repository}:${env.PR_NUMBER}`, '--format', '{{json .Manifest}}'])
-        images[`${component}_image`] = `${repository}@${JSON.parse(digest).digest}`
+        // Only a build of the head commit pushes its SHA tag, so no other build can stand in for it.
+        let manifest
+        try {
+          manifest = run('docker', ['buildx', 'imagetools', 'inspect', `${repository}:${head}`,
+            '--format', '{{json .Manifest}}'])
+        } catch {
+          throw new Error(`No ${component} image was built from PR #${env.PR_NUMBER} head ${head}. ` +
+            'Nothing was deployed. Re-run the PR Builds job, then re-run all Merge jobs.')
+        }
+        images[`${component}_image`] = `${repository}@${JSON.parse(manifest).digest}`
       }
       output({ ...validateManifest({ ...identity, ...images }, identity), capture_attempt: env.GITHUB_RUN_ATTEMPT })
       break
@@ -54,6 +87,8 @@ function main() {
       }
       const manifest = { ...identity, backend_image: env.BACKEND_IMAGE, frontend_image: env.FRONTEND_IMAGE }
       validateManifest(manifest, identity)
+      // capture passed in this attempt, so the images were built from this tree; validate requires it.
+      manifest.tree = run('git', ['rev-parse', `${env.GITHUB_SHA}^{tree}`])
       writeFileSync(process.argv[3], `${JSON.stringify(manifest, null, 2)}\n`)
       break
     }
@@ -84,6 +119,14 @@ function main() {
         run_id: env.TEST_RUN_ID,
         run_attempt: env.TEST_RUN_ATTEMPT,
       })
+      // Without a tree, the Merge run did not check its images against the commit, so they may be older.
+      if (!manifest.tree) {
+        throw new Error('This release candidate was recorded before Merge checked its images against the commit, ' +
+          'so they may be older than it. Release a later commit whose Merge run passed.')
+      }
+      if (manifest.tree !== run('git', ['rev-parse', `${env.RELEASE_SHA}^{tree}`])) {
+        throw new Error('Release manifest tree does not match the release commit')
+      }
       output(images)
       appendFileSync(env.GITHUB_STEP_SUMMARY,
         `Release commit: ${manifest.sha}\n\nTEST run: https://github.com/${manifest.repository}/actions/runs/${manifest.run_id}\n\n` +
@@ -91,7 +134,7 @@ function main() {
       break
     }
     default:
-      throw new Error('Expected capture, record, resolve, or validate')
+      throw new Error('Expected check-deploy, capture, record, resolve, or validate')
   }
 }
 
