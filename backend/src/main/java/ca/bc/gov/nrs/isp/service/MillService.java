@@ -88,7 +88,7 @@ public class MillService {
               + " already exists. To record a new owner or period for it, add a new version of"
               + " that mill number instead.");
     }
-    return insertVersion(newMill, username);
+    return insertVersion(newMill, versions, username);
   }
 
   /**
@@ -105,7 +105,7 @@ public class MillService {
               + newMill.millNumber()
               + " does not exist, so it has no versions to add to. Add it as a new mill instead.");
     }
-    return insertVersion(newMill, username);
+    return insertVersion(newMill, versions, username);
   }
 
   /**
@@ -117,8 +117,9 @@ public class MillService {
   @Transactional
   public Mill updateMill(long millId, MillUpdate update, String username) {
     Mill unlocked = millRepository.findById(millId).orElseThrow(() -> noLongerExists(millId));
+    List<Mill> versions = millRepository.lockVersionsOfMillNumber(unlocked.millNumber());
     Mill current =
-        millRepository.lockVersionsOfMillNumber(unlocked.millNumber()).stream()
+        versions.stream()
             .filter(version -> version.millId() == millId)
             .findFirst()
             .orElseThrow(() -> noLongerExists(millId));
@@ -132,6 +133,15 @@ public class MillService {
     if (!Objects.equals(current.clientNumber(), update.clientNumber())
         || !Objects.equals(current.clientLocnCode(), update.clientLocnCode())) {
       requireKnownClientLocation(update.clientNumber(), update.clientLocnCode());
+    }
+    // An edit that keeps the dates leaves the overlaps as they were, so it still saves where
+    // versions recorded before this check already overlap.
+    if (!current.effectiveDate().equals(update.effectiveDate())
+        || !current.expiryDate().equals(update.expiryDate())) {
+      refuseOverlap(
+          update.effectiveDate(),
+          update.expiryDate(),
+          versions.stream().filter(version -> version.millId() != millId).toList());
     }
 
     Mill changed =
@@ -238,10 +248,11 @@ public class MillService {
     return pdf.toByteArray();
   }
 
-  private Mill insertVersion(NewMill newMill, String username) {
+  private Mill insertVersion(NewMill newMill, List<Mill> existingVersions, String username) {
     LocalDate expiryDate = newMill.expiryDate() != null ? newMill.expiryDate() : OPEN_EXPIRY_DATE;
     requireEffectiveNotAfterExpiry(newMill.effectiveDate(), expiryDate);
     requireKnownClientLocation(newMill.clientNumber(), newMill.clientLocnCode());
+    refuseOverlap(newMill.effectiveDate(), expiryDate, existingVersions);
 
     long millId = millRepository.nextMillId();
     millRepository.insert(
@@ -269,6 +280,37 @@ public class MillService {
     if (effectiveDate.isAfter(expiryDate)) {
       throw new ValidationConstraintViolationException(
           "Effective date cannot be after expiry date.");
+    }
+  }
+
+  /**
+   * Refuses an effective period that shares a day with another version of the same mill number, so
+   * that at most one version is in effect on any date.
+   *
+   * <p>Provisional rule, pending the business owner's confirmation: a version is in effect on every
+   * day from its effective date to its expiry date, both included, comparing dates without a time
+   * of day.
+   */
+  private static void refuseOverlap(
+      LocalDate effectiveDate, LocalDate expiryDate, List<Mill> otherVersionsOfTheMillNumber) {
+    for (Mill other : otherVersionsOfTheMillNumber) {
+      boolean sharesADay =
+          !effectiveDate.isAfter(other.expiryDate()) && !other.effectiveDate().isAfter(expiryDate);
+      if (sharesADay) {
+        throw new ValidationConstraintViolationException(
+            "These dates overlap the version of mill "
+                + other.millNumber()
+                + " for client "
+                + other.clientNumber()
+                + " location "
+                + other.clientLocnCode()
+                + ", in effect from "
+                + other.effectiveDate()
+                + " to "
+                + other.expiryDate()
+                + ". Versions of one mill number cannot share a day: change these dates, or first"
+                + " give that version an earlier expiry date.");
+      }
     }
   }
 

@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -67,6 +68,13 @@ class MillServiceTest {
         updateUserid, OffsetDateTime.of(2024, 3, 4, 10, 0, 0, 0, ZoneOffset.ofHours(-8)));
   }
 
+  /** Another version of mill number 100, in effect from {@code effective} to {@code expiry}. */
+  private static Mill otherVersion(long millId, LocalDate effective, LocalDate expiry) {
+    return new Mill(
+        millId, 100, "Other Owner Mill", "01", "00067890", "02", effective, expiry, null, 1,
+        "SYSTEM", null, "SYSTEM", null);
+  }
+
   @Test
   void createsANewMillNumberOpenEndedWithTheUserInBothAuditColumns() {
     Mill inserted = stored(5000, 1, "JSMITH");
@@ -123,7 +131,7 @@ class MillServiceTest {
 
   @Test
   void addsAVersionOfAnExistingNumberWithItsOwnIdAndExpiry() {
-    Mill existing = stored(1, 1, "SYSTEM");
+    Mill existing = otherVersion(1, LocalDate.of(2010, 1, 1), LocalDate.of(2019, 12, 31));
     Mill inserted = stored(5050, 1, "JSMITH");
     when(millRepository.lockVersionsOfMillNumber(100)).thenReturn(List.of(existing));
     when(clientLocationRepository.exists("00067890", "02")).thenReturn(true);
@@ -158,7 +166,9 @@ class MillServiceTest {
     Mill updated = stored(1, 4, "BJONES");
     when(millRepository.findById(1)).thenReturn(Optional.of(current), Optional.of(updated));
     when(millRepository.lockVersionsOfMillNumber(100))
-        .thenReturn(List.of(stored(2, 7, "SYSTEM"), current));
+        .thenReturn(
+            List.of(
+                otherVersion(2, LocalDate.of(2010, 1, 1), LocalDate.of(2019, 12, 31)), current));
     when(millRepository.updateIfRevisionMatches(any(), eq(3))).thenReturn(1);
 
     Mill saved =
@@ -174,6 +184,85 @@ class MillServiceTest {
     assertThat(row.getValue().ispSellPriceZoneCode()).isEqualTo("02");
     assertThat(row.getValue().expiryDate()).isEqualTo(LocalDate.of(2030, 6, 30));
     assertThat(row.getValue().updateUserid()).isEqualTo("BJONES");
+  }
+
+  @Test
+  void refusesANewVersionThatSharesEvenItsFirstDayWithAnother() {
+    when(millRepository.lockVersionsOfMillNumber(100))
+        .thenReturn(List.of(otherVersion(1, LocalDate.of(2010, 1, 1), LocalDate.of(2020, 1, 1))));
+    when(clientLocationRepository.exists("00012345", "01")).thenReturn(true);
+
+    assertThatThrownBy(() -> service.addMillVersion(newMill("00012345", "01", null), "JSMITH"))
+        .isInstanceOf(ValidationConstraintViolationException.class)
+        .hasMessage(
+            "These dates overlap the version of mill 100 for client 00067890 location 02, in"
+                + " effect from 2010-01-01 to 2020-01-01. Versions of one mill number cannot share"
+                + " a day: change these dates, or first give that version an earlier expiry"
+                + " date.");
+    verify(millRepository, never()).nextMillId();
+    verify(millRepository, never()).insert(any());
+  }
+
+  @Test
+  void refusesANewOpenEndedVersionThatStartsBeforeAnotherEnds() {
+    when(millRepository.lockVersionsOfMillNumber(100))
+        .thenReturn(List.of(otherVersion(1, LocalDate.of(2024, 1, 1), LocalDate.of(2024, 6, 30))));
+    when(clientLocationRepository.exists("00012345", "01")).thenReturn(true);
+
+    assertThatThrownBy(() -> service.addMillVersion(newMill("00012345", "01", null), "JSMITH"))
+        .isInstanceOf(ValidationConstraintViolationException.class)
+        .hasMessageStartingWith("These dates overlap");
+    verify(millRepository, never()).insert(any());
+  }
+
+  @Test
+  void addsVersionsThatEndTheDayBeforeOrStartTheDayAfterAnother() {
+    when(millRepository.lockVersionsOfMillNumber(100))
+        .thenReturn(List.of(otherVersion(1, LocalDate.of(2021, 1, 1), LocalDate.of(2023, 12, 31))));
+    when(clientLocationRepository.exists("00012345", "01")).thenReturn(true);
+    when(millRepository.nextMillId()).thenReturn(5000L, 5050L);
+    when(millRepository.findById(anyLong())).thenReturn(Optional.of(stored(5000, 1, "JSMITH")));
+
+    service.addMillVersion(newMill("00012345", "01", LocalDate.of(2020, 12, 31)), "JSMITH");
+    service.addMillVersion(
+        new NewMill(
+            100L, "Test Mill", "01", "00012345", "01", LocalDate.of(2024, 1, 1), null, "Comment"),
+        "JSMITH");
+
+    verify(millRepository, times(2)).insert(any());
+  }
+
+  @Test
+  void refusesAnEditWhoseNewDatesShareADayWithAnotherVersion() {
+    Mill current = stored(1, 1, "SYSTEM");
+    when(millRepository.findById(1)).thenReturn(Optional.of(current));
+    when(millRepository.lockVersionsOfMillNumber(100))
+        .thenReturn(
+            List.of(
+                current, otherVersion(2, LocalDate.of(2025, 1, 1), LocalDate.of(9999, 12, 31))));
+
+    assertThatThrownBy(
+            () ->
+                service.updateMill(
+                    1, edit("00012345", "01", LocalDate.of(2025, 1, 1), 1), "BJONES"))
+        .isInstanceOf(ValidationConstraintViolationException.class)
+        .hasMessageStartingWith("These dates overlap the version of mill 100 for client 00067890");
+    verify(millRepository, never()).updateIfRevisionMatches(any(), anyInt());
+  }
+
+  @Test
+  void savesAnEditThatKeepsTheDatesWhereVersionsAlreadyOverlap() {
+    Mill current = stored(1, 1, "SYSTEM");
+    when(millRepository.findById(1)).thenReturn(Optional.of(current));
+    when(millRepository.lockVersionsOfMillNumber(100))
+        .thenReturn(
+            List.of(
+                current, otherVersion(2, LocalDate.of(2025, 1, 1), LocalDate.of(9999, 12, 31))));
+    when(millRepository.updateIfRevisionMatches(any(), eq(1))).thenReturn(1);
+
+    service.updateMill(1, edit("00012345", "01", current.expiryDate(), 1), "BJONES");
+
+    verify(millRepository).updateIfRevisionMatches(any(), eq(1));
   }
 
   @Test

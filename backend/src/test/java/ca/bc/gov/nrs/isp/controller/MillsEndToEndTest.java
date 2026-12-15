@@ -199,6 +199,29 @@ class MillsEndToEndTest {
   }
 
   @Test
+  void refusesVersionsOfOneMillNumberThatShareADay() throws Exception {
+    Map<String, Object> first =
+        body(
+            createMill(newMill("First Owner Mill", "00012345", "01", "2020-01-01"))
+                .andExpect(status().isCreated()));
+
+    // The first version is open-ended, so a later one overlaps it until it is given an expiry.
+    addVersion(newMill("Second Owner Mill", "00067890", "02", "2025-01-01"))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string(containsString("These dates overlap the version of mill")));
+    updateMill(first.get("millId"), edit(first, "First Owner Mill", "2024-12-31"))
+        .andExpect(status().isOk());
+
+    // Both the effective and the expiry date are days the version is in effect.
+    addVersion(newMill("Second Owner Mill", "00067890", "02", "2024-12-31"))
+        .andExpect(status().isBadRequest());
+    addVersion(newMill("Second Owner Mill", "00067890", "02", "2025-01-01"))
+        .andExpect(status().isCreated());
+
+    mvc.perform(get("/api/mills").with(admin())).andExpect(jsonPath("$.length()").value(2));
+  }
+
+  @Test
   void refusesAnEditMadeFromAnOutdatedRevision() throws Exception {
     Map<String, Object> created =
         body(
