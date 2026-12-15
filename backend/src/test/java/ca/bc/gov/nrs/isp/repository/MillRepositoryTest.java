@@ -119,7 +119,7 @@ class MillRepositoryTest {
   @Test
   void refusesToDeleteAMillWithReports() {
     repository.insert(mill(1, 100, "Alpha Mill", "JSMITH"));
-    database.jdbc.update("INSERT INTO MILL_REPORT VALUES (1, 1)", Map.of());
+    database.jdbc.update("INSERT INTO THE.MILL_REPORT VALUES (1, 1)", Map.of());
 
     assertThatThrownBy(() -> repository.deleteById(1))
         .isInstanceOf(DataIntegrityViolationException.class);

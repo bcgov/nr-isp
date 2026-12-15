@@ -14,7 +14,10 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
-/** The {@code MILL} table. The {@code MILL_B_I_U} trigger writes {@code MILL_AUDIT}. */
+/**
+ * The {@code THE.MILL} table. The SQL names the schema so it does not depend on public synonyms
+ * resolving to it. The {@code MILL_B_I_U} trigger writes {@code MILL_AUDIT}.
+ */
 @Repository
 @Profile("oracle")
 public class MillRepository {
@@ -32,13 +35,14 @@ public class MillRepository {
 
   public List<Mill> findAll() {
     return jdbcTemplate.query(
-        "SELECT " + COLUMNS + " FROM MILL ORDER BY MILL_NAME, MILL_NUMBER", MillRepository::mapRow);
+        "SELECT " + COLUMNS + " FROM THE.MILL ORDER BY MILL_NAME, MILL_NUMBER",
+        MillRepository::mapRow);
   }
 
   public Optional<Mill> findByMillNumber(long millNumber) {
     return jdbcTemplate
         .query(
-            "SELECT " + COLUMNS + " FROM MILL WHERE MILL_NUMBER = :millNumber",
+            "SELECT " + COLUMNS + " FROM THE.MILL WHERE MILL_NUMBER = :millNumber",
             Map.of("millNumber", millNumber),
             MillRepository::mapRow)
         .stream()
@@ -46,13 +50,13 @@ public class MillRepository {
   }
 
   public long nextMillId() {
-    return jdbcTemplate.queryForObject("SELECT MILL_SEQ.NEXTVAL FROM DUAL", Map.of(), Long.class);
+    return jdbcTemplate.queryForObject("SELECT THE.MILL_SEQ.NEXTVAL FROM DUAL", Map.of(), Long.class);
   }
 
   /** Inserts a mill at revision 1 with both audit timestamps set to now. */
   public void insert(Mill mill) {
     jdbcTemplate.update(
-        "INSERT INTO MILL ("
+        "INSERT INTO THE.MILL ("
             + COLUMNS
             + ") VALUES (:millId, :millNumber, :millName, :ispSellPriceZoneCode, :clientNumber, "
             + ":clientLocnCode, :effectiveDate, :expiryDate, :comments, 1, :userId, "
@@ -63,7 +67,7 @@ public class MillRepository {
   /** Updates every column except the entry audit columns and increments the revision count. */
   public int update(Mill mill) {
     return jdbcTemplate.update(
-        "UPDATE MILL SET MILL_NUMBER = :millNumber, MILL_NAME = :millName, "
+        "UPDATE THE.MILL SET MILL_NUMBER = :millNumber, MILL_NAME = :millName, "
             + "ISP_SELL_PRICE_ZONE_CODE = :ispSellPriceZoneCode, CLIENT_NUMBER = :clientNumber, "
             + "CLIENT_LOCN_CODE = :clientLocnCode, EFFECTIVE_DATE = :effectiveDate, "
             + "EXPIRY_DATE = :expiryDate, COMMENTS = :comments, "
@@ -73,7 +77,7 @@ public class MillRepository {
   }
 
   public int deleteById(long millId) {
-    return jdbcTemplate.update("DELETE FROM MILL WHERE MILL_ID = :millId", Map.of("millId", millId));
+    return jdbcTemplate.update("DELETE FROM THE.MILL WHERE MILL_ID = :millId", Map.of("millId", millId));
   }
 
   private static MapSqlParameterSource parameters(Mill mill) {
