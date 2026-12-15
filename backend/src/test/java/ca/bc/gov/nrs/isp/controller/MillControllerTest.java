@@ -10,17 +10,19 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import ca.bc.gov.nrs.isp.dto.Mill;
+import ca.bc.gov.nrs.isp.dto.MillUpdate;
 import ca.bc.gov.nrs.isp.dto.NewMill;
+import ca.bc.gov.nrs.isp.exception.StaleRevisionException;
 import ca.bc.gov.nrs.isp.exception.ValidationConstraintViolationException;
 import ca.bc.gov.nrs.isp.security.IspRoles;
 import ca.bc.gov.nrs.isp.service.MillService;
-import ca.bc.gov.nrs.isp.service.MillService.SavedMill;
 import java.sql.SQLIntegrityConstraintViolationException;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -58,6 +60,11 @@ class MillControllerTest {
           OffsetDateTime.of(2024, 3, 4, 10, 0, 0, 0, ZoneOffset.ofHours(-8)), "JSMITH",
           OffsetDateTime.of(2024, 3, 4, 10, 0, 0, 0, ZoneOffset.ofHours(-8)));
 
+  private static final NewMill NEW_MILL =
+      new NewMill(
+          100L, "Test Mill", "01", "00012345", "01", LocalDate.of(2020, 1, 1),
+          LocalDate.of(9999, 12, 31), "Comment");
+
   @Autowired private MockMvc mvc;
 
   @MockitoBean private MillService millService;
@@ -91,11 +98,7 @@ class MillControllerTest {
 
   @Test
   void createsAMillAsTheSignedInUser() throws Exception {
-    NewMill expected =
-        new NewMill(
-            100L, "Test Mill", "01", "00012345", "01", LocalDate.of(2020, 1, 1),
-            LocalDate.of(9999, 12, 31), "Comment");
-    when(millService.saveMill(expected, "IDIR\\JSMITH")).thenReturn(new SavedMill(MILL, true));
+    when(millService.createMill(NEW_MILL, "IDIR\\JSMITH")).thenReturn(MILL);
 
     mvc.perform(
             post("/api/mills").with(admin()).contentType(MediaType.APPLICATION_JSON).content(VALID_MILL))
@@ -104,13 +107,112 @@ class MillControllerTest {
   }
 
   @Test
-  void answersOkWhenTheMillNumberAlreadyExisted() throws Exception {
-    when(millService.saveMill(any(), anyString())).thenReturn(new SavedMill(MILL, false));
+  void addsAVersionOfAnExistingMillNumber() throws Exception {
+    when(millService.addMillVersion(NEW_MILL, "IDIR\\JSMITH")).thenReturn(MILL);
 
     mvc.perform(
-            post("/api/mills").with(admin()).contentType(MediaType.APPLICATION_JSON).content(VALID_MILL))
+            post("/api/mills/100/versions")
+                .with(admin())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(VALID_MILL))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.millId").value(1));
+    verify(millService, never()).createMill(any(), anyString());
+  }
+
+  @Test
+  void refusesAVersionWhoseBodyNamesAnotherMillNumber() throws Exception {
+    mvc.perform(
+            post("/api/mills/200/versions")
+                .with(admin())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(VALID_MILL))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            content()
+                .string(
+                    "The mill number in the request body (100) does not match the one in the path"
+                        + " (200)."));
+    verify(millService, never()).addMillVersion(any(), anyString());
+  }
+
+  @Test
+  void editsTheMillVersionWithTheIdAtTheRevisionTheUserRead() throws Exception {
+    MillUpdate expected =
+        new MillUpdate(
+            "Renamed Mill", "01", "00012345", "01", LocalDate.of(2020, 1, 1),
+            LocalDate.of(2030, 6, 30), "Comment", 3);
+    when(millService.updateMill(1, expected, "IDIR\\JSMITH")).thenReturn(MILL);
+
+    mvc.perform(
+            put("/api/mills/1")
+                .with(admin())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"millName": "Renamed Mill", "ispSellPriceZoneCode": "01",
+                     "clientNumber": "00012345", "clientLocnCode": "01",
+                     "effectiveDate": "2020-01-01", "expiryDate": "2030-06-30",
+                     "comments": "Comment", "revisionCount": 3}
+                    """))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.millNumber").value(100));
+        .andExpect(jsonPath("$.millId").value(1));
+  }
+
+  @Test
+  void refusesAnEditThatDoesNotSayWhichRevisionItChanges() throws Exception {
+    mvc.perform(
+            put("/api/mills/1")
+                .with(admin())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"millName": "Renamed Mill", "clientNumber": "00012345",
+                     "clientLocnCode": "01", "effectiveDate": "2020-01-01",
+                     "expiryDate": "2030-06-30"}
+                    """))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string("revisionCount: must not be null"));
+    verify(millService, never()).updateMill(anyLong(), any(), anyString());
+  }
+
+  @Test
+  void returnsAStaleEditAsAConflictWithItsReason() throws Exception {
+    when(millService.updateMill(anyLong(), any(), anyString()))
+        .thenThrow(
+            new StaleRevisionException("Mill 100 was changed by BJONES after you opened it."));
+
+    mvc.perform(
+            put("/api/mills/1")
+                .with(admin())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"millName": "Renamed Mill", "clientNumber": "00012345",
+                     "clientLocnCode": "01", "effectiveDate": "2020-01-01",
+                     "expiryDate": "2030-06-30", "revisionCount": 1}
+                    """))
+        .andExpect(status().isConflict())
+        .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN))
+        .andExpect(content().string("Mill 100 was changed by BJONES after you opened it."));
+  }
+
+  @Test
+  void refusesApproversEveryWayOfChangingAMill() throws Exception {
+    JwtRequestPostProcessor approver =
+        jwt()
+            .jwt(
+                token ->
+                    token.claim("idir_username", "APPROVER").claim("identity_provider", "idir"))
+            .authorities(new SimpleGrantedAuthority(IspRoles.ISP_APPROVER));
+
+    mvc.perform(
+            post("/api/mills/100/versions")
+                .with(approver)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(VALID_MILL))
+        .andExpect(status().isForbidden());
+    verify(millService, never()).addMillVersion(any(), anyString());
   }
 
   @Test
@@ -129,7 +231,7 @@ class MillControllerTest {
         .andExpect(
             content()
                 .string("clientNumber: size must be between 0 and 8; millName: must not be blank"));
-    verify(millService, never()).saveMill(any(), anyString());
+    verify(millService, never()).createMill(any(), anyString());
   }
 
   @Test
@@ -146,7 +248,7 @@ class MillControllerTest {
 
   @Test
   void returnsBusinessRuleMessagesAsPlainText() throws Exception {
-    when(millService.saveMill(any(), anyString()))
+    when(millService.createMill(any(), anyString()))
         .thenThrow(
             new ValidationConstraintViolationException(
                 "Invalid Client Location Code: 01 for Client Number 00012345 does not exist."));
@@ -188,7 +290,7 @@ class MillControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(VALID_MILL))
         .andExpect(status().isUnauthorized());
-    verify(millService, never()).saveMill(any(), anyString());
+    verify(millService, never()).createMill(any(), anyString());
   }
 
   @Test

@@ -36,18 +36,32 @@ public class MillRepository {
 
   public List<Mill> findAll() {
     return jdbcTemplate.query(
-        "SELECT " + COLUMNS + " FROM THE.MILL ORDER BY MILL_NAME, MILL_NUMBER",
+        "SELECT " + COLUMNS + " FROM THE.MILL ORDER BY MILL_NAME, MILL_NUMBER, EFFECTIVE_DATE",
         MillRepository::mapRow);
   }
 
-  public Optional<Mill> findByMillNumber(long millNumber) {
+  public Optional<Mill> findById(long millId) {
     return jdbcTemplate
         .query(
-            "SELECT " + COLUMNS + " FROM THE.MILL WHERE MILL_NUMBER = :millNumber",
-            Map.of("millNumber", millNumber),
+            "SELECT " + COLUMNS + " FROM THE.MILL WHERE MILL_ID = :millId",
+            Map.of("millId", millId),
             MillRepository::mapRow)
         .stream()
         .findFirst();
+  }
+
+  /**
+   * Every version of the mill number, earliest effective date first, locked until the transaction
+   * ends. Changes to the same mill number therefore take turns, and each one checks the versions as
+   * the previous one left them.
+   */
+  public List<Mill> lockVersionsOfMillNumber(long millNumber) {
+    return jdbcTemplate.query(
+        "SELECT "
+            + COLUMNS
+            + " FROM THE.MILL WHERE MILL_NUMBER = :millNumber ORDER BY EFFECTIVE_DATE FOR UPDATE",
+        Map.of("millNumber", millNumber),
+        MillRepository::mapRow);
   }
 
   /**
@@ -74,19 +88,26 @@ public class MillRepository {
         parameters(mill));
   }
 
-  /** Updates every column except the entry audit columns and increments the revision count. */
-  public int update(Mill mill) {
+  /**
+   * Updates one mill version, provided it is still at {@code expectedRevisionCount}, and increments
+   * its revision count. Returns 0 when another change got there first or the row is gone. The mill
+   * number and the entry audit columns never change.
+   */
+  public int updateIfRevisionMatches(Mill mill, int expectedRevisionCount) {
     return jdbcTemplate.update(
-        "UPDATE THE.MILL SET MILL_NUMBER = :millNumber, MILL_NAME = :millName, "
+        "UPDATE THE.MILL SET MILL_NAME = :millName, "
             + "ISP_SELL_PRICE_ZONE_CODE = :ispSellPriceZoneCode, CLIENT_NUMBER = :clientNumber, "
             + "CLIENT_LOCN_CODE = :clientLocnCode, EFFECTIVE_DATE = :effectiveDate, "
             + "EXPIRY_DATE = :expiryDate, COMMENTS = :comments, "
             + "REVISION_COUNT = REVISION_COUNT + 1, UPDATE_USERID = :userId, "
-            + "UPDATE_TIMESTAMP = CURRENT_TIMESTAMP WHERE MILL_ID = :millId",
-        parameters(mill));
+            + "UPDATE_TIMESTAMP = CURRENT_TIMESTAMP "
+            + "WHERE MILL_ID = :millId AND REVISION_COUNT = :expectedRevisionCount",
+        parameters(mill).addValue("expectedRevisionCount", expectedRevisionCount));
   }
 
-  /** The mill with this ID, locked until the transaction ends so no one else changes it meanwhile. */
+  /**
+   * The mill with this ID, locked until the transaction ends so no one else changes it meanwhile.
+   */
   public Optional<Mill> lockById(long millId) {
     return jdbcTemplate
         .query(
@@ -103,10 +124,10 @@ public class MillRepository {
    * transaction, so a delete the database refuses leaves no audit row behind.
    *
    * <p>The row is a snapshot of the mill being deleted, with the time of the deletion in {@code
-   * ENTRY_TIMESTAMP} and the deleting user in {@code UPDATE_USERID}. That is the shape of the {@code
-   * DELETE} rows already in the table, so readers such as report R10 treat every deletion alike.
-   * {@code MAUD_SEQ} is used as it is, as the trigger uses it: no writer allocates audit IDs in
-   * blocks.
+   * ENTRY_TIMESTAMP} and the deleting user in {@code UPDATE_USERID}. That is the shape of the
+   * {@code DELETE} rows already in the table, so readers such as report R10 treat every deletion
+   * alike. {@code MAUD_SEQ} is used as it is, as the trigger uses it: no writer allocates audit IDs
+   * in blocks.
    */
   public void insertDeleteAudit(long millId, String username) {
     jdbcTemplate.update(

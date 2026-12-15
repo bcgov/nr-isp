@@ -3,6 +3,7 @@ package ca.bc.gov.nrs.isp.repository;
 import static java.time.temporal.ChronoUnit.MINUTES;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 
 import ca.bc.gov.nrs.isp.dto.Mill;
@@ -47,11 +48,18 @@ class MillRepositoryTest {
         null, username, null);
   }
 
+  private static Mill version(
+      long millId, long millNumber, String clientNumber, LocalDate effective) {
+    return new Mill(
+        millId, millNumber, "Alpha Mill", null, clientNumber, "01", effective, OPEN, null, 0,
+        "JSMITH", null, "JSMITH", null);
+  }
+
   @Test
   void insertsANewMillAtRevisionOneWithEntryAndUpdateAudit() {
     repository.insert(mill(1, 100, "Alpha Mill", "JSMITH"));
 
-    Mill saved = repository.findByMillNumber(100).orElseThrow();
+    Mill saved = repository.findById(1).orElseThrow();
 
     assertThat(saved)
         .usingRecursiveComparison()
@@ -65,16 +73,16 @@ class MillRepositoryTest {
   }
 
   @Test
-  void updatesEverythingButTheEntryAuditAndIncrementsTheRevision() {
+  void updatesEverythingButTheNumberAndEntryAuditAndIncrementsTheRevision() {
     repository.insert(mill(1, 100, "Alpha Mill", "JSMITH"));
     Mill changed =
         new Mill(
-            1, 100, "Renamed Mill", "01", "00067890", "02", LocalDate.of(2021, 2, 3),
+            1, 999, "Renamed Mill", "01", "00067890", "02", LocalDate.of(2021, 2, 3),
             LocalDate.of(2030, 4, 5), null, 0, "IGNORED", null, "BJONES", null);
 
-    assertThat(repository.update(changed)).isEqualTo(1);
+    assertThat(repository.updateIfRevisionMatches(changed, 1)).isEqualTo(1);
 
-    Mill saved = repository.findByMillNumber(100).orElseThrow();
+    Mill saved = repository.findById(1).orElseThrow();
     assertThat(saved)
         .usingRecursiveComparison()
         .ignoringFields("entryTimestamp", "updateTimestamp")
@@ -85,8 +93,22 @@ class MillRepositoryTest {
   }
 
   @Test
+  void leavesAMillAloneWhenTheUpdateExpectsAnOlderRevision() {
+    repository.insert(mill(1, 100, "Alpha Mill", "JSMITH"));
+    repository.updateIfRevisionMatches(mill(1, 100, "Second Name", "BJONES"), 1);
+
+    assertThat(repository.updateIfRevisionMatches(mill(1, 100, "Stale Name", "CSTALE"), 1))
+        .isZero();
+
+    Mill saved = repository.findById(1).orElseThrow();
+    assertThat(saved.millName()).isEqualTo("Second Name");
+    assertThat(saved.revisionCount()).isEqualTo(2);
+  }
+
+  @Test
   void updatingAMissingMillChangesNothing() {
-    assertThat(repository.update(mill(1, 100, "Alpha Mill", "JSMITH"))).isZero();
+    assertThat(repository.updateIfRevisionMatches(mill(1, 100, "Alpha Mill", "JSMITH"), 1))
+        .isZero();
   }
 
   @Test
@@ -101,8 +123,20 @@ class MillRepositoryTest {
   }
 
   @Test
-  void findsNoMillForAnUnknownNumber() {
-    assertThat(repository.findByMillNumber(999)).isEmpty();
+  void findsNoMillForAnUnknownId() {
+    assertThat(repository.findById(999)).isEmpty();
+  }
+
+  @Test
+  void locksEveryVersionOfAMillNumberEarliestFirst() {
+    repository.insert(version(1, 100, "00012345", LocalDate.of(2020, 1, 1)));
+    repository.insert(version(2, 100, "00067890", LocalDate.of(2010, 1, 1)));
+    repository.insert(version(3, 200, "00012345", LocalDate.of(2015, 1, 1)));
+
+    assertThat(repository.lockVersionsOfMillNumber(100))
+        .extracting(Mill::millId, Mill::clientNumber)
+        .containsExactly(tuple(2L, "00067890"), tuple(1L, "00012345"));
+    assertThat(repository.lockVersionsOfMillNumber(300)).isEmpty();
   }
 
   @Test
@@ -132,7 +166,7 @@ class MillRepositoryTest {
   @Test
   void recordsADeletionAsASnapshotOfTheMillWithTheDeletingUser() {
     repository.insert(mill(1, 100, "Alpha Mill", "JSMITH"));
-    repository.update(mill(1, 100, "Renamed Mill", "BJONES"));
+    repository.updateIfRevisionMatches(mill(1, 100, "Renamed Mill", "BJONES"), 1);
     Mill beforeDelete = repository.lockById(1).orElseThrow();
 
     repository.insertDeleteAudit(1, "CDELETE");

@@ -1,7 +1,9 @@
 package ca.bc.gov.nrs.isp.service;
 
 import ca.bc.gov.nrs.isp.dto.Mill;
+import ca.bc.gov.nrs.isp.dto.MillUpdate;
 import ca.bc.gov.nrs.isp.dto.NewMill;
+import ca.bc.gov.nrs.isp.exception.StaleRevisionException;
 import ca.bc.gov.nrs.isp.exception.ValidationConstraintViolationException;
 import ca.bc.gov.nrs.isp.repository.ClientLocationRepository;
 import ca.bc.gov.nrs.isp.repository.MillRepository;
@@ -25,14 +27,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Mill names maintenance. Saving looks a mill up by its mill number, so one call creates or
- * updates it.
+ * Mill names maintenance. One mill number can have several versions, each a {@code MILL} row with
+ * its own {@code MILL_ID}, owner and effective period, for example after the mill changes hands.
+ * Adding a mill number and adding a version of an existing one are separate operations, and an edit
+ * names the version by {@code MILL_ID} together with the revision count the user read, so it can
+ * neither land on another version nor overwrite a change the user has not seen.
  */
 @Service
 @Profile("oracle")
 public class MillService {
 
-  /** Expiry given to every new mill, matching the column default. */
+  /** Expiry given to a new version that has none: open-ended, matching the column default. */
   static final LocalDate OPEN_EXPIRY_DATE = LocalDate.of(9999, 12, 31);
 
   private static final Logger log = LoggerFactory.getLogger(MillService.class);
@@ -63,55 +68,93 @@ public class MillService {
     this.clientLocationRepository = clientLocationRepository;
   }
 
-  /** The outcome of {@link #saveMill}: the stored row and whether it was inserted. */
-  public record SavedMill(Mill mill, boolean created) {}
-
   @Transactional(readOnly = true)
   public List<Mill> getMills() {
     return millRepository.findAll();
   }
 
   /**
-   * Creates the mill, or updates the one with the same mill number.
+   * Adds a mill number that has no versions yet.
    *
    * @param username IDIR username for the audit columns
    */
   @Transactional
-  public SavedMill saveMill(NewMill newMill, String username) {
-    Mill existing = millRepository.findByMillNumber(newMill.millNumber()).orElse(null);
-
-    // Validate the client location only when it is set or changed, so an unrelated edit still
-    // saves after the existing CLIENT_LOCATION row is deactivated.
-    boolean clientLocationChanged =
-        existing == null
-            || !Objects.equals(existing.clientNumber(), newMill.clientNumber())
-            || !Objects.equals(existing.clientLocnCode(), newMill.clientLocnCode());
-    if (clientLocationChanged
-        && !clientLocationRepository.exists(newMill.clientNumber(), newMill.clientLocnCode())) {
+  public Mill createMill(NewMill newMill, String username) {
+    List<Mill> versions = millRepository.lockVersionsOfMillNumber(newMill.millNumber());
+    if (!versions.isEmpty()) {
       throw new ValidationConstraintViolationException(
-          "Invalid Client Location Code: "
-              + newMill.clientLocnCode()
-              + " for Client Number "
-              + newMill.clientNumber()
-              + " does not exist.");
+          "Mill number "
+              + newMill.millNumber()
+              + " already exists. To record a new owner or period for it, add a new version of"
+              + " that mill number instead.");
     }
+    return insertVersion(newMill, username);
+  }
 
-    if (existing == null) {
-      long millId = millRepository.nextMillId();
-      millRepository.insert(toRow(millId, newMill, OPEN_EXPIRY_DATE, username));
-      log.info("Created mill {} (ID {})", newMill.millNumber(), millId);
-      return new SavedMill(reload(newMill), true);
-    }
-
-    LocalDate expiryDate =
-        newMill.expiryDate() != null ? newMill.expiryDate() : existing.expiryDate();
-    if (newMill.effectiveDate().isAfter(expiryDate)) {
+  /**
+   * Adds a version of an existing mill number, for example for the mill's owner from a given date.
+   *
+   * @param username IDIR username for the audit columns
+   */
+  @Transactional
+  public Mill addMillVersion(NewMill newMill, String username) {
+    List<Mill> versions = millRepository.lockVersionsOfMillNumber(newMill.millNumber());
+    if (versions.isEmpty()) {
       throw new ValidationConstraintViolationException(
-          "Effective date cannot be after expiry date.");
+          "Mill number "
+              + newMill.millNumber()
+              + " does not exist, so it has no versions to add to. Add it as a new mill instead.");
     }
-    millRepository.update(toRow(existing.millId(), newMill, expiryDate, username));
-    log.info("Updated mill {} (ID {})", newMill.millNumber(), existing.millId());
-    return new SavedMill(reload(newMill), false);
+    return insertVersion(newMill, username);
+  }
+
+  /**
+   * Edits one mill version. The edit is refused as stale when the version has changed since the
+   * user read it at {@code update.revisionCount()}, or no longer exists.
+   *
+   * @param username IDIR username for the audit columns
+   */
+  @Transactional
+  public Mill updateMill(long millId, MillUpdate update, String username) {
+    Mill unlocked = millRepository.findById(millId).orElseThrow(() -> noLongerExists(millId));
+    Mill current =
+        millRepository.lockVersionsOfMillNumber(unlocked.millNumber()).stream()
+            .filter(version -> version.millId() == millId)
+            .findFirst()
+            .orElseThrow(() -> noLongerExists(millId));
+    if (current.revisionCount() != update.revisionCount()) {
+      throw changedSinceRead(current);
+    }
+
+    requireEffectiveNotAfterExpiry(update.effectiveDate(), update.expiryDate());
+    // Validate the client location only when it changes, so an unrelated edit still saves after
+    // the existing CLIENT_LOCATION row is deactivated.
+    if (!Objects.equals(current.clientNumber(), update.clientNumber())
+        || !Objects.equals(current.clientLocnCode(), update.clientLocnCode())) {
+      requireKnownClientLocation(update.clientNumber(), update.clientLocnCode());
+    }
+
+    Mill changed =
+        new Mill(
+            millId,
+            current.millNumber(),
+            update.millName(),
+            update.ispSellPriceZoneCode(),
+            update.clientNumber(),
+            update.clientLocnCode(),
+            update.effectiveDate(),
+            update.expiryDate(),
+            update.comments(),
+            current.revisionCount(),
+            current.entryUserid(),
+            current.entryTimestamp(),
+            username,
+            null);
+    if (millRepository.updateIfRevisionMatches(changed, update.revisionCount()) == 0) {
+      throw changedSinceRead(current);
+    }
+    log.info("Updated mill {} (ID {})", current.millNumber(), millId);
+    return millRepository.findById(millId).orElseThrow();
   }
 
   /**
@@ -195,26 +238,66 @@ public class MillService {
     return pdf.toByteArray();
   }
 
-  private Mill reload(NewMill newMill) {
-    return millRepository.findByMillNumber(newMill.millNumber()).orElseThrow();
+  private Mill insertVersion(NewMill newMill, String username) {
+    LocalDate expiryDate = newMill.expiryDate() != null ? newMill.expiryDate() : OPEN_EXPIRY_DATE;
+    requireEffectiveNotAfterExpiry(newMill.effectiveDate(), expiryDate);
+    requireKnownClientLocation(newMill.clientNumber(), newMill.clientLocnCode());
+
+    long millId = millRepository.nextMillId();
+    millRepository.insert(
+        new Mill(
+            millId,
+            newMill.millNumber(),
+            newMill.millName(),
+            newMill.ispSellPriceZoneCode(),
+            newMill.clientNumber(),
+            newMill.clientLocnCode(),
+            newMill.effectiveDate(),
+            expiryDate,
+            newMill.comments(),
+            0,
+            username,
+            null,
+            username,
+            null));
+    log.info("Created mill {} (ID {})", newMill.millNumber(), millId);
+    return millRepository.findById(millId).orElseThrow();
   }
 
-  private static Mill toRow(long millId, NewMill newMill, LocalDate expiryDate, String username) {
-    return new Mill(
-        millId,
-        newMill.millNumber(),
-        newMill.millName(),
-        newMill.ispSellPriceZoneCode(),
-        newMill.clientNumber(),
-        newMill.clientLocnCode(),
-        newMill.effectiveDate(),
-        expiryDate,
-        newMill.comments(),
-        0,
-        username,
-        null,
-        username,
-        null);
+  private static void requireEffectiveNotAfterExpiry(
+      LocalDate effectiveDate, LocalDate expiryDate) {
+    if (effectiveDate.isAfter(expiryDate)) {
+      throw new ValidationConstraintViolationException(
+          "Effective date cannot be after expiry date.");
+    }
+  }
+
+  private void requireKnownClientLocation(String clientNumber, String clientLocnCode) {
+    if (!clientLocationRepository.exists(clientNumber, clientLocnCode)) {
+      throw new ValidationConstraintViolationException(
+          "Invalid Client Location Code: "
+              + clientLocnCode
+              + " for Client Number "
+              + clientNumber
+              + " does not exist.");
+    }
+  }
+
+  private static StaleRevisionException changedSinceRead(Mill current) {
+    return new StaleRevisionException(
+        "Mill "
+            + current.millNumber()
+            + " was changed by "
+            + current.updateUserid()
+            + " after you opened it, so your change was not saved. Review the current values and"
+            + " make your change again.");
+  }
+
+  private static StaleRevisionException noLongerExists(long millId) {
+    return new StaleRevisionException(
+        "The mill you edited (ID "
+            + millId
+            + ") no longer exists; it was deleted after you opened it. Your change was not saved.");
   }
 
   /** An RFC 4180 field: quoted, with quotes doubled, so commas and quotes stay in their column. */

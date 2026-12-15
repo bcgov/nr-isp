@@ -6,6 +6,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -13,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import ca.bc.gov.nrs.isp.security.IspRoles;
 import com.jayway.jsonpath.JsonPath;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,11 +27,14 @@ import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequ
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
 
 /**
  * The oracle profile's wiring, from controller to SQL, against H2 in Oracle mode: the pattern
  * each ported page follows.
+ *
+ * <p>H2 has no {@code MILL_B_I_U} trigger, so {@code MILL_AUDIT} here holds only the rows the
+ * application writes itself. In Oracle the trigger adds one row for each insert and update.
  */
 @SpringBootTest(
     properties = {
@@ -46,6 +51,8 @@ import org.springframework.test.web.servlet.MvcResult;
 @DirtiesContext
 class MillsEndToEndTest {
 
+  private static final long MILL_NUMBER = 4200;
+
   @Autowired private MockMvc mvc;
   @Autowired private JdbcTemplate jdbcTemplate;
 
@@ -55,6 +62,8 @@ class MillsEndToEndTest {
     jdbcTemplate.update("DELETE FROM THE.MILL_AUDIT");
     jdbcTemplate.update("DELETE FROM THE.MILL");
     jdbcTemplate.update("DELETE FROM CLIENT_LOCATION");
+    jdbcTemplate.update("INSERT INTO CLIENT_LOCATION VALUES ('00012345', '01')");
+    jdbcTemplate.update("INSERT INTO CLIENT_LOCATION VALUES ('00067890', '02')");
   }
 
   private static JwtRequestPostProcessor admin() {
@@ -63,50 +72,77 @@ class MillsEndToEndTest {
         .authorities(new SimpleGrantedAuthority(IspRoles.ISP_ADMIN));
   }
 
-  private static String mill(String millName) {
+  private static String newMill(
+      String millName, String clientNumber, String clientLocnCode, String effectiveDate) {
     return """
-        {"millNumber": 4200, "millName": "%s", "clientNumber": "00012345",
-         "clientLocnCode": "01", "effectiveDate": "2020-01-01", "comments": "Ported"}
+        {"millNumber": %d, "millName": "%s", "clientNumber": "%s", "clientLocnCode": "%s",
+         "effectiveDate": "%s", "comments": "Ported"}
         """
-        .formatted(millName);
+        .formatted(MILL_NUMBER, millName, clientNumber, clientLocnCode, effectiveDate);
+  }
+
+  private static String edit(Map<String, Object> mill, String millName, String expiryDate) {
+    return """
+        {"millName": "%s", "clientNumber": "%s", "clientLocnCode": "%s",
+         "effectiveDate": "%s", "expiryDate": "%s", "comments": "Edited", "revisionCount": %s}
+        """
+        .formatted(
+            millName,
+            mill.get("clientNumber"),
+            mill.get("clientLocnCode"),
+            mill.get("effectiveDate"),
+            expiryDate,
+            mill.get("revisionCount"));
+  }
+
+  private ResultActions createMill(String body) throws Exception {
+    return mvc.perform(
+        post("/api/mills").with(admin()).contentType(MediaType.APPLICATION_JSON).content(body));
+  }
+
+  private ResultActions addVersion(String body) throws Exception {
+    return mvc.perform(
+        post("/api/mills/" + MILL_NUMBER + "/versions")
+            .with(admin())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(body));
+  }
+
+  private ResultActions updateMill(Object millId, String body) throws Exception {
+    return mvc.perform(
+        put("/api/mills/" + millId)
+            .with(admin())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(body));
+  }
+
+  private static Map<String, Object> body(ResultActions result) throws Exception {
+    return JsonPath.read(result.andReturn().getResponse().getContentAsString(), "$");
   }
 
   /** The audit actions recorded by the application for the mill, oldest first. */
-  private List<String> auditActions(long millId) {
+  private List<String> auditActions(Object millId) {
     return jdbcTemplate.queryForList(
         "SELECT AUDIT_ACTION FROM THE.MILL_AUDIT WHERE MILL_ID = ? ORDER BY MILL_AUDIT_ID",
         String.class,
         millId);
   }
 
-  private static long millId(MvcResult result) throws Exception {
-    return ((Number) JsonPath.read(result.getResponse().getContentAsString(), "$.millId"))
-        .longValue();
-  }
-
   @Test
-  void createsUpdatesListsAndDeletesAMill() throws Exception {
-    jdbcTemplate.update("INSERT INTO CLIENT_LOCATION VALUES ('00012345', '01')");
+  void createsEditsListsAndDeletesAMill() throws Exception {
+    Map<String, Object> created =
+        body(
+            createMill(newMill("Ported Mill", "00012345", "01", "2020-01-01"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.expiryDate").value("9999-12-31"))
+                .andExpect(jsonPath("$.revisionCount").value(1))
+                .andExpect(jsonPath("$.entryUserid").value("IDIR\\JSMITH")));
+    Object millId = created.get("millId");
+    assertThat(((Number) millId).longValue() % 50).isZero();
 
-    MvcResult created =
-        mvc.perform(
-                post("/api/mills")
-                    .with(admin())
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(mill("Ported Mill")))
-            .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.expiryDate").value("9999-12-31"))
-            .andExpect(jsonPath("$.revisionCount").value(1))
-            .andExpect(jsonPath("$.entryUserid").value("IDIR\\JSMITH"))
-            .andReturn();
-    long millId = millId(created);
-
-    mvc.perform(
-            post("/api/mills")
-                .with(admin())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(mill("Renamed Mill")))
+    updateMill(millId, edit(created, "Renamed Mill", "9999-12-31"))
         .andExpect(status().isOk())
+        .andExpect(jsonPath("$.millName").value("Renamed Mill"))
         .andExpect(jsonPath("$.revisionCount").value(2));
 
     mvc.perform(get("/api/mills").with(admin()))
@@ -114,14 +150,71 @@ class MillsEndToEndTest {
         .andExpect(jsonPath("$[0].millName").value("Renamed Mill"))
         .andExpect(jsonPath("$[0].updateUserid").value("IDIR\\JSMITH"));
 
-    // In Oracle the MILL_B_I_U trigger adds the INSERT and UPDATE rows; the application adds
-    // only the DELETE row.
+    // The trigger, absent here, records the insert and update; the application records nothing.
     assertThat(auditActions(millId)).isEmpty();
     mvc.perform(delete("/api/mills/" + millId).with(admin())).andExpect(status().isNoContent());
     mvc.perform(get("/api/mills").with(admin()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$").isEmpty());
     assertThat(auditActions(millId)).containsExactly("DELETE");
+  }
+
+  @Test
+  void keepsEachOwnerOfOneMillNumberOnItsOwnVersion() throws Exception {
+    Map<String, Object> first =
+        body(
+            createMill(newMill("First Owner Mill", "00012345", "01", "2020-01-01"))
+                .andExpect(status().isCreated()));
+    Map<String, Object> firstExpired =
+        body(
+            updateMill(first.get("millId"), edit(first, "First Owner Mill", "2024-12-31"))
+                .andExpect(status().isOk()));
+
+    // Recording the new owner is a deliberate new version, not an edit of the mill number.
+    createMill(newMill("Second Owner Mill", "00067890", "02", "2025-01-01"))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string(containsString("already exists")));
+    Map<String, Object> second =
+        body(
+            addVersion(newMill("Second Owner Mill", "00067890", "02", "2025-01-01"))
+                .andExpect(status().isCreated()));
+    assertThat(second.get("millId")).isNotEqualTo(first.get("millId"));
+
+    // Editing the new owner's version leaves the first owner's version as it was.
+    updateMill(second.get("millId"), edit(second, "Second Owner Renamed", "9999-12-31"))
+        .andExpect(status().isOk());
+
+    mvc.perform(get("/api/mills").with(admin()))
+        .andExpect(jsonPath("$.length()").value(2))
+        .andExpect(jsonPath("$[0].millId").value(first.get("millId")))
+        .andExpect(jsonPath("$[0].millName").value("First Owner Mill"))
+        .andExpect(jsonPath("$[0].clientNumber").value("00012345"))
+        .andExpect(jsonPath("$[0].clientLocnCode").value("01"))
+        .andExpect(jsonPath("$[0].expiryDate").value("2024-12-31"))
+        .andExpect(jsonPath("$[0].revisionCount").value(firstExpired.get("revisionCount")))
+        .andExpect(jsonPath("$[1].millId").value(second.get("millId")))
+        .andExpect(jsonPath("$[1].millName").value("Second Owner Renamed"))
+        .andExpect(jsonPath("$[1].clientNumber").value("00067890"))
+        .andExpect(jsonPath("$[1].clientLocnCode").value("02"));
+  }
+
+  @Test
+  void refusesAnEditMadeFromAnOutdatedRevision() throws Exception {
+    Map<String, Object> created =
+        body(
+            createMill(newMill("Ported Mill", "00012345", "01", "2020-01-01"))
+                .andExpect(status().isCreated()));
+    Object millId = created.get("millId");
+    updateMill(millId, edit(created, "First Edit", "9999-12-31")).andExpect(status().isOk());
+
+    updateMill(millId, edit(created, "Stale Edit", "9999-12-31"))
+        .andExpect(status().isConflict())
+        .andExpect(
+            content().string(containsString("was changed by IDIR\\JSMITH after you opened it")));
+
+    mvc.perform(get("/api/mills").with(admin()))
+        .andExpect(jsonPath("$[0].millName").value("First Edit"))
+        .andExpect(jsonPath("$[0].revisionCount").value(2));
   }
 
   @Test
@@ -136,8 +229,7 @@ class MillsEndToEndTest {
         .andExpect(status().isBadRequest())
         .andExpect(content().string(containsString("MREP_MILL_FK")));
 
-    mvc.perform(get("/api/mills").with(admin()))
-        .andExpect(jsonPath("$[0].millId").value(7));
+    mvc.perform(get("/api/mills").with(admin())).andExpect(jsonPath("$[0].millId").value(7));
     assertThat(auditActions(7)).isEmpty();
   }
 }
