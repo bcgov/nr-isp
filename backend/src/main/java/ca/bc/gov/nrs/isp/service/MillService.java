@@ -76,10 +76,11 @@ public class MillService {
   /**
    * Adds a mill number that has no versions yet.
    *
-   * @param username IDIR username for the audit columns
+   * @param auditUserId the user's {@code AuditUserId}, such as {@code IDIR\JSMITH}, for the entry
+   *     and update user columns
    */
   @Transactional
-  public Mill createMill(NewMill newMill, String username) {
+  public Mill createMill(NewMill newMill, String auditUserId) {
     List<Mill> versions = millRepository.lockVersionsOfMillNumber(newMill.millNumber());
     if (!versions.isEmpty()) {
       throw new ValidationConstraintViolationException(
@@ -88,16 +89,17 @@ public class MillService {
               + " already exists. To record a new owner or period for it, add a new version of"
               + " that mill number instead.");
     }
-    return insertVersion(newMill, versions, username);
+    return insertVersion(newMill, versions, auditUserId);
   }
 
   /**
    * Adds a version of an existing mill number, for example for the mill's owner from a given date.
    *
-   * @param username IDIR username for the audit columns
+   * @param auditUserId the user's {@code AuditUserId}, such as {@code IDIR\JSMITH}, for the entry
+   *     and update user columns
    */
   @Transactional
-  public Mill addMillVersion(NewMill newMill, String username) {
+  public Mill addMillVersion(NewMill newMill, String auditUserId) {
     List<Mill> versions = millRepository.lockVersionsOfMillNumber(newMill.millNumber());
     if (versions.isEmpty()) {
       throw new ValidationConstraintViolationException(
@@ -105,17 +107,18 @@ public class MillService {
               + newMill.millNumber()
               + " does not exist, so it has no versions to add to. Add it as a new mill instead.");
     }
-    return insertVersion(newMill, versions, username);
+    return insertVersion(newMill, versions, auditUserId);
   }
 
   /**
    * Edits one mill version. The edit is refused as stale when the version has changed since the
    * user read it at {@code update.revisionCount()}, or no longer exists.
    *
-   * @param username IDIR username for the audit columns
+   * @param auditUserId the user's {@code AuditUserId}, such as {@code IDIR\JSMITH}, for the entry
+   *     and update user columns
    */
   @Transactional
-  public Mill updateMill(long millId, MillUpdate update, String username) {
+  public Mill updateMill(long millId, MillUpdate update, String auditUserId) {
     Mill unlocked = millRepository.findById(millId).orElseThrow(() -> noLongerExists(millId));
     List<Mill> versions = millRepository.lockVersionsOfMillNumber(unlocked.millNumber());
     Mill current =
@@ -158,7 +161,7 @@ public class MillService {
             current.revisionCount(),
             current.entryUserid(),
             current.entryTimestamp(),
-            username,
+            auditUserId,
             null);
     if (millRepository.updateIfRevisionMatches(changed, update.revisionCount()) == 0) {
       throw changedSinceRead(current);
@@ -172,16 +175,17 @@ public class MillService {
    * the ID. The {@code MREP_MILL_FK} foreign key refuses to delete a mill that has sales summary
    * reports; the exception rolls the audit row back with the rest of the transaction.
    *
-   * @param username IDIR username of the user deleting the mill
+   * @param auditUserId the deleting user's {@code AuditUserId}, such as {@code IDIR\JSMITH},
+   *     recorded in the audit row
    */
   @Transactional
-  public boolean deleteMill(long millId, String username) {
+  public boolean deleteMill(long millId, String auditUserId) {
     if (millRepository.lockById(millId).isEmpty()) {
       return false;
     }
-    millRepository.insertDeleteAudit(millId, username);
+    millRepository.insertDeleteAudit(millId, auditUserId);
     millRepository.deleteById(millId);
-    log.info("Deleted mill ID {} for {}", millId, username);
+    log.info("Deleted mill ID {} for {}", millId, auditUserId);
     return true;
   }
 
@@ -248,7 +252,7 @@ public class MillService {
     return pdf.toByteArray();
   }
 
-  private Mill insertVersion(NewMill newMill, List<Mill> existingVersions, String username) {
+  private Mill insertVersion(NewMill newMill, List<Mill> existingVersions, String auditUserId) {
     LocalDate expiryDate = newMill.expiryDate() != null ? newMill.expiryDate() : OPEN_EXPIRY_DATE;
     requireEffectiveNotAfterExpiry(newMill.effectiveDate(), expiryDate);
     requireKnownClientLocation(newMill.clientNumber(), newMill.clientLocnCode());
@@ -267,9 +271,9 @@ public class MillService {
             expiryDate,
             newMill.comments(),
             0,
-            username,
+            auditUserId,
             null,
-            username,
+            auditUserId,
             null));
     log.info("Created mill {} (ID {})", newMill.millNumber(), millId);
     return millRepository.findById(millId).orElseThrow();

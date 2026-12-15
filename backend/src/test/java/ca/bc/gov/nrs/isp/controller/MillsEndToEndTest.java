@@ -241,6 +241,48 @@ class MillsEndToEndTest {
   }
 
   @Test
+  void recordsTheSignedInUsersAuditIdOnEveryWrite() throws Exception {
+    jdbcTemplate.update(
+        "INSERT INTO THE.MILL VALUES (7, 4200, 'First Owner Mill', NULL, '00012345', '01', "
+            + "DATE '2020-01-01', DATE '2024-12-31', NULL, 1, 'SYSTEM', CURRENT_TIMESTAMP, "
+            + "'SYSTEM', CURRENT_TIMESTAMP)");
+
+    createMill(
+            """
+            {"millNumber": 4300, "millName": "Other Mill", "clientNumber": "00012345",
+             "clientLocnCode": "01", "effectiveDate": "2020-01-01", "comments": "Ported"}
+            """)
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.entryUserid").value("IDIR\\JSMITH"))
+        .andExpect(jsonPath("$.updateUserid").value("IDIR\\JSMITH"));
+
+    addVersion(newMill("Second Owner Mill", "00067890", "02", "2025-01-01"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.entryUserid").value("IDIR\\JSMITH"))
+        .andExpect(jsonPath("$.updateUserid").value("IDIR\\JSMITH"));
+
+    updateMill(
+            7,
+            """
+            {"millName": "First Owner Renamed", "clientNumber": "00012345",
+             "clientLocnCode": "01", "effectiveDate": "2020-01-01",
+             "expiryDate": "2024-12-31", "revisionCount": 1}
+            """)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.entryUserid").value("SYSTEM"))
+        .andExpect(jsonPath("$.updateUserid").value("IDIR\\JSMITH"));
+
+    mvc.perform(delete("/api/mills/7").with(admin())).andExpect(status().isNoContent());
+    assertThat(
+            jdbcTemplate.queryForMap(
+                "SELECT AUDIT_ACTION, ENTRY_USERID, UPDATE_USERID FROM THE.MILL_AUDIT "
+                    + "WHERE MILL_ID = 7"))
+        .containsEntry("AUDIT_ACTION", "DELETE")
+        .containsEntry("ENTRY_USERID", "SYSTEM")
+        .containsEntry("UPDATE_USERID", "IDIR\\JSMITH");
+  }
+
+  @Test
   void keepsAMillThatHasReportsAndRecordsNoDeletion() throws Exception {
     jdbcTemplate.update(
         "INSERT INTO THE.MILL VALUES (7, 4200, 'Reported Mill', NULL, '00012345', '01', "

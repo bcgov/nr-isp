@@ -124,12 +124,12 @@ public class MillRepository {
    * transaction, so a delete the database refuses leaves no audit row behind.
    *
    * <p>The row is a snapshot of the mill being deleted, with the time of the deletion in {@code
-   * ENTRY_TIMESTAMP} and the deleting user in {@code UPDATE_USERID}. That is the shape of the
-   * {@code DELETE} rows already in the table, so readers such as report R10 treat every deletion
-   * alike. {@code MAUD_SEQ} is used as it is, as the trigger uses it: no writer allocates audit IDs
-   * in blocks.
+   * ENTRY_TIMESTAMP} and the deleting user's audit id in {@code UPDATE_USERID}. That is the shape
+   * of the {@code DELETE} rows already in the table, so readers such as report R10 treat every
+   * deletion alike. {@code MAUD_SEQ} is used as it is, as the trigger uses it: no writer allocates
+   * audit IDs in blocks.
    */
-  public void insertDeleteAudit(long millId, String username) {
+  public void insertDeleteAudit(long millId, String auditUserId) {
     jdbcTemplate.update(
         "INSERT INTO THE.MILL_AUDIT (MILL_AUDIT_ID, AUDIT_ACTION, MILL_ID, MILL_NUMBER, MILL_NAME, "
             + "ISP_SELL_PRICE_ZONE_CODE, CLIENT_NUMBER, CLIENT_LOCN_CODE, EFFECTIVE_DATE, "
@@ -138,8 +138,8 @@ public class MillRepository {
             + "SELECT THE.MAUD_SEQ.NEXTVAL, 'DELETE', MILL_ID, MILL_NUMBER, MILL_NAME, "
             + "ISP_SELL_PRICE_ZONE_CODE, CLIENT_NUMBER, CLIENT_LOCN_CODE, EFFECTIVE_DATE, "
             + "EXPIRY_DATE, COMMENTS, REVISION_COUNT, ENTRY_USERID, CURRENT_TIMESTAMP, "
-            + ":username, UPDATE_TIMESTAMP FROM THE.MILL WHERE MILL_ID = :millId",
-        Map.of("millId", millId, "username", username));
+            + ":auditUserId, UPDATE_TIMESTAMP FROM THE.MILL WHERE MILL_ID = :millId",
+        Map.of("millId", millId, "auditUserId", auditUserId));
   }
 
   public int deleteById(long millId) {
