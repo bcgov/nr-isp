@@ -81,16 +81,25 @@ describe('oidc-service sessions', () => {
     expect(removeUser).not.toHaveBeenCalled()
   })
 
-  it('signs in through IDIR', async () => {
-    const { service, manager } = await loadService()
-    const signinRedirect = vi.spyOn(manager, 'signinRedirect').mockResolvedValue()
+  it.each([
+    ['idir', undefined, 'azureidir'],
+    ['idir', 'idir', 'idir'],
+    ['business-bceid', undefined, 'bceidbusiness'],
+    ['business-bceid', 'idir', 'bceidbusiness'],
+  ] as const)(
+    'sends a %s sign-in (IDIR hint setting %s) to SSO with kc_idp_hint %s',
+    async (provider, idirHintSetting, expectedHint) => {
+      const { service, manager } = await loadService()
+      if (idirHintSetting) window.config.VITE_OIDC_IDIR_HINT = idirHintSetting
+      const signinRedirect = vi.spyOn(manager, 'signinRedirect').mockResolvedValue()
 
-    await service.startOidcLogin()
+      await service.startOidcLogin(provider)
 
-    expect(signinRedirect).toHaveBeenCalledWith({
-      extraQueryParams: { kc_idp_hint: 'azureidir' },
-    })
-  })
+      expect(signinRedirect).toHaveBeenCalledWith({
+        extraQueryParams: { kc_idp_hint: expectedHint },
+      })
+    },
+  )
 
   it('exchanges the authorization code only once', async () => {
     const { service, manager } = await loadService()

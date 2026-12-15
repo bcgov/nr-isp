@@ -1,4 +1,5 @@
 import { ErrorResponse, UserManager, WebStorageStateStore, type User } from 'oidc-client-ts'
+import type { LoginProvider } from '@/context/auth/types'
 import { env } from '@/env'
 
 export const AUTH_CALLBACK_PATH = '/authCallback'
@@ -95,14 +96,18 @@ export const restoreOidcUser = async (): Promise<User | null> => {
   }
 }
 
-/** ISP is a staff application: sign-in goes straight to IDIR. */
-export const startOidcLogin = async (): Promise<void> => {
+// The hint sends the user straight to the chosen provider instead of SSO's own provider list. The
+// API accepts Business BCeID only as bceidbusiness, so that hint is fixed.
+const identityProviderHint = (provider: LoginProvider): string =>
+  provider === 'business-bceid' ? 'bceidbusiness' : env.VITE_OIDC_IDIR_HINT?.trim() || 'azureidir'
+
+export const startOidcLogin = async (provider: LoginProvider): Promise<void> => {
   if (!isOidcConfigured()) throw new Error('ISP login is not configured.')
   await renewal?.catch(() => null)
   signedOut = false
   logout = undefined
   await getUserManager().signinRedirect({
-    extraQueryParams: { kc_idp_hint: env.VITE_OIDC_IDIR_HINT?.trim() || 'azureidir' },
+    extraQueryParams: { kc_idp_hint: identityProviderHint(provider) },
   })
 }
 

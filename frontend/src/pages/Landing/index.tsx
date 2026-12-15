@@ -2,6 +2,7 @@ import { Login } from '@carbon/icons-react'
 import { Button, InlineNotification } from '@carbon/react'
 import { useState } from 'react'
 import { clearLoginDestination, setLoginDestination } from '@/context/auth/login-destination'
+import type { LoginProvider } from '@/context/auth/types'
 import { useAuth } from '@/context/auth/useAuth'
 import { useTheme } from '@/context/theme/useTheme'
 import logo from '@/assets/BCID_H_rgb_pos.png'
@@ -12,11 +13,11 @@ const Landing = ({ loginDestination }: { loginDestination?: string }) => {
   const { theme } = useTheme()
   const [errorMessage, setErrorMessage] = useState('')
 
-  const onLogin = async () => {
+  const onLogin = async (provider: LoginProvider) => {
     setErrorMessage('')
     setLoginDestination(loginDestination)
     try {
-      await login()
+      await login(provider)
     } catch (error) {
       clearLoginDestination()
       console.error(error)
@@ -34,7 +35,8 @@ const Landing = ({ loginDestination }: { loginDestination?: string }) => {
       <h1 className="isp-landing__title">ISP</h1>
       <h2 className="isp-landing__subtitle">Interior Selling Price</h2>
       <p className="isp-landing__description">
-        Review mill sales summary submissions, maintain reference data and run ISP reports.
+        Ministry staff log in with IDIR. Forest clients reporting mill sales log in with Business
+        BCeID.
       </p>
       {errorMessage && (
         <InlineNotification
@@ -45,15 +47,26 @@ const Landing = ({ loginDestination }: { loginDestination?: string }) => {
           onCloseButtonClick={() => setErrorMessage('')}
         />
       )}
-      <Button
-        kind="primary"
-        size="lg"
-        renderIcon={Login}
-        onClick={() => void onLogin()}
-        disabled={!isConfigured}
-      >
-        Log in with IDIR
-      </Button>
+      <div className="isp-landing__actions">
+        <Button
+          kind="primary"
+          size="lg"
+          renderIcon={Login}
+          onClick={() => void onLogin('idir')}
+          disabled={!isConfigured}
+        >
+          Log in with IDIR
+        </Button>
+        <Button
+          kind="tertiary"
+          size="lg"
+          renderIcon={Login}
+          onClick={() => void onLogin('business-bceid')}
+          disabled={!isConfigured}
+        >
+          Log in with Business BCeID
+        </Button>
+      </div>
       {!isConfigured && (
         <p className="isp-landing__help">
           ISP login is not configured for this environment. Contact the system administrator.

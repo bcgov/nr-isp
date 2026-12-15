@@ -23,7 +23,7 @@ describe('oidc-service', () => {
     window.config = {}
     const service = await loadService()
     await expect(service.getOidcUser()).resolves.toBeNull()
-    await expect(service.startOidcLogin()).rejects.toThrow('not configured')
+    await expect(service.startOidcLogin('idir')).rejects.toThrow('not configured')
   })
 
   it('builds the Keycloak end-session URL from the configured realm', async () => {
