@@ -43,6 +43,16 @@ describe('pages', () => {
     expect(window.sessionStorage.getItem('isp.login-destination')).toBeNull()
   })
 
+  it('returns home rather than to another site after login', async () => {
+    vi.stubGlobal('location', { ...window.location, replace })
+    window.sessionStorage.setItem('isp.login-destination', '//evil.example/isp-inbox')
+    vi.mocked(completeOidcLogin).mockResolvedValue({} as never)
+
+    renderWithProviders(<AuthCallback />)
+
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/'))
+  })
+
   it('returns home when the login cannot complete', async () => {
     vi.stubGlobal('location', { ...window.location, replace })
     window.sessionStorage.setItem('isp.login-destination', '/isp-inbox')
