@@ -73,7 +73,8 @@ function main() {
             '--format', '{{json .Manifest}}'])
         } catch {
           throw new Error(`No ${component} image was built from PR #${env.PR_NUMBER} head ${head}. ` +
-            'Nothing was deployed. Re-run the PR Builds job, then re-run all Merge jobs.')
+            'Nothing was deployed. If that build is still running, wait for it and re-run all Merge jobs; ' +
+            'otherwise sync the next PR with main and merge it to deploy main.')
         }
         images[`${component}_image`] = `${repository}@${JSON.parse(manifest).digest}`
       }
@@ -124,6 +125,7 @@ function main() {
         throw new Error('This release candidate was recorded before Merge checked its images against the commit, ' +
           'so they may be older than it. Release a later commit whose Merge run passed.')
       }
+      // record writes this commit's tree, so any other value means record did not write this file.
       if (manifest.tree !== run('git', ['rev-parse', `${env.RELEASE_SHA}^{tree}`])) {
         throw new Error('Release manifest tree does not match the release commit')
       }

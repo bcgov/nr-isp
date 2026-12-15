@@ -114,7 +114,7 @@ docker compose up
 
 ## Deployments
 
-ISP follows the quickstart-openshift build-once/promote model, as nr-lexis does.
+Each image is built once, from the PR head, and TEST and PROD run that build by digest.
 
 | Event | Workflow | Result |
 |---|---|---|
@@ -126,14 +126,15 @@ ISP follows the quickstart-openshift build-once/promote model, as nr-lexis does.
 The Merge run deploys the images tagged with the merged PR's head SHA only when that head has the
 merged commit's exact tree, which holds only if the PR was up to date with `main`. Otherwise it fails
 before TEST changes: sync the next PR with `main`, wait for its checks and merge it to deploy `main`.
-If the head's images are missing, re-run the PR's Builds job, then **Re-run all jobs** on the Merge
-run. The release candidate records the commit's tree, and Release PROD refuses a candidate whose
-tree is missing or differs.
+It also fails if the head's images are missing. If the PR's Builds job is still running, wait for it
+and use **Re-run all jobs** on the Merge run; otherwise deploy through the next up-to-date PR in the
+same way. The release candidate records the commit's tree as evidence of this check, and Release
+PROD refuses a candidate recorded without it.
 
 To release, wait for the commit's Merge run to pass, tag that commit (for example `v1.0.0`), then
 run **Release PROD** from `main` with the tag. A missing, expired or mismatched release-candidate
-artifact stops the release. If a Merge run fails, use **Re-run all jobs** to redeploy and retest its
-images; partial reruns cannot publish a release candidate. A rollback uses the same release workflow
+artifact stops the release. If a Merge run fails after its images were accepted, use **Re-run all
+jobs** to redeploy and retest them; partial reruns cannot publish a release candidate. A rollback uses the same release workflow
 with a retained, previously tested tag.
 
 ### GitHub environment settings
