@@ -2,10 +2,15 @@ package ca.bc.gov.nrs.isp.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsStringIgnoringCase;
 import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -36,14 +41,18 @@ class BearerTokenRoleMappingTest {
 
   @MockitoBean private JwtDecoder jwtDecoder;
 
+  /** A synthetic SSO user GUID, which the session must never return. */
+  private static final String USER_GUID = "0123456789ABCDEF0123456789ABCDEF";
+
   private void tokenWithClientRoles(String identityProvider, String... roles) {
-    String usernameClaim =
-        "bceidbusiness".equals(identityProvider) ? "bceid_username" : "idir_username";
+    boolean businessBceid = "bceidbusiness".equals(identityProvider);
     Jwt jwt =
         Jwt.withTokenValue("token")
             .header("alg", "RS256")
-            .subject("user")
-            .claim(usernameClaim, "JSMITH")
+            .subject(USER_GUID.toLowerCase() + "@" + identityProvider)
+            .claim(businessBceid ? "bceid_username" : "idir_username", "JSMITH")
+            .claim(businessBceid ? "bceid_user_guid" : "idir_user_guid", USER_GUID)
+            .claim("display_name", "Smith, Jo")
             .claim("identity_provider", identityProvider)
             .claim("scope", "openid profile email")
             .claim("client_roles", List.of(roles))
@@ -64,7 +73,9 @@ class BearerTokenRoleMappingTest {
     mvc.perform(get("/api/session/me").header(HttpHeaders.AUTHORIZATION, bearer()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.username").value("JSMITH"))
-        .andExpect(jsonPath("$.roles", contains(IspRoles.ISP_APPROVER)));
+        .andExpect(jsonPath("$.identityProvider").value("idir"))
+        .andExpect(jsonPath("$.roles", contains(IspRoles.ISP_APPROVER)))
+        .andExpect(jsonPath("$.clientNumbers", empty()));
     // Security lets the approver through; without Oracle the mills endpoint itself answers 503.
     mvc.perform(get("/api/mills").header(HttpHeaders.AUTHORIZATION, bearer()))
         .andExpect(result -> assertThat(result.getResponse().getStatus()).isNotIn(401, 403));
@@ -101,5 +112,46 @@ class BearerTokenRoleMappingTest {
         .andExpect(jsonPath("$.roles", empty()));
     mvc.perform(get("/api/mills").header(HttpHeaders.AUTHORIZATION, bearer()))
         .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void a_business_bceid_submitter_sees_its_clients_and_no_staff_resource() throws Exception {
+    tokenWithClientRoles(
+        "bceidbusiness",
+        "ISP_SUBMITTER_FOREST_CLIENT-00067890",
+        "ISP_SUBMITTER_FOREST_CLIENT-00012345",
+        "ISP_SUBMITTER_FOREST_CLIENT-12345");
+
+    mvc.perform(get("/api/session/me").header(HttpHeaders.AUTHORIZATION, bearer()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.username").value("JSMITH"))
+        .andExpect(jsonPath("$.identityProvider").value("bceidbusiness"))
+        .andExpect(jsonPath("$.roles", empty()))
+        .andExpect(jsonPath("$.clientNumbers", contains("00012345", "00067890")));
+    mvc.perform(get("/api/mills").header(HttpHeaders.AUTHORIZATION, bearer()))
+        .andExpect(status().isForbidden());
+    mvc.perform(post("/api/R10").header(HttpHeaders.AUTHORIZATION, bearer()))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void the_session_returns_only_its_documented_fields() throws Exception {
+    for (String identityProvider : List.of("azureidir", "bceidbusiness")) {
+      tokenWithClientRoles(identityProvider, "ISP_ADMIN", "ISP_SUBMITTER_FOREST_CLIENT-00012345");
+
+      mvc.perform(get("/api/session/me").header(HttpHeaders.AUTHORIZATION, bearer()))
+          .andExpect(status().isOk())
+          .andExpect(
+              jsonPath(
+                  "$.keys()",
+                  containsInAnyOrder(
+                      "username",
+                      "displayName",
+                      "email",
+                      "identityProvider",
+                      "roles",
+                      "clientNumbers")))
+          .andExpect(content().string(not(containsStringIgnoringCase(USER_GUID))));
+    }
   }
 }

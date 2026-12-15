@@ -15,14 +15,18 @@ import org.springframework.util.StringUtils;
  * @param username the IDIR or BCeID username, as the user's identity provider spells it
  * @param identityProvider the {@link IspIdentityProvider} the user signed in with, as its
  *     {@code identity_provider} claim value, for example {@code idir}
- * @param roles granted {@link IspRoles#STAFF_ROLES}
+ * @param roles granted {@link IspRoles#STAFF_ROLES}; never the submitter authority, so a client
+ *     that treats any role as staff access cannot mistake an industry user for staff
+ * @param clientNumbers a submitter's forest clients as eight-digit strings, sorted; empty for
+ *     staff and for users without a role
  */
 public record IspUser(
     String username,
     String displayName,
     String email,
     String identityProvider,
-    List<String> roles) {
+    List<String> roles,
+    List<String> clientNumbers) {
 
   public static IspUser from(Jwt jwt, Collection<? extends GrantedAuthority> authorities) {
     Optional<IspIdentityProvider> provider = IspIdentityProvider.of(jwt);
@@ -34,7 +38,8 @@ public record IspUser(
         authorities.stream()
             .map(GrantedAuthority::getAuthority)
             .filter(IspRoles.STAFF_ROLES::contains)
-            .toList());
+            .toList(),
+        ClientScope.grantedClientNumbers(authorities));
   }
 
   public static IspUser from(JwtAuthenticationToken authentication) {
