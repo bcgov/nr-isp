@@ -66,7 +66,7 @@ class MillsEndToEndTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(mill("Ported Mill")))
         .andExpect(status().isCreated())
-        .andExpect(jsonPath("$.millId").value(100))
+        .andExpect(jsonPath("$.millId").value(5000))
         .andExpect(jsonPath("$.expiryDate").value("9999-12-31"))
         .andExpect(jsonPath("$.revisionCount").value(1))
         .andExpect(jsonPath("$.entryUserid").value("IDIR\\JSMITH"));
@@ -84,7 +84,7 @@ class MillsEndToEndTest {
         .andExpect(jsonPath("$[0].millName").value("Renamed Mill"))
         .andExpect(jsonPath("$[0].updateUserid").value("IDIR\\JSMITH"));
 
-    mvc.perform(delete("/api/mills/100").with(admin())).andExpect(status().isNoContent());
+    mvc.perform(delete("/api/mills/5000").with(admin())).andExpect(status().isNoContent());
     mvc.perform(get("/api/mills").with(admin()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$").isEmpty());

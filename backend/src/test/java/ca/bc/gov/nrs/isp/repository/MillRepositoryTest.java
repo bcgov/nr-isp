@@ -102,9 +102,10 @@ class MillRepositoryTest {
   }
 
   @Test
-  void takesIdsFromTheMillSequence() {
-    assertThat(repository.nextMillId()).isEqualTo(100);
-    assertThat(repository.nextMillId()).isEqualTo(101);
+  void allocatesEachIdAtTheStartOfAFreshBlockOfFifty() {
+    // MILL_SEQ starts at 100 in the test schema.
+    assertThat(repository.nextMillId()).isEqualTo(5000);
+    assertThat(repository.nextMillId()).isEqualTo(5050);
   }
 
   @Test

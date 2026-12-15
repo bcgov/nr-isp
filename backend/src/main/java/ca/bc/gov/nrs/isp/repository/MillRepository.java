@@ -49,8 +49,17 @@ public class MillRepository {
         .findFirst();
   }
 
+  /**
+   * A new {@code MILL_ID}: the next {@code MILL_SEQ} value times 50. Other writers of this table
+   * allocate IDs in blocks of 50, taking sequence value n for IDs n×50 to n×50+49, so IDs up to
+   * about 50 times the sequence's current value are already in use or were used by rows since
+   * deleted. A bare {@code NEXTVAL} lands inside one of those old blocks: it fails on the primary
+   * key, or silently reuses a deleted mill's ID and its {@code MILL_AUDIT} history. The start of a
+   * block no other writer was given is always free.
+   */
   public long nextMillId() {
-    return jdbcTemplate.queryForObject("SELECT THE.MILL_SEQ.NEXTVAL FROM DUAL", Map.of(), Long.class);
+    return jdbcTemplate.queryForObject(
+        "SELECT THE.MILL_SEQ.NEXTVAL * 50 FROM DUAL", Map.of(), Long.class);
   }
 
   /** Inserts a mill at revision 1 with both audit timestamps set to now. */
