@@ -33,8 +33,23 @@ namespace.
 ## Identity and authorization
 
 Ministry staff sign in with IDIR and industry users with Business BCeID, both through BC Gov SSO.
-The browser uses the public ISP client with authorization code and PKCE, keeps tokens in
-`sessionStorage`, and refreshes them on demand, sharing one refresh between concurrent callers.
+The landing page offers both; the choice becomes SSO's `kc_idp_hint`. The browser uses the public
+ISP client with authorization code and PKCE, keeps tokens in `sessionStorage`, and refreshes them
+on demand, sharing one refresh between concurrent callers. A signed-out link to an ISP page is
+kept through sign-in when it is a path on the same origin.
+
+A session ends when the user logs out, when SSO refuses the refresh token, or when the API still
+answers 401 to a freshly refreshed token. Each of these clears the tab's `sessionStorage` and sends
+the browser to the SiteMinder logoff for the SSO environment (`logon7` for the production realm,
+`logontest7` otherwise), which returns it to Keycloak's logout and then to the ISP origin. Ending
+only the Keycloak session would leave the SiteMinder session behind Business BCeID, and the next
+person to choose that provider would be signed in as the previous user. The page reload that ends
+the chain discards everything held in memory, and a page restored from the browser's back-forward
+cache reloads, so nothing of the previous user stays on screen. API responses are `no-store`.
+
+The frontend shows pages by kind of user: staff (any staff role) get the side navigation, a
+submitter (forest clients and no staff role) gets a home page listing its clients, and anyone else
+gets the no-access page with a log-out button. The API stays the boundary.
 
 The backend accepts a token only when all of these hold:
 
@@ -176,8 +191,9 @@ Done:
 
 - Spring Boot backend scaffold: `/api` prefix for every REST controller, so ported controllers keep
   their mappings; Oracle profile; SSO token validation; access rules; health and metrics.
-- React frontend scaffold: IDIR sign-in, session loading, no-access and error pages, layout and the
-  CGI rebuild's navigation, with each page a placeholder until ported.
+- React frontend scaffold: IDIR and Business BCeID sign-in, session loading, refresh and expiry,
+  sign-out through SiteMinder and SSO, no-access and error pages, a submitter home page, layout and
+  the CGI rebuild's navigation for staff, with each staff page a placeholder until ported.
 - Images, OpenShift templates, PR preview, TEST and PROD workflows.
 - Mill names (`/mills`): list, filter, add, edit, delete and CSV/PDF export, with
   `GET /api/isp-sell-price-zone-codes` for its zone choices. Ported with it: `ReusableDataTable`,
@@ -205,7 +221,6 @@ Still to do:
 - FAM and CSS setup: the ISP client in each SSO environment with IDIR and Business BCeID, the
   staff roles and the forest-client `ISP_SUBMITTER` role in FAM, and redirect URIs for the preview
   slots, TEST and the PROD vanity host.
-- Submitter endpoints, Business BCeID sign-in in the frontend and mill resolution within a
-  submitter's clients.
+- Submitter endpoints and pages, and mill resolution within a submitter's clients.
 - OpenShift namespace and the GitHub Environment settings listed in the [README](../README.md).
 - Functional parity review against the original ISP application.
