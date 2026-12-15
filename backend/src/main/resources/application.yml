@@ -35,6 +35,12 @@ management:
 isp:
   runtime:
     require-oracle-profile: ${ISP_REQUIRE_ORACLE_PROFILE:false}
+  mill-report-xml:
+    # Checked on the raw bytes before parsing. 1 MiB holds about 2,000 detail lines; the proxy,
+    # multipart and page limits in front of the API must allow at least this much.
+    max-file-size: 1MB
+    # Mill software may send isp:ISPSubmission without the esf:ESFSubmission wrapper.
+    accept-bare-payload: true
   auth:
     oidc:
       # BC Gov SSO (Keycloak standard realm); FAM grants the ISP client roles.

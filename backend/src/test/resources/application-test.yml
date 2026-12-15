@@ -5,3 +5,9 @@ isp:
       # validators directly.
       issuer-uri: https://sso.example.test/auth/realms/standard
       client-id: isp-test-client
+  mill-report-xml:
+    # Accepts any content under the two root elements, so the application starts without the ISP
+    # schema bundle.
+    schema-files:
+      - mill-report-xml/any-content-schema/esf-any-content.xsd
+      - mill-report-xml/any-content-schema/isp-any-content.xsd
