@@ -127,8 +127,19 @@ export const completeOidcLogin = (): Promise<User> => {
   return callback
 }
 
+// Production SSO signs Business BCeID (and SiteMinder IDIR) users in through the production
+// SiteMinder; the dev and test realms use the test SiteMinder. Deployments refuse an issuer outside
+// their own environment's realm, so the issuer identifies which one this is.
+const siteMinderLogoffUrl = (issuer: string): string =>
+  issuer.startsWith('https://loginproxy.gov.bc.ca/')
+    ? 'https://logon7.gov.bc.ca/clp-cgi/logoff.cgi'
+    : 'https://logontest7.gov.bc.ca/clp-cgi/logoff.cgi'
+
 // Built from the configured realm rather than discovered, so sign-out never waits on a network
-// request that can fail.
+// request that can fail. Ending the Keycloak session leaves the SiteMinder session behind it, which
+// would sign the next person to choose that provider in as this user without a password. So the
+// browser logs off at SiteMinder first, and retnow=1 has SiteMinder send it straight on to Keycloak's
+// logout, whether or not the user had a SiteMinder session (Azure IDIR users have none).
 export const buildEndSessionUrl = (idTokenHint?: string): string => {
   const issuer = env.VITE_OIDC_ISSUER_URI?.trim().replace(/\/+$/, '') ?? ''
   const params = new URLSearchParams({
@@ -136,7 +147,9 @@ export const buildEndSessionUrl = (idTokenHint?: string): string => {
     post_logout_redirect_uri: window.location.origin,
   })
   if (idTokenHint) params.set('id_token_hint', idTokenHint)
-  return `${issuer}/protocol/openid-connect/logout?${params}`
+  const keycloakLogoutUrl = `${issuer}/protocol/openid-connect/logout?${params}`
+  const siteMinderParams = new URLSearchParams({ retnow: '1', returl: keycloakLogoutUrl })
+  return `${siteMinderLogoffUrl(issuer)}?${siteMinderParams}`
 }
 
 // Resolves once the browser is navigating away, so a renewal that finishes during sign-out can
