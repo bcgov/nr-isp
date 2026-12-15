@@ -30,7 +30,7 @@ public record IspUser(
         claim(jwt, "identity_provider"),
         authorities.stream()
             .map(GrantedAuthority::getAuthority)
-            .filter(IspRoles.ALL::contains)
+            .filter(IspRoles.STAFF_ROLES::contains)
             .toList());
   }
 

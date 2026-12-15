@@ -36,13 +36,15 @@ class BearerTokenRoleMappingTest {
 
   @MockitoBean private JwtDecoder jwtDecoder;
 
-  private void tokenWithClientRoles(String... roles) {
+  private void tokenWithClientRoles(String identityProvider, String... roles) {
+    String usernameClaim =
+        "bceidbusiness".equals(identityProvider) ? "bceid_username" : "idir_username";
     Jwt jwt =
         Jwt.withTokenValue("token")
             .header("alg", "RS256")
             .subject("user")
-            .claim("idir_username", "JSMITH")
-            .claim("identity_provider", "idir")
+            .claim(usernameClaim, "JSMITH")
+            .claim("identity_provider", identityProvider)
             .claim("scope", "openid profile email")
             .claim("client_roles", List.of(roles))
             .issuedAt(Instant.now())
@@ -57,7 +59,7 @@ class BearerTokenRoleMappingTest {
 
   @Test
   void fam_client_roles_become_isp_authorities() throws Exception {
-    tokenWithClientRoles("ISP_APPROVER");
+    tokenWithClientRoles("idir", "ISP_APPROVER");
 
     mvc.perform(get("/api/session/me").header(HttpHeaders.AUTHORIZATION, bearer()))
         .andExpect(status().isOk())
@@ -70,7 +72,29 @@ class BearerTokenRoleMappingTest {
 
   @Test
   void scopes_and_unknown_roles_grant_nothing() throws Exception {
-    tokenWithClientRoles("ISP_ADMIN_EXTRA");
+    tokenWithClientRoles("idir", "ISP_ADMIN_EXTRA");
+
+    mvc.perform(get("/api/session/me").header(HttpHeaders.AUTHORIZATION, bearer()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.roles", empty()));
+    mvc.perform(get("/api/mills").header(HttpHeaders.AUTHORIZATION, bearer()))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void a_staff_role_on_a_business_bceid_account_grants_nothing() throws Exception {
+    tokenWithClientRoles("bceidbusiness", "ISP_ADMIN");
+
+    mvc.perform(get("/api/session/me").header(HttpHeaders.AUTHORIZATION, bearer()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.roles", empty()));
+    mvc.perform(get("/api/mills").header(HttpHeaders.AUTHORIZATION, bearer()))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void a_submitter_grant_on_an_idir_account_grants_nothing() throws Exception {
+    tokenWithClientRoles("azureidir", "ISP_SUBMITTER_FOREST_CLIENT-00012345");
 
     mvc.perform(get("/api/session/me").header(HttpHeaders.AUTHORIZATION, bearer()))
         .andExpect(status().isOk())
