@@ -198,7 +198,7 @@ class MillControllerTest {
   }
 
   @Test
-  void refusesApproversEveryWayOfChangingAMill() throws Exception {
+  void refusesAnApproverANewVersion() throws Exception {
     JwtRequestPostProcessor approver =
         jwt()
             .jwt(
