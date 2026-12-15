@@ -37,10 +37,21 @@ public enum IspIdentityProvider {
    * so a variant such as {@code BCEIDBUSINESS} or {@code bceidboth} is not one ISP accepts.
    */
   public static Optional<IspIdentityProvider> of(Jwt token) {
-    Object claim = token.getClaims().get("identity_provider");
+    return token.getClaims().get("identity_provider") instanceof String claimValue
+        ? fromClaimValue(claimValue)
+        : Optional.empty();
+  }
+
+  /** The provider an {@code identity_provider} claim value names, matched exactly. */
+  public static Optional<IspIdentityProvider> fromClaimValue(String identityProviderClaimValue) {
     return Arrays.stream(values())
-        .filter(provider -> provider.identityProviderClaimValue.equals(claim))
+        .filter(provider -> provider.identityProviderClaimValue.equals(identityProviderClaimValue))
         .findFirst();
+  }
+
+  /** The {@code identity_provider} value SSO issues for this provider, for example {@code idir}. */
+  public String claimValue() {
+    return identityProviderClaimValue;
   }
 
   /**

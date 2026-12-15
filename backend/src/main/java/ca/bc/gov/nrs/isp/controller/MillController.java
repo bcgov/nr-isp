@@ -45,8 +45,8 @@ public class MillController {
   @PostMapping
   public ResponseEntity<Mill> saveMill(
       @Valid @RequestBody NewMill newMill, JwtAuthenticationToken authentication) {
-    String username = IspUser.from(authentication).requiredUsername();
-    SavedMill saved = require(millService).saveMill(newMill, username);
+    String auditUserId = IspUser.from(authentication).requiredAuditUserId();
+    SavedMill saved = require(millService).saveMill(newMill, auditUserId);
     return ResponseEntity.status(saved.created() ? HttpStatus.CREATED : HttpStatus.OK)
         .body(saved.mill());
   }
@@ -54,8 +54,8 @@ public class MillController {
   @DeleteMapping("/{millId}")
   public ResponseEntity<Void> deleteMill(
       @PathVariable long millId, JwtAuthenticationToken authentication) {
-    String username = IspUser.from(authentication).requiredUsername();
-    return require(millService).deleteMill(millId, username)
+    String auditUserId = IspUser.from(authentication).requiredAuditUserId();
+    return require(millService).deleteMill(millId, auditUserId)
         ? ResponseEntity.noContent().build()
         : ResponseEntity.notFound().build();
   }

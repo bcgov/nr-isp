@@ -2,6 +2,7 @@ package ca.bc.gov.nrs.isp.security;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -11,9 +12,10 @@ import org.springframework.util.StringUtils;
 /**
  * The signed-in ISP user.
  *
- * @param username IDIR username, the value the CGI rebuild writes to {@code entry_userid} and
- *     {@code update_userid}
- * @param roles granted {@link IspRoles}
+ * @param username the IDIR or BCeID username, as the user's identity provider spells it
+ * @param identityProvider the {@link IspIdentityProvider} the user signed in with, as its
+ *     {@code identity_provider} claim value, for example {@code idir}
+ * @param roles granted {@link IspRoles#STAFF_ROLES}
  */
 public record IspUser(
     String username,
@@ -23,11 +25,12 @@ public record IspUser(
     List<String> roles) {
 
   public static IspUser from(Jwt jwt, Collection<? extends GrantedAuthority> authorities) {
+    Optional<IspIdentityProvider> provider = IspIdentityProvider.of(jwt);
     return new IspUser(
-        claim(jwt, "idir_username"),
+        provider.flatMap(signedInWith -> signedInWith.username(jwt)).orElse(null),
         claim(jwt, "display_name"),
         claim(jwt, "email"),
-        claim(jwt, "identity_provider"),
+        provider.map(IspIdentityProvider::claimValue).orElse(null),
         authorities.stream()
             .map(GrantedAuthority::getAuthority)
             .filter(IspRoles.STAFF_ROLES::contains)
@@ -39,15 +42,22 @@ public record IspUser(
   }
 
   /**
-   * The IDIR username for audit columns. A write without one is refused rather than recorded
-   * against nobody.
+   * The {@link AuditUserId} to write to {@code entry_userid} and {@code update_userid}. A write
+   * without a username is refused with a 401 rather than recorded against nobody, and one whose id
+   * cannot be stored whole with a 403.
    */
-  public String requiredUsername() {
+  public String requiredAuditUserId() {
+    IspIdentityProvider provider =
+        IspIdentityProvider.fromClaimValue(identityProvider).orElseThrow(IspUser::noUsernameToRecord);
     if (username == null) {
-      throw new AuthenticationCredentialsNotFoundException(
-          "The access token has no IDIR username to record against this change.");
+      throw noUsernameToRecord();
     }
-    return username;
+    return AuditUserId.of(provider, username);
+  }
+
+  private static AuthenticationCredentialsNotFoundException noUsernameToRecord() {
+    return new AuthenticationCredentialsNotFoundException(
+        "The access token has no username to record against this change.");
   }
 
   private static String claim(Jwt jwt, String name) {
