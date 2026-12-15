@@ -17,8 +17,8 @@ import java.util.Optional;
  * <p>Each method returns a definite answer or throws. A query that fails, for example because the
  * database is unavailable, must throw: answering "no such species" or "no price range" for a failed
  * query would reject a good line, or accept a line without the review it needs, because of a fault
- * in the system. Stored data that contradicts itself, such as two product rollups in effect for one
- * grade, must also throw. The lumber rules never catch what these methods throw, so the failure
+ * in the system. Stored data that contradicts itself, such as two product rollups for one grade,
+ * must also throw. The lumber rules never catch what these methods throw, so the failure
  * reaches the caller as a system failure and not as a finding.
  */
 public interface LumberReferenceFacts {
@@ -33,6 +33,12 @@ public interface LumberReferenceFacts {
 
   /**
    * Finds a lumber grade in effect and the products it rolls up to.
+   *
+   * <p>Provisional, pending business confirmation: the grade's own dates decide whether it is in
+   * effect, and its product rollup applies whatever dates the rollup row carries. A rollup row
+   * dated in the future still decides the product, because ignoring it would change the product
+   * silently. A grade with more than one rollup row contradicts itself, so the method throws and
+   * never picks one. The alternative is to use only a rollup row in effect on the reference date.
    *
    * @param lumberGradeCode the grade as submitted
    * @return the grade, or empty when no grade with this code is in effect
@@ -109,13 +115,13 @@ public interface LumberReferenceFacts {
   }
 
   /**
-   * A lumber grade in effect and its product rollup in effect. A grade that rolls up to only one
-   * product always reports that product; otherwise the product follows from the size and length.
+   * A lumber grade in effect and its product rollup. A grade that rolls up to only one product
+   * always reports that product; otherwise the product follows from the size and length.
    *
    * @param randomLengthsRollupProductCode the product the grade rolls up to as random lengths, or
-   *     null when it does not, or when the grade has no rollup in effect
+   *     null when it does not, or when the grade has no rollup
    * @param studsRollupProductCode the product the grade rolls up to as studs, or null when it does
-   *     not, or when the grade has no rollup in effect
+   *     not, or when the grade has no rollup
    */
   record LumberGrade(String randomLengthsRollupProductCode, String studsRollupProductCode) {}
 

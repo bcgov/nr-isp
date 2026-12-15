@@ -38,6 +38,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.IncorrectResultSizeDataAccessException;
 import org.springframework.util.unit.DataSize;
 
 /**
@@ -1045,27 +1046,37 @@ class LumberLineValidatorTest {
                   "LUMBER_AVERAGE_UNIT_PRICE_TOO_LARGE",
                   "Average price 99999999990.00 (amount divided by converted volume) is too large"
                       + " to store: it may have at most 9 digits before the decimal point. Check"
-                      + " the volume and amount."));
+                      + " the volume and amount."),
+              tuple(
+                  "CLS_RNG_H",
+                  "Average price 99999999990.00 is above the expected range of 300.00 to 900.00"
+                      + " for this species and grade. Staff will review it before approving the"
+                      + " report."));
       assertThat(result.derivedLumberLines().get(0).averageUnitPrice()).isNull();
-      assertThat(facts.unitPriceRangeLookups).isEmpty();
     }
   }
 
   @Nested
   class ClsPriceRange {
 
-    /** SP grade 2B in zone Z1 expects 300.00 to 900.00; volume is 10.000. */
+    /**
+     * SP grade 2B in zone Z1 expects 300.00 to 900.00; volume is 10.000, so the price before
+     * rounding is the amount divided by 10.
+     */
     @ParameterizedTest
     @CsvSource({
       "2999.90, 299.99, CLS_RNG_L",
+      "2999.95, 300.00, CLS_RNG_L",
+      "2999.96, 300.00, CLS_RNG_L",
       "3000.00, 300.00, ''",
+      "3000.04, 300.00, ''",
+      "8999.96, 900.00, ''",
       "9000.00, 900.00, ''",
-      "9000.10, 900.01, CLS_RNG_H",
-      "2999.95, 300.00, ''",
-      "9000.04, 900.00, ''",
-      "9000.05, 900.01, CLS_RNG_H"
+      "9000.04, 900.00, CLS_RNG_H",
+      "9000.05, 900.01, CLS_RNG_H",
+      "9000.10, 900.01, CLS_RNG_H"
     })
-    void flagsAStoredPriceOutsideTheRangeIncludingBothLimits(
+    void flagsAPriceBeyondEitherLimitBeforeRounding(
         String amount, String expectedAveragePrice, String expectedFlags) {
       LumberLineValidationResult result =
           validate(clsLine().volumeAndAmount("10.000", amount).build());
@@ -1075,6 +1086,35 @@ class LumberLineValidatorTest {
       assertThat(codes(result)).containsExactlyElementsOf(flagList(expectedFlags));
       assertThat(facts.unitPriceRangeLookups)
           .containsExactly(new UnitPriceRangeLookup("CLS", ZONE, SP, "2B", OCTOBER_2026_LAST_DAY));
+    }
+
+    @Test
+    void aPriceThatRoundsToTheLimitItExceedsSaysSo() {
+      assertThat(validate(clsLine().volumeAndAmount("10.000", "9000.04").build()).findings())
+          .extracting(MillReportFinding::message)
+          .containsExactly(
+              "Average price 900.00 is above the expected range of 300.00 to 900.00 for this"
+                  + " species and grade: before rounding to cents it is slightly more than 900.00."
+                  + " Staff will review it before approving the report.");
+      assertThat(validate(clsLine().volumeAndAmount("10.000", "2999.96").build()).findings())
+          .extracting(MillReportFinding::message)
+          .containsExactly(
+              "Average price 300.00 is below the expected range of 300.00 to 900.00 for this"
+                  + " species and grade: before rounding to cents it is slightly less than 300.00."
+                  + " Staff will review it before approving the report.");
+    }
+
+    /** A credit divides two negatives; the comparison must not flip with the signs. */
+    @ParameterizedTest
+    @CsvSource({
+      "-9000.04, NEG_VOL NEG_AMT CLS_RNG_H",
+      "-8999.96, NEG_VOL NEG_AMT",
+      "-2999.96, NEG_VOL NEG_AMT CLS_RNG_L",
+      "-3000.04, NEG_VOL NEG_AMT"
+    })
+    void aCreditIsComparedOnItsPrice(String amount, String expectedFlags) {
+      assertThat(codes(validate(clsLine().volumeAndAmount("-10.000", amount).build())))
+          .containsExactlyElementsOf(flagList(expectedFlags));
     }
 
     @Test
@@ -1262,6 +1302,49 @@ class LumberLineValidatorTest {
 
     private static DataAccessResourceFailureException databaseUnavailable() {
       return new DataAccessResourceFailureException("database unavailable");
+    }
+  }
+
+  /**
+   * The facts contract for grades and their product rollups, as the assumed data implements it. A
+   * database implementation must pass the same cases.
+   */
+  @Nested
+  class GradeRollupContract {
+
+    @Test
+    void aRollupDatedInTheFutureStillDecidesTheProduct() {
+      assertThat(facts.gradeRollupRows)
+          .filteredOn(row -> row.lumberGradeCode().equals("2B"))
+          .extracting(GradeRollupRow::effectiveDate)
+          .containsExactly(LocalDate.of(2104, 3, 21));
+
+      LumberLineValidationResult result =
+          validate(clsLine().grade("2B").size("2x4").length(8).build());
+
+      assertThat(result.findings()).isEmpty();
+      assertThat(result.derivedLumberLines().get(0).lumberProductCode()).isEqualTo("R");
+    }
+
+    @Test
+    void theGradeItselfMustBeInEffectOnTheReportMonthsLastDay() {
+      facts.gradeRows.add(
+          new GradeRow("XP", LocalDate.of(2000, 1, 1), LocalDate.of(2026, 10, 30)));
+      facts.gradeRows.add(
+          new GradeRow("NW", LocalDate.of(2026, 10, 31), LocalDate.of(9999, 12, 31)));
+
+      assertThat(codes(validate(clsLine().grade("XP").build())))
+          .containsExactly("LUMBER_GRADE_NOT_IN_EFFECT");
+      assertThat(codes(validate(clsLine().grade("NW").build()))).isEmpty();
+    }
+
+    @Test
+    void aGradeWithTwoRollupsIsASystemFailureNotAChoice() {
+      facts.gradeRollupRows.add(
+          new GradeRollupRow("2B", null, "S", LocalDate.of(2000, 1, 1), LocalDate.of(2010, 1, 1)));
+
+      assertThatThrownBy(() -> validate(clsLine().grade("2B").build()))
+          .isInstanceOf(IncorrectResultSizeDataAccessException.class);
     }
   }
 
@@ -1552,11 +1635,15 @@ class LumberLineValidatorTest {
     @ParameterizedTest
     @CsvSource({
       "3999.90, 399.99, NC_RNG_L",
+      "3999.96, 400.00, NC_RNG_L",
       "4000.00, 400.00, ''",
+      "4000.04, 400.00, ''",
+      "11999.96, 1200.00, ''",
       "12000.00, 1200.00, ''",
+      "12000.04, 1200.00, NC_RNG_H",
       "12000.10, 1200.01, NC_RNG_H"
     })
-    void flagsAStoredPriceOutsideTheRangeIncludingBothLimits(
+    void flagsAPriceBeyondEitherLimitBeforeRounding(
         String amount, String expectedAveragePrice, String expectedFlags) {
       LumberLineValidationResult result =
           validate(nonClsLine().volumeUnit("M3").volumeAndAmount("10.000", amount).build());
@@ -1566,6 +1653,28 @@ class LumberLineValidatorTest {
       assertThat(codes(result)).containsExactlyElementsOf(flagList(expectedFlags));
       assertThat(facts.unitPriceRangeLookups)
           .containsExactly(new UnitPriceRangeLookup("NCLS", ZONE, SP, null, OCTOBER_2026_LAST_DAY));
+    }
+
+    /**
+     * Factor 3E converts 3.000 MBM to 4.4751, so the limits are 1790.04 and 5370.12 in sales; one
+     * cent past either is a price that rounds to the limit but lies beyond it.
+     */
+    @ParameterizedTest
+    @CsvSource({
+      "1790.03, 400.00, NC_RNG_L",
+      "1790.04, 400.00, ''",
+      "5370.12, 1200.00, ''",
+      "5370.13, 1200.00, NC_RNG_H"
+    })
+    void comparesExactlyWhenTheConvertedVolumeDoesNotDivideEvenly(
+        String amount, String expectedAveragePrice, String expectedFlags) {
+      LumberLineValidationResult result =
+          validate(nonClsLine().volumeAndAmount("3.000", amount).build());
+
+      assertThat(result.derivedLumberLines().get(0))
+          .extracting(DerivedLumberLine::convertedVolume, DerivedLumberLine::averageUnitPrice)
+          .containsExactly(new BigDecimal("4.475"), new BigDecimal(expectedAveragePrice));
+      assertThat(codes(result)).containsExactlyElementsOf(flagList(expectedFlags));
     }
 
     @Test
@@ -1867,12 +1976,25 @@ class LumberLineValidatorTest {
     }
   }
 
+  /** One LUMBER_GRADE_CODE row. */
+  record GradeRow(String lumberGradeCode, LocalDate effectiveDate, LocalDate expiryDate) {}
+
+  /** One ISP_LUMBER_GRADE_PRD_ROLLUP row. */
+  record GradeRollupRow(
+      String lumberGradeCode,
+      String randomLengthsProductCode,
+      String studsProductCode,
+      LocalDate effectiveDate,
+      LocalDate expiryDate) {}
+
   /**
    * Assumed reference data, answered as stored data would be, recording each question asked.
-   * Species: AL (not for lumber), CE 6, FI 9, SP 17, WH 20. Grades: 2B rolls up to R only, EC and
-   * OT to S and R, ST to S only, AD has no rollup. CLS ranges in zone Z1: SP 2B 300-900, SP EC
-   * 100-500, FI ST 300-900; none for CE OT. Non-CLS: units MBM and M3, finishes D and R, one
-   * factor 3E (MBM, D, 30-60 by 70-200 mm, 1.4917), ranges SP and FI 400-1200, none for WH.
+   * Species: AL (not for lumber), CE 6, FI 9, SP 17, WH 20. Grades 2B, EC, OT, ST and AD are in
+   * effect from 2000. Their rollups: 2B to R only, EC and OT to S and R, ST to S only, AD none;
+   * every rollup row is dated from 2104-03-21, which the contract does not read. CLS ranges in
+   * zone Z1: SP 2B 300-900, SP EC 100-500, FI ST 300-900; none for CE OT. Non-CLS: units MBM and
+   * M3, finishes D and R, one factor 3E (MBM, D, 30-60 by 70-200 mm, 1.4917), ranges SP and FI
+   * 400-1200, none for WH.
    */
   static final class AssumedLumberReferenceFacts implements LumberReferenceFacts {
 
@@ -1884,14 +2006,20 @@ class LumberLineValidatorTest {
                 "FI", new LumberSpecies.AllowedForLumber(9),
                 "SP", new LumberSpecies.AllowedForLumber(17),
                 "WH", new LumberSpecies.AllowedForLumber(20)));
-    final Map<String, LumberGrade> gradesByCode =
-        new HashMap<>(
-            Map.of(
-                "2B", new LumberGrade("R", null),
-                "EC", new LumberGrade("R", "S"),
-                "OT", new LumberGrade("R", "S"),
-                "ST", new LumberGrade(null, "S"),
-                "AD", new LumberGrade(null, null)));
+    final List<GradeRow> gradeRows =
+        new ArrayList<>(
+            List.of("2B", "EC", "OT", "ST", "AD").stream()
+                .map(
+                    code ->
+                        new GradeRow(code, LocalDate.of(2000, 1, 1), LocalDate.of(9999, 12, 31)))
+                .toList());
+    final List<GradeRollupRow> gradeRollupRows =
+        new ArrayList<>(
+            List.of(
+                futureDatedRollup("2B", "R", null),
+                futureDatedRollup("EC", "R", "S"),
+                futureDatedRollup("OT", "R", "S"),
+                futureDatedRollup("ST", null, "S")));
     final Map<String, List<LumberUnitPriceRange>> clsUnitPriceRanges =
         new HashMap<>(
             Map.of(
@@ -1927,10 +2055,45 @@ class LumberLineValidatorTest {
       return speciesByCode.getOrDefault(speciesCode, new LumberSpecies.NotInEffect());
     }
 
+    /**
+     * The grade's own dates decide whether it is in effect. Its rollup row applies whatever its
+     * dates, and two rollup rows for one grade are a contradiction, never a choice.
+     */
     @Override
     public Optional<LumberGrade> findLumberGrade(String lumberGradeCode, LocalDate referenceDate) {
       ask("grade " + lumberGradeCode, referenceDate);
-      return Optional.ofNullable(gradesByCode.get(lumberGradeCode));
+      boolean gradeInEffect =
+          gradeRows.stream()
+              .anyMatch(
+                  row ->
+                      row.lumberGradeCode().equals(lumberGradeCode)
+                          && !row.effectiveDate().isAfter(referenceDate)
+                          && !row.expiryDate().isBefore(referenceDate));
+      if (!gradeInEffect) {
+        return Optional.empty();
+      }
+      List<GradeRollupRow> rollups =
+          gradeRollupRows.stream()
+              .filter(row -> row.lumberGradeCode().equals(lumberGradeCode))
+              .toList();
+      if (rollups.size() > 1) {
+        throw new IncorrectResultSizeDataAccessException(1, rollups.size());
+      }
+      return Optional.of(
+          rollups.isEmpty()
+              ? new LumberGrade(null, null)
+              : new LumberGrade(
+                  rollups.get(0).randomLengthsProductCode(), rollups.get(0).studsProductCode()));
+    }
+
+    private static GradeRollupRow futureDatedRollup(
+        String lumberGradeCode, String randomLengthsProductCode, String studsProductCode) {
+      return new GradeRollupRow(
+          lumberGradeCode,
+          randomLengthsProductCode,
+          studsProductCode,
+          LocalDate.of(2104, 3, 21),
+          LocalDate.of(9999, 12, 31));
     }
 
     @Override

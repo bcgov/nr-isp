@@ -40,7 +40,8 @@ import org.springframework.stereotype.Component;
  * <p>Values are computed in exact decimal arithmetic and rounded half away from zero only when they
  * are stored. The average price is the total sales divided by the converted volume before that
  * volume is rounded, so it does not inherit the volume's rounding. Price ranges are checked against
- * the average price as stored, so a flag can always be explained from the values staff see.
+ * that price before it is rounded, compared exactly; a flag on a price that rounds to a limit says
+ * so.
  */
 @Component
 public class LumberLineValidator {
@@ -221,17 +222,39 @@ public class LumberLineValidator {
   }
 
   /**
-   * Whether a price lies above a range. Provisional, pending business confirmation: a range
-   * includes both its limits, so a price equal to the maximum is not flagged. The alternative is to
-   * flag a price equal to the maximum as well.
+   * Whether the average price lies above a range. Provisional, pending business confirmation, on
+   * two points. A range includes both its limits, so a price equal to the maximum is not flagged;
+   * the alternative is to flag it. The price compared is the one before rounding, so a price stored
+   * as 900.00 that is really 900.004 is above a maximum of 900.00; the alternative is to compare
+   * the stored price.
+   *
+   * @param unroundedConvertedVolume the converted volume before rounding, not zero
    */
-  static boolean isAboveRange(BigDecimal averageUnitPrice, LumberUnitPriceRange range) {
-    return averageUnitPrice.compareTo(range.maximumAverageUnitPrice()) > 0;
+  static boolean isAboveRange(
+      BigDecimal totalSales, BigDecimal unroundedConvertedVolume, LumberUnitPriceRange range) {
+    return compareAverageUnitPriceWith(
+            totalSales, unroundedConvertedVolume, range.maximumAverageUnitPrice())
+        > 0;
   }
 
-  /** Whether a price lies below a range, which includes its minimum. */
-  static boolean isBelowRange(BigDecimal averageUnitPrice, LumberUnitPriceRange range) {
-    return averageUnitPrice.compareTo(range.minimumAverageUnitPrice()) < 0;
+  /** Whether the average price lies below a range, on the same terms as {@link #isAboveRange}. */
+  static boolean isBelowRange(
+      BigDecimal totalSales, BigDecimal unroundedConvertedVolume, LumberUnitPriceRange range) {
+    return compareAverageUnitPriceWith(
+            totalSales, unroundedConvertedVolume, range.minimumAverageUnitPrice())
+        < 0;
+  }
+
+  /**
+   * Compares total sales divided by the converted volume with a price exactly, without dividing:
+   * the price is multiplied by the volume instead, and a negative volume reverses the comparison.
+   *
+   * @return negative, zero or positive as the average price is below, equal to or above the price
+   */
+  static int compareAverageUnitPriceWith(
+      BigDecimal totalSales, BigDecimal unroundedConvertedVolume, BigDecimal price) {
+    int comparison = totalSales.compareTo(price.multiply(unroundedConvertedVolume));
+    return unroundedConvertedVolume.signum() > 0 ? comparison : -comparison;
   }
 
   /**
@@ -274,10 +297,25 @@ public class LumberLineValidator {
   }
 
   /**
-   * Converted volume and average price as stored; each is null when it is too large to store, and
-   * the price is null when the converted volume is zero.
+   * Converted volume and average price as stored, each null when it is too large to store and the
+   * price null when the converted volume is zero, with the values they were computed from.
    */
-  private record ConvertedValues(BigDecimal convertedVolume, BigDecimal averageUnitPrice) {}
+  private record ConvertedValues(
+      BigDecimal convertedVolume,
+      BigDecimal averageUnitPrice,
+      BigDecimal unroundedConvertedVolume,
+      BigDecimal totalSales) {
+
+    /** A price exists, whether or not it fits its column, whenever the volume is not zero. */
+    boolean hasAverageUnitPrice() {
+      return unroundedConvertedVolume.signum() != 0;
+    }
+
+    /** The price rounded to cents, as it is stored when it fits. */
+    BigDecimal averageUnitPriceInCents() {
+      return totalSales.divide(unroundedConvertedVolume, TOTAL_SALES_SCALE, RoundingMode.HALF_UP);
+    }
+  }
 
   /** Derives and checks one line, adding what it finds to the shared list of findings. */
   private static final class LumberLineCheck {
@@ -423,7 +461,7 @@ public class LumberLineValidator {
         if (canCheckPriceRanges(convertedValues, ispTreeSpeciesId)) {
           flagPriceOutsideRanges(
               facts.findNonClsUnitPriceRanges(sellPriceZoneCode, ispTreeSpeciesId, referenceDate),
-              convertedValues.averageUnitPrice(),
+              convertedValues,
               FLAG_NON_CLS_PRICE_ABOVE_RANGE,
               FLAG_NON_CLS_PRICE_BELOW_RANGE,
               "species");
@@ -856,7 +894,7 @@ public class LumberLineValidator {
         convertedVolume = null;
       }
       if (unroundedConvertedVolume.signum() == 0) {
-        return new ConvertedValues(convertedVolume, null);
+        return new ConvertedValues(convertedVolume, null, unroundedConvertedVolume, totalSales);
       }
       BigDecimal averageUnitPrice =
           totalSales.divide(unroundedConvertedVolume, TOTAL_SALES_SCALE, RoundingMode.HALF_UP);
@@ -871,7 +909,8 @@ public class LumberLineValidator {
                 TOTAL_SALES_PRECISION - TOTAL_SALES_SCALE));
         averageUnitPrice = null;
       }
-      return new ConvertedValues(convertedVolume, averageUnitPrice);
+      return new ConvertedValues(
+          convertedVolume, averageUnitPrice, unroundedConvertedVolume, totalSales);
     }
 
     /**
@@ -897,60 +936,88 @@ public class LumberLineValidator {
       flagPriceOutsideRanges(
           facts.findClsUnitPriceRanges(
               sellPriceZoneCode, ispTreeSpeciesId, line.lumberGrade(), referenceDate),
-          convertedValues.averageUnitPrice(),
+          convertedValues,
           FLAG_CLS_PRICE_ABOVE_RANGE,
           FLAG_CLS_PRICE_BELOW_RANGE,
           "species and grade");
     }
 
     /**
-     * Provisional, pending business confirmation: a price is compared with a range only when the
-     * price and the species are known, and for CLS lumber the grade, because without them there is
-     * no range to compare with. A missing species or grade is already a blocking error. The
+     * Provisional, pending business confirmation: a price is compared with a range only when there
+     * is a price and the species is known, and for CLS lumber the grade, because without them there
+     * is no range to compare with. A missing species or grade is already a blocking error. The
      * alternative is to flag such a line as both above and below its range.
      */
     private static boolean canCheckPriceRanges(
         ConvertedValues convertedValues, Long ispTreeSpeciesId) {
-      return convertedValues.averageUnitPrice() != null && ispTreeSpeciesId != null;
+      return convertedValues.hasAverageUnitPrice() && ispTreeSpeciesId != null;
     }
 
     private void flagPriceOutsideRanges(
         List<LumberUnitPriceRange> unitPriceRanges,
-        BigDecimal averageUnitPrice,
+        ConvertedValues convertedValues,
         String aboveRangeFlag,
         String belowRangeFlag,
         String rangeKeyDescription) {
+      BigDecimal totalSales = convertedValues.totalSales();
+      BigDecimal unroundedConvertedVolume = convertedValues.unroundedConvertedVolume();
       unitPriceRanges.stream()
-          .filter(range -> isAboveRange(averageUnitPrice, range))
+          .filter(range -> isAboveRange(totalSales, unroundedConvertedVolume, range))
           .findFirst()
           .ifPresent(
               range ->
                   flag(
                       aboveRangeFlag,
-                      priceRangeMessage(averageUnitPrice, "above", range, rangeKeyDescription)));
+                      priceRangeMessage(
+                          convertedValues.averageUnitPriceInCents(),
+                          range.maximumAverageUnitPrice(),
+                          "above",
+                          "more",
+                          range,
+                          rangeKeyDescription)));
       unitPriceRanges.stream()
-          .filter(range -> isBelowRange(averageUnitPrice, range))
+          .filter(range -> isBelowRange(totalSales, unroundedConvertedVolume, range))
           .findFirst()
           .ifPresent(
               range ->
                   flag(
                       belowRangeFlag,
-                      priceRangeMessage(averageUnitPrice, "below", range, rangeKeyDescription)));
+                      priceRangeMessage(
+                          convertedValues.averageUnitPriceInCents(),
+                          range.minimumAverageUnitPrice(),
+                          "below",
+                          "less",
+                          range,
+                          rangeKeyDescription)));
     }
 
+    /**
+     * A price that rounds to the limit it lies beyond would otherwise read as equal to that limit,
+     * so the message says it differs before rounding.
+     */
     private static String priceRangeMessage(
-        BigDecimal averageUnitPrice,
+        BigDecimal averageUnitPriceInCents,
+        BigDecimal exceededLimit,
         String aboveOrBelow,
+        String moreOrLess,
         LumberUnitPriceRange range,
         String rangeKeyDescription) {
+      String beforeRounding =
+          averageUnitPriceInCents.compareTo(exceededLimit) == 0
+              ? clientMessage(
+                  ": before rounding to cents it is slightly %s than %s",
+                  moreOrLess,
+                  exceededLimit.toPlainString())
+              : "";
       return clientMessage(
-          "Average price %s is %s the expected range of %s to %s for this %s. Staff will review"
+          "Average price %s is %s the expected range of %s to %s for this %s%s. Staff will review"
               + " it before approving the report.",
-          averageUnitPrice.toPlainString(),
+          averageUnitPriceInCents.toPlainString(),
           aboveOrBelow,
           range.minimumAverageUnitPrice().toPlainString(),
           range.maximumAverageUnitPrice().toPlainString(),
-          rangeKeyDescription);
+          rangeKeyDescription,
+          beforeRounding);
     }
 
     private String storableInvoiceNumberOrNull() {
