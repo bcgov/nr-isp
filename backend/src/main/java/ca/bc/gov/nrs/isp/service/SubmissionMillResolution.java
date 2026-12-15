@@ -45,7 +45,13 @@ public sealed interface SubmissionMillResolution {
       YearMonth reportMonth,
       boolean reportMonthApproved,
       boolean anotherVersionHasReportForMonth)
-      implements SubmissionMillResolution {}
+      implements SubmissionMillResolution {
+
+    /** The values the final save checks, to hand back to the client with the preview. */
+    public PreviewedSubmissionMill asPreviewed() {
+      return new PreviewedSubmissionMill(millId, clientNumber, revisionCount);
+    }
+  }
 
   /**
    * No version of the mill number is in effect on the last day of the report month: the number is

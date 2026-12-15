@@ -1,13 +1,19 @@
 package ca.bc.gov.nrs.isp.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ca.bc.gov.nrs.isp.exception.StaleRevisionException;
 import ca.bc.gov.nrs.isp.security.ClientScope;
 import ca.bc.gov.nrs.isp.security.IspRoles;
 import ca.bc.gov.nrs.isp.service.SubmissionMillResolution.NoneInEffect;
 import ca.bc.gov.nrs.isp.service.SubmissionMillResolution.NotAvailableToAccount;
 import ca.bc.gov.nrs.isp.service.SubmissionMillResolution.Resolved;
 import ca.bc.gov.nrs.isp.service.SubmissionMillResolution.SeveralInEffect;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -24,6 +30,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Mill resolution through the oracle profile's wiring and real SQL, on H2 in Oracle mode. H2 keeps
@@ -535,6 +544,149 @@ class SubmissionMillResolverTest {
       assertThat(resolve(4205, OCTOBER_2026, ownerA)).isEqualTo(NOT_AVAILABLE);
       // The new owner cannot see that the previous owner reported the month.
       assertThat(resolve(4205, OCTOBER_2026, submitterFor(CLIENT_C))).isEqualTo(NOT_AVAILABLE);
+    }
+  }
+
+  @Nested
+  class FinalSave {
+
+    @Autowired PlatformTransactionManager transactionManager;
+
+    @BeforeEach
+    void millOfClientA() {
+      insertVersion(
+          50, MILL_NUMBER, CLIENT_B, LocalDate.of(2010, 1, 1), LocalDate.of(2019, 12, 31));
+      insertVersion(100, MILL_NUMBER, CLIENT_A, LocalDate.of(2020, 1, 1), OPEN);
+    }
+
+    SubmissionMillResolution finalSave(ClientScope scope, PreviewedSubmissionMill previewedMill) {
+      return new TransactionTemplate(transactionManager)
+          .execute(
+              status ->
+                  resolver.lockAndResolveMillForFinalSave(
+                      MILL_NUMBER, OCTOBER_2026, scope, previewedMill));
+    }
+
+    PreviewedSubmissionMill preview(ClientScope scope) {
+      return resolved(resolve(MILL_NUMBER, OCTOBER_2026, scope)).asPreviewed();
+    }
+
+    @Test
+    void confirmsAnUnchangedMillAndHoldsEveryVersionOfItsNumberUntilTheSaveEnds() {
+      PreviewedSubmissionMill previewed = preview(submitterFor(CLIENT_A));
+
+      List<Throwable> blockedChanges =
+          new TransactionTemplate(transactionManager)
+              .execute(
+                  status -> {
+                    assertThat(
+                            resolver.lockAndResolveMillForFinalSave(
+                                MILL_NUMBER, OCTOBER_2026, submitterFor(CLIENT_A), previewed))
+                        .isEqualTo(resolve(MILL_NUMBER, OCTOBER_2026, submitterFor(CLIENT_A)));
+                    return Arrays.asList(
+                        changeCommentsFromAnotherSession(100),
+                        changeCommentsFromAnotherSession(50));
+                  });
+
+      assertThat(blockedChanges)
+          .allSatisfy(
+              failure ->
+                  assertThat(failure)
+                      .isInstanceOf(SQLException.class)
+                      .hasMessageContaining("Timeout trying to lock"));
+      assertThat(changeCommentsFromAnotherSession(100)).isNull();
+    }
+
+    @Test
+    void refusesToRunOutsideATransaction() {
+      PreviewedSubmissionMill previewed = preview(submitterFor(CLIENT_A));
+
+      assertThatThrownBy(
+              () ->
+                  resolver.lockAndResolveMillForFinalSave(
+                      MILL_NUMBER, OCTOBER_2026, submitterFor(CLIENT_A), previewed))
+          .isInstanceOf(IllegalTransactionStateException.class);
+    }
+
+    @Test
+    void aGrantRemovedSinceThePreviewMakesTheMillUnavailable() {
+      PreviewedSubmissionMill previewed = preview(submitterFor(CLIENT_A, CLIENT_B));
+
+      assertThat(finalSave(submitterFor(CLIENT_B), previewed)).isEqualTo(NOT_AVAILABLE);
+    }
+
+    @Test
+    void aMillReassignedSinceThePreviewIsUnavailableToItsFormerOwner() {
+      PreviewedSubmissionMill previewed = preview(submitterFor(CLIENT_A));
+      jdbcTemplate.update(
+          "UPDATE THE.MILL SET CLIENT_NUMBER = ?, REVISION_COUNT = REVISION_COUNT + 1 "
+              + "WHERE MILL_ID = 100",
+          CLIENT_B);
+
+      assertThat(finalSave(submitterFor(CLIENT_A), previewed)).isEqualTo(NOT_AVAILABLE);
+      assertThatThrownBy(() -> finalSave(submitterFor(CLIENT_A, CLIENT_B), previewed))
+          .isInstanceOf(StaleRevisionException.class)
+          .hasMessage(
+              "Mill 4200 changed after your preview, so nothing was saved. Preview the file"
+                  + " again.");
+    }
+
+    @Test
+    void aClientChangedWithoutANewRevisionIsStillStale() {
+      PreviewedSubmissionMill previewed = preview(submitterFor(CLIENT_A, CLIENT_B));
+      jdbcTemplate.update("UPDATE THE.MILL SET CLIENT_NUMBER = ? WHERE MILL_ID = 100", CLIENT_B);
+
+      assertThatThrownBy(() -> finalSave(submitterFor(CLIENT_A, CLIENT_B), previewed))
+          .isInstanceOf(StaleRevisionException.class);
+    }
+
+    @Test
+    void anyOtherChangeToTheMillSinceThePreviewIsStale() {
+      PreviewedSubmissionMill previewed = preview(submitterFor(CLIENT_A));
+      jdbcTemplate.update(
+          "UPDATE THE.MILL SET MILL_NAME = 'Renamed', REVISION_COUNT = REVISION_COUNT + 1 "
+              + "WHERE MILL_ID = 100");
+
+      assertThatThrownBy(() -> finalSave(submitterFor(CLIENT_A), previewed))
+          .isInstanceOf(StaleRevisionException.class);
+    }
+
+    @Test
+    void aNewVersionThatTookOverSinceThePreviewIsStale() {
+      PreviewedSubmissionMill previewed = preview(submitterFor(CLIENT_A));
+      jdbcTemplate.update(
+          "UPDATE THE.MILL SET EXPIRY_DATE = DATE '2026-09-30' WHERE MILL_ID = 100");
+      insertVersion(150, MILL_NUMBER, CLIENT_A, LocalDate.of(2026, 10, 1), OPEN);
+
+      assertThatThrownBy(() -> finalSave(submitterFor(CLIENT_A), previewed))
+          .isInstanceOf(StaleRevisionException.class);
+    }
+
+    @Test
+    void readsTheMonthAgainUnderTheLock() {
+      PreviewedSubmissionMill previewed = preview(submitterFor(CLIENT_A));
+      insertReport(1, 100, OCTOBER_2026, "APP");
+
+      assertThat(resolved(finalSave(submitterFor(CLIENT_A), previewed)).reportMonthApproved())
+          .isTrue();
+    }
+
+    /**
+     * Tries to change the mill from a second connection that waits at most 200 ms for a lock.
+     * Returns the failure, or null when the change went through.
+     */
+    Throwable changeCommentsFromAnotherSession(long millId) {
+      try (Connection otherSession =
+              DriverManager.getConnection(
+                  "jdbc:h2:mem:submission-mill;MODE=Oracle;DB_CLOSE_DELAY=-1", "sa", "");
+          Statement statement = otherSession.createStatement()) {
+        statement.execute("SET LOCK_TIMEOUT 200");
+        statement.executeUpdate(
+            "UPDATE THE.MILL SET COMMENTS = 'Changed elsewhere' WHERE MILL_ID = " + millId);
+        return null;
+      } catch (SQLException failure) {
+        return failure;
+      }
     }
   }
 

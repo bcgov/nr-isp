@@ -1,6 +1,7 @@
 package ca.bc.gov.nrs.isp.service;
 
 import ca.bc.gov.nrs.isp.dto.Mill;
+import ca.bc.gov.nrs.isp.exception.StaleRevisionException;
 import ca.bc.gov.nrs.isp.repository.MillRepository;
 import ca.bc.gov.nrs.isp.security.ClientScope;
 import ca.bc.gov.nrs.isp.service.SubmissionMillResolution.NoneInEffect;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Objects;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -98,6 +100,48 @@ public class SubmissionMillResolver {
         reportMonth,
         reportMonthApproved,
         !clientNumbersOfOtherVersionsWithReport.isEmpty());
+  }
+
+  /**
+   * The final save's form of {@link #resolveMillForReportMonth}, for the transaction that writes
+   * the report. Call it before that transaction writes anything.
+   *
+   * <p>It locks every version of the mill number, as Mills changes do, so until the transaction
+   * ends no Mills change and no other final save for the number can change the answer. It then
+   * resolves again with the user's current scope, so a grant removed since the preview takes
+   * effect, and refuses the save when the version it resolves is not the one previewed: another
+   * {@code MILL_ID}, client or revision. Because the scope check comes first, that refusal is only
+   * ever about a mill the user may see.
+   *
+   * <p>The lock holds back only writers that take it first: this application's Mills changes and
+   * final saves. A writer that changes {@code MILL} or {@code MILL_REPORT} without locking the
+   * mill's versions first, such as a staff approval that does not take the lock, can still change
+   * the answer before this transaction commits.
+   *
+   * @param previewedMill what the preview resolved, from {@link Resolved#asPreviewed()}
+   * @throws StaleRevisionException when the resolved version is not the one previewed; the client
+   *     should preview the file again
+   * @throws org.springframework.transaction.IllegalTransactionStateException when called outside a
+   *     transaction, where the lock would be released before anything is written
+   */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public SubmissionMillResolution lockAndResolveMillForFinalSave(
+      long millNumber,
+      YearMonth reportMonth,
+      ClientScope clientScope,
+      PreviewedSubmissionMill previewedMill) {
+    Objects.requireNonNull(previewedMill, "previewedMill");
+
+    millRepository.lockVersionsOfMillNumber(millNumber);
+    SubmissionMillResolution resolution =
+        resolveMillForReportMonth(millNumber, reportMonth, clientScope);
+    if (resolution instanceof Resolved resolved && !resolved.asPreviewed().equals(previewedMill)) {
+      throw new StaleRevisionException(
+          "Mill "
+              + millNumber
+              + " changed after your preview, so nothing was saved. Preview the file again.");
+    }
+    return resolution;
   }
 
   /**
