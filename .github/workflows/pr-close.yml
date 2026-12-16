@@ -13,18 +13,10 @@ concurrency:
 permissions: {}
 
 jobs:
-  promotion:
-    name: Image Promotion
-    uses: bcgov/quickstart-openshift-helpers/.github/workflows/.pr-close.yml@ca6579bdadf383a2513397081f963889b92823a4 # v1.1.0
-    permissions:
-      packages: write
-    with:
-      packages: backend frontend
-
+  # No image is promoted on close. Every deployment names a PR head build by SHA tag or digest,
+  # so nothing reads a shared tag such as latest.
   cleanup-networkpolicies:
     name: Cleanup PR OpenShift Resources
-    needs: promotion
-    if: always()
     runs-on: ubuntu-slim
     timeout-minutes: 10
     environment:
