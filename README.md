@@ -158,6 +158,7 @@ everywhere and are exempt from the repository-level check.
 | `SYSDIG_API_TOKEN` | Secret | PROD only; optional, syncs `monitoring/alerts/` |
 
 `sonar_token_backend` and `sonar_token_frontend` are optional repository secrets for SonarCloud.
+`ANTHROPIC_REVIEWER_API_KEY` and `OPENAI_API_REVIEWER_KEY` are repository secrets for `/ai-review`.
 
 ## Component docs
 
