@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Objects;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -56,8 +57,12 @@ public class SubmissionMillResolver {
    *       NotAvailableToAccount}, so another client's report is never disclosed.
    *   <li>Only then ask whether the resolved version's own month is approved.
    * </ol>
+   *
+   * <p>On its own, as for a preview, this runs in a serializable transaction, so that every query
+   * sees the same data: a mill reassigned between two of them cannot pair its former client's
+   * access with its new client's report status.
    */
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, isolation = Isolation.SERIALIZABLE)
   public SubmissionMillResolution resolveMillForReportMonth(
       long millNumber, YearMonth reportMonth, ClientScope clientScope) {
     Objects.requireNonNull(reportMonth, "reportMonth");
