@@ -48,6 +48,11 @@ function main() {
             env.BACKEND_IMAGE || env.FRONTEND_IMAGE) {
           throw new Error('PR previews deploy the images tagged with the PR head commit SHA')
         }
+        // A re-run keeps its original head SHA, so an old run would put older code back on the preview.
+        const [currentHead] = run('git', ['ls-remote', 'origin', `refs/pull/${env.PR_NUMBER}/head`]).split('\t')
+        if (currentHead !== env.PR_HEAD_SHA) {
+          throw new Error(`PR #${env.PR_NUMBER} has a newer commit. Nothing was deployed. Re-run the latest commit's checks.`)
+        }
         break
       }
       validateImages(env.GITHUB_REPOSITORY, { backend_image: env.BACKEND_IMAGE, frontend_image: env.FRONTEND_IMAGE })
@@ -73,8 +78,8 @@ function main() {
             '--format', '{{json .Manifest}}'])
         } catch {
           throw new Error(`No ${component} image was built from PR #${env.PR_NUMBER} head ${head}. ` +
-            'Nothing was deployed. If that build is still running, wait for it and re-run all Merge jobs; ' +
-            'otherwise sync the next PR with main and merge it to deploy main.')
+            'Nothing was deployed. Merging cancels a build that is still running. ' +
+            'Sync the next PR with main, wait for its checks and merge it to deploy main.')
         }
         images[`${component}_image`] = `${repository}@${JSON.parse(manifest).digest}`
       }

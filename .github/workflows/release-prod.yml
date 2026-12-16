@@ -78,6 +78,7 @@ jobs:
       backend_min_replicas: "2"
       backend_max_replicas: "3"
       frontend_replicas: "2"
+      # With every replica and a rollout pod, requests must fit the namespace's 500m CPU and 2Gi quota.
       backend_cpu_request: "100m"
       backend_memory_request: "448Mi"
       backend_cpu_limit: "1000m"

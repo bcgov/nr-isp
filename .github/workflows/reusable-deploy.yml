@@ -222,6 +222,7 @@ jobs:
         env:
           DEPLOY_ENV: ${{ inputs.environment }}
           IMAGE_TAG: ${{ inputs.tag }}
+          PR_NUMBER: ${{ github.event.number }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BACKEND_IMAGE: ${{ inputs.backend_image }}
           FRONTEND_IMAGE: ${{ inputs.frontend_image }}

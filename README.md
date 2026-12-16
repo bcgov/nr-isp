@@ -126,8 +126,8 @@ Each image is built once, from the PR head, and TEST and PROD run that build by 
 The Merge run deploys the images tagged with the merged PR's head SHA only when that head has the
 merged commit's exact tree, which holds only if the PR was up to date with `main`. Otherwise it fails
 before TEST changes: sync the next PR with `main`, wait for its checks and merge it to deploy `main`.
-It also fails if the head's images are missing. If the PR's Builds job is still running, wait for it
-and use **Re-run all jobs** on the Merge run; otherwise deploy through the next up-to-date PR in the
+It also fails if the head's images are missing, which happens when a PR is merged before its Builds
+job finishes, because closing the PR cancels that job. Deploy through the next up-to-date PR in the
 same way. The release candidate records the commit's tree as evidence of this check, and Release
 PROD refuses a candidate recorded without it.
 

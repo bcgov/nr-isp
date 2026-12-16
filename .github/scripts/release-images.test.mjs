@@ -200,6 +200,16 @@ test('PR previews deploy only the images tagged with the PR head commit', t => {
   }
 })
 
+test('refuses to put older code back on a preview when an old run is re-run', t => {
+  const f = fixture(t)
+  const preview = { DEPLOY_ENV: 'dev', PR_HEAD_SHA: f.head, IMAGE_TAG: f.head }
+  f.git('update-ref', 'refs/pull/123/head', f.commit('commit-tree', 'HEAD^{tree}', '-m', 'newer PR head'))
+  const result = f.execute('check-deploy', preview)
+  assert.notEqual(result.status, 0)
+  assert.match(result.stderr, /PR #123 has a newer commit/)
+  assert.notEqual(f.execute('check-deploy', { ...preview, PR_NUMBER: '' }).status, 0)
+})
+
 test('TEST and PROD deploy only digest-pinned images of this repository', t => {
   const f = fixture(t)
   for (const environment of ['test', 'prod']) {
