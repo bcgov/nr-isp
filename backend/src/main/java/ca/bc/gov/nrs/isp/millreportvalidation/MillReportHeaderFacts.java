@@ -7,7 +7,7 @@ import java.time.YearMonth;
  * The stored facts the header rules need. The rules never query the database themselves; an
  * implementation bound to the submitter's account answers these questions.
  *
- * <p>Each method returns a definite answer or throws. A query that fails, for example because the
+ * Each method returns a definite answer or throws. A query that fails, for example because the
  * database is unavailable, must throw: answering "no mill" or "not approved" for a failed query
  * would reject or accept the submitter's file because of a fault in the system. The header rules
  * never catch what these methods throw, so the failure reaches the caller as a system failure and

@@ -7,11 +7,11 @@ import java.util.Objects;
  * rules all report in this form, so the submitter sees every problem in one list and staff see
  * flags the same way whichever rule raised them.
  *
- * <p>A finding concerns either the whole report, such as its period or contact details, or one
+ * A finding concerns either the whole report, such as its period or contact details, or one
  * detail line. Messages are written for the submitter and may quote values from their file, so
  * they belong in the response to the submitter and never in logs.
  *
- * <p>A finding always means the report itself needs attention. A rule that cannot get the facts it
+ * A finding always means the report itself needs attention. A rule that cannot get the facts it
  * needs, for example because the database is unavailable, throws instead, so a system failure is
  * never shown to the submitter as a problem with their file.
  *
