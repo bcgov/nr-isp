@@ -134,11 +134,13 @@ describe('mills-service', () => {
     fetchMock.mockResolvedValueOnce(text('ORA-02292: child record found', 400))
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 404 }))
 
-    await expect(deleteMill(7)).resolves.toBeUndefined()
-    expect(fetchMock.mock.calls[0][0]).toBe('/api/mills/7')
+    await expect(deleteMill(7, 3)).resolves.toBeUndefined()
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/mills/7?revisionCount=3')
     expect(fetchMock.mock.calls[0][1]?.method).toBe('DELETE')
-    await expect(deleteMill(7)).rejects.toMatchObject({ message: 'ORA-02292: child record found' })
-    await expect(deleteMill(8)).rejects.toMatchObject({
+    await expect(deleteMill(7, 3)).rejects.toMatchObject({
+      message: 'ORA-02292: child record found',
+    })
+    await expect(deleteMill(8, 1)).rejects.toMatchObject({
       message: 'Failed to delete mill. (HTTP 404)',
     })
   })

@@ -19,6 +19,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.TemporalAccessor;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,6 +40,9 @@ public class MillService {
 
   /** Expiry given to a new version that has none: open-ended, matching the column default. */
   static final LocalDate OPEN_EXPIRY_DATE = LocalDate.of(9999, 12, 31);
+
+  /** The largest mill number the report file's schema allows; the smallest is 0. */
+  static final long LARGEST_REPORTABLE_MILL_NUMBER = 9999;
 
   private static final Logger log = LoggerFactory.getLogger(MillService.class);
 
@@ -74,13 +78,20 @@ public class MillService {
   }
 
   /**
-   * Adds a mill number that has no versions yet.
+   * Adds a mill number that has no versions yet. It must be one a report file can name, or the mill
+   * could never report. Mills already recorded under other numbers can still get new versions.
    *
    * @param auditUserId the user's {@code AuditUserId}, such as {@code IDIR\JSMITH}, for the entry
    *     and update user columns
    */
   @Transactional
   public Mill createMill(NewMill newMill, String auditUserId) {
+    if (newMill.millNumber() < 0 || newMill.millNumber() > LARGEST_REPORTABLE_MILL_NUMBER) {
+      throw new ValidationConstraintViolationException(
+          "Mill number must be from 0 to "
+              + LARGEST_REPORTABLE_MILL_NUMBER
+              + ", the numbers a mill report can use.");
+    }
     List<Mill> versions = lockVersionsForChange(newMill.millNumber());
     if (!versions.isEmpty()) {
       throw new ValidationConstraintViolationException(
@@ -127,7 +138,9 @@ public class MillService {
             .findFirst()
             .orElseThrow(() -> noLongerExists(millId));
     if (current.revisionCount() != update.revisionCount()) {
-      throw changedSinceRead(current);
+      throw changedSinceRead(
+          current,
+          "so your change was not saved. Review the current values and make your change again.");
     }
 
     requireEffectiveNotAfterExpiry(update.effectiveDate(), update.expiryDate());
@@ -164,7 +177,9 @@ public class MillService {
             auditUserId,
             null);
     if (millRepository.updateIfRevisionMatches(changed, update.revisionCount()) == 0) {
-      throw changedSinceRead(current);
+      throw changedSinceRead(
+          current,
+          "so your change was not saved. Review the current values and make your change again.");
     }
     log.info("Updated mill {} (ID {})", current.millNumber(), millId);
     return millRepository.findById(millId).orElseThrow();
@@ -172,16 +187,22 @@ public class MillService {
 
   /**
    * Deletes the mill and records the deletion in {@code MILL_AUDIT}. Returns false when no mill has
-   * the ID. The {@code MREP_MILL_FK} foreign key refuses to delete a mill that has sales summary
-   * reports; the exception rolls the audit row back with the rest of the transaction.
+   * the ID. The delete is refused as stale when the mill has changed since the user read it at
+   * {@code revisionCount}. The {@code MREP_MILL_FK} foreign key refuses to delete a mill that has
+   * sales summary reports; the exception rolls the audit row back with the rest of the transaction.
    *
    * @param auditUserId the deleting user's {@code AuditUserId}, such as {@code IDIR\JSMITH},
    *     recorded in the audit row
    */
   @Transactional
-  public boolean deleteMill(long millId, String auditUserId) {
-    if (millRepository.lockById(millId).isEmpty()) {
+  public boolean deleteMill(long millId, int revisionCount, String auditUserId) {
+    Optional<Mill> current = millRepository.lockById(millId);
+    if (current.isEmpty()) {
       return false;
+    }
+    if (current.get().revisionCount() != revisionCount) {
+      throw changedSinceRead(
+          current.get(), "so it was not deleted. Review the current values before deleting it.");
     }
     millRepository.insertDeleteAudit(millId, auditUserId);
     millRepository.deleteById(millId);
@@ -335,14 +356,14 @@ public class MillService {
     }
   }
 
-  private static StaleRevisionException changedSinceRead(Mill current) {
+  private static StaleRevisionException changedSinceRead(Mill current, String outcome) {
     return new StaleRevisionException(
         "Mill "
             + current.millNumber()
             + " was changed by "
             + current.updateUserid()
-            + " after you opened it, so your change was not saved. Review the current values and"
-            + " make your change again.");
+            + " after you opened it, "
+            + outcome);
   }
 
   private static StaleRevisionException noLongerExists(long millId) {

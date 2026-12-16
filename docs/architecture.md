@@ -185,8 +185,10 @@ Done:
   `GET /api/isp-sell-price-zone-codes` for its zone choices. A mill number can have several
   versions, each a `MILL` row with its own `MILL_ID`, owner and effective period.
   `POST /api/mills` adds a new mill number, `POST /api/mills/{millNumber}/versions` adds a version
-  of an existing one, and `PUT /api/mills/{millId}` edits one version and carries the
-  `revisionCount` it read; a stale edit gets a 409 and the page reloads the current values.
+  of an existing one, `PUT /api/mills/{millId}` edits one version and `DELETE /api/mills/{millId}`
+  deletes one. Edits and deletes carry the `revisionCount` they read; a stale one gets a 409 and the
+  page reloads the current values. A new mill number must be from 0 to 9999, the numbers a report
+  file can name; mills already recorded under other numbers can still get new versions.
   Versions of one number may not share a day, counting both the effective and the expiry date and
   comparing dates only; this rule is provisional until the business owner confirms it. New
   `MILL_ID`s are `MILL_SEQ.NEXTVAL * 50`, outside the blocks of 50 that other writers of the table
@@ -211,8 +213,9 @@ Still to do:
   `MOF_QUEUES.ESF_STATUS_Q` ("ESF lift and shift"). This needs a second, raw Oracle connection and
   a decision on how one replica consumes the queue.
 - Reference-data caching (Caffeine in the CGI rebuild), starting with the sell price zone codes.
-- Optimistic locking on the other maintenance pages: Mills edits send the `REVISION_COUNT` they
-  read and are refused with a 409 when it is stale; each page ported next needs the same.
+- Optimistic locking on the other maintenance pages: Mills edits and deletes send the
+  `REVISION_COUNT` they read and are refused with a 409 when it is stale; each page ported next needs
+  the same.
 - Session idle timeout, as nr-lexis has.
 - FAM and CSS setup: the ISP client in each SSO environment with IDIR and Business BCeID, the
   staff roles and the forest-client `ISP_SUBMITTER` role in FAM, and redirect URIs for the preview

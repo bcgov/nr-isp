@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -84,11 +85,14 @@ public class MillController {
     return require(millService).updateMill(millId, update, auditUserId);
   }
 
+  /** Deletes the mill version with this ID, if it is still at the revision the user read. */
   @DeleteMapping("/{millId}")
   public ResponseEntity<Void> deleteMill(
-      @PathVariable long millId, JwtAuthenticationToken authentication) {
+      @PathVariable long millId,
+      @RequestParam int revisionCount,
+      JwtAuthenticationToken authentication) {
     String auditUserId = IspUser.from(authentication).requiredAuditUserId();
-    return require(millService).deleteMill(millId, auditUserId)
+    return require(millService).deleteMill(millId, revisionCount, auditUserId)
         ? ResponseEntity.noContent().build()
         : ResponseEntity.notFound().build();
   }

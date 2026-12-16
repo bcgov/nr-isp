@@ -1,6 +1,7 @@
 package ca.bc.gov.nrs.isp.controller;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
@@ -264,14 +265,14 @@ class MillControllerTest {
 
   @Test
   void returnsTheDatabaseReasonWhenAConstraintRefusesTheChange() throws Exception {
-    when(millService.deleteMill(1, "IDIR\\JSMITH"))
+    when(millService.deleteMill(1, 3, "IDIR\\JSMITH"))
         .thenThrow(
             new DataIntegrityViolationException(
                 "PreparedStatementCallback; SQL [DELETE FROM MILL]",
                 new SQLIntegrityConstraintViolationException(
                     "ORA-02292: integrity constraint (ISP.MR_MILL_FK) violated - child record found\n")));
 
-    mvc.perform(delete("/api/mills/1").with(admin()))
+    mvc.perform(delete("/api/mills/1?revisionCount=3").with(admin()))
         .andExpect(status().isBadRequest())
         .andExpect(
             content()
@@ -296,27 +297,34 @@ class MillControllerTest {
   @Test
   void refusesADeleteWithoutAnIdirUsername() throws Exception {
     mvc.perform(
-            delete("/api/mills/1")
+            delete("/api/mills/1?revisionCount=3")
                 .with(
                     jwt()
                         .jwt(token -> token.claim("identity_provider", "idir"))
                         .authorities(new SimpleGrantedAuthority(IspRoles.ISP_ADMIN))))
         .andExpect(status().isUnauthorized());
-    verify(millService, never()).deleteMill(anyLong(), anyString());
+    verify(millService, never()).deleteMill(anyLong(), anyInt(), anyString());
   }
 
   @Test
   void deletesAMill() throws Exception {
-    when(millService.deleteMill(1, "IDIR\\JSMITH")).thenReturn(true);
+    when(millService.deleteMill(1, 3, "IDIR\\JSMITH")).thenReturn(true);
 
-    mvc.perform(delete("/api/mills/1").with(admin())).andExpect(status().isNoContent());
+    mvc.perform(delete("/api/mills/1?revisionCount=3").with(admin())).andExpect(status().isNoContent());
+  }
+
+  @Test
+  void refusesADeleteThatDoesNotSayWhichRevisionItDeletes() throws Exception {
+    mvc.perform(delete("/api/mills/1").with(admin())).andExpect(status().isBadRequest());
+
+    verify(millService, never()).deleteMill(anyLong(), anyInt(), anyString());
   }
 
   @Test
   void answersNotFoundForAMissingMill() throws Exception {
-    when(millService.deleteMill(999, "IDIR\\JSMITH")).thenReturn(false);
+    when(millService.deleteMill(999, 3, "IDIR\\JSMITH")).thenReturn(false);
 
-    mvc.perform(delete("/api/mills/999").with(admin())).andExpect(status().isNotFound());
+    mvc.perform(delete("/api/mills/999?revisionCount=3").with(admin())).andExpect(status().isNotFound());
   }
 
   @Test
