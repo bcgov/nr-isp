@@ -9,11 +9,11 @@ import java.util.Objects;
  * One chip line after the chip rules ran: the values a {@code MILL_REPORT_CHIP_DETAIL} row holds,
  * at the precision of its columns, and the problems found with the line.
  *
- * <p>A value is null when it could not be derived, which always comes with a blocking error in
+ * A value is null when it could not be derived, which always comes with a blocking error in
  * {@link #findings()}, except where noted. A line is stored only when no line in the report has a
  * blocking error; its review flags are then stored against it.
  *
- * <p>The submitted species is not stored: the row keeps only the rollup species. The unit of
+ * The submitted species is not stored: the row keeps only the rollup species. The unit of
  * measure is stored through the conversion factor, which belongs to one unit.
  *
  * @param submittedDetail which chip line of the file this is

@@ -10,13 +10,13 @@ import java.util.Set;
  * The stored reference data the chip line rules need. The rules never query the database
  * themselves; an implementation answers these questions for the day the rules pass in.
  *
- * <p>Each method returns a definite answer or throws. A query that fails, for example because the
+ * Each method returns a definite answer or throws. A query that fails, for example because the
  * database is unavailable, must throw: answering "not valid", "no factor" or "no range" for a
  * failed query would reject the submitter's file, store a line without its conversion, or skip a
  * review flag, all because of a fault in the system. The chip rules never catch what these
  * methods throw, and a null answer fails as a {@link NullPointerException}.
  *
- * <p>Codes are compared exactly as submitted, with no trimming and no change of case. Every method
+ * Codes are compared exactly as submitted, with no trimming and no change of case. Every method
  * takes the day the reference data must be in effect on, a date with no time or zone. A row is in
  * effect on that day when its effective date is on or before the day and its expiry date is on or
  * after it, both compared as dates, so a row expiring on that day still counts.

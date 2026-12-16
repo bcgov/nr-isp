@@ -24,31 +24,29 @@ import org.springframework.stereotype.Component;
  * wrong with it: blocking errors the submitter must correct, and review flags ministry staff check
  * before approving the report.
  *
- * <p>For each line, in this order:
+ * For each line, in this order:
  *
- * <ol>
- *   <li>The unit of measure must be allowed for chips and have exactly one conversion factor.
- *   <li>The rollup species is the submitted {@code rollupSpecies}, or the one the submitted {@code
- *       species} rolls up to. When both are given, the species must roll up to it.
- *   <li>{@code wholeLogInd} is {@code Y} or {@code N}.
- *   <li>The destination code must be in effect. {@code OTH} (other) needs a description and is
- *       flagged {@code CHIP_DEST} for review; a description with any other destination is flagged
- *       {@code CHP_DEST_2}. The description must fit its column.
- *   <li>Volume and amount must fit their columns. Negative values, which report credits, are
- *       flagged {@code NEG_VOL} and {@code NEG_AMT}.
- *   <li>The invoice number must fit its column.
- *   <li>The converted volume is volume times factor; the average unit price is amount divided by
- *       the converted volume. Both must fit their columns.
- *   <li>An average unit price outside the price range for the mill's zone, the rollup species and
- *       the whole-log indicator is flagged {@code CH_RNG_H} or {@code CH_RNG_L}.
- * </ol>
+ * 1. The unit of measure must be allowed for chips and have exactly one conversion factor.
+ * 2. The rollup species is the submitted {@code rollupSpecies}, or the one the submitted {@code
+ *    species} rolls up to. When both are given, the species must roll up to it.
+ * 3. {@code wholeLogInd} is {@code Y} or {@code N}.
+ * 4. The destination code must be in effect. {@code OTH} (other) needs a description and is
+ *    flagged {@code CHIP_DEST} for review; a description with any other destination is flagged
+ *    {@code CHP_DEST_2}. The description must fit its column.
+ * 5. Volume and amount must fit their columns. Negative values, which report credits, are
+ *    flagged {@code NEG_VOL} and {@code NEG_AMT}.
+ * 6. The invoice number must fit its column.
+ * 7. The converted volume is volume times factor; the average unit price is amount divided by
+ *    the converted volume. Both must fit their columns.
+ * 8. An average unit price outside the price range for the mill's zone, the rollup species and
+ *    the whole-log indicator is flagged {@code CH_RNG_H} or {@code CH_RNG_L}.
  *
- * <p>Call it only once the header rules found the report period valid and exactly one mill in
+ * Call it only once the header rules found the report period valid and exactly one mill in
  * effect, and the month not yet approved: the mill's zone selects the price ranges, and nothing in
  * the file can be accepted for an approved month. Every reference lookup is for one day, set by
  * {@link #referenceDateForReportMonth}.
  *
- * <p>Codes are used exactly as submitted, with no trimming and no change of case. A code that is
+ * Codes are used exactly as submitted, with no trimming and no change of case. A code that is
  * empty or only spaces counts as not given. Messages may quote the submitter's values, so never log
  * them. Price limits are not quoted, because they are the ministry's to disclose.
  */
@@ -488,7 +486,7 @@ public class ChipLineValidator {
    * Provisional (D-09h): a price equal to a limit is inside the range, and no range applies when
    * the zone, rollup species, whole-log indicator or average unit price is missing.
    *
-   * <p>The unrounded average unit price is compared, so a price stored as 200.00 is flagged when
+   * The unrounded average unit price is compared, so a price stored as 200.00 is flagged when
    * it is really 200.002 and the maximum is 200.00. When more than one range is in effect, each
    * one can raise its flag, so overlapping ranges never hide a price from review.
    */
