@@ -62,15 +62,15 @@ on:
         default: "128Mi"
         type: string
       tag:
-        description: Container tag
-        default: ${{ github.event.number }}
+        description: PR preview image tag, which must be the PR head commit SHA
+        default: ""
         type: string
       backend_image:
-        description: Immutable backend image reference; defaults to the PR tag
+        description: Backend image pinned by digest; required for TEST and PROD
         default: ""
         type: string
       frontend_image:
-        description: Immutable frontend image reference; defaults to the PR tag
+        description: Frontend image pinned by digest; required for TEST and PROD
         default: ""
         type: string
       source_ref:
@@ -216,21 +216,17 @@ jobs:
           done
 
       # Check both images before the backend rolls out, so a bad frontend reference cannot leave
-      # a new backend running beside the old frontend.
-      - name: Validate release images
-        if: ${{ inputs.environment != 'dev' }}
+      # a new backend running beside the old frontend. A PR preview runs the images built from its
+      # head commit; TEST and PROD run images pinned by digest.
+      - name: Validate deployment images
         env:
+          DEPLOY_ENV: ${{ inputs.environment }}
+          IMAGE_TAG: ${{ inputs.tag }}
+          PR_NUMBER: ${{ github.event.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BACKEND_IMAGE: ${{ inputs.backend_image }}
           FRONTEND_IMAGE: ${{ inputs.frontend_image }}
-          IMAGE_REPOSITORY: ghcr.io/${{ github.repository }}
-        run: |
-          for release in "backend=$BACKEND_IMAGE" "frontend=$FRONTEND_IMAGE"; do
-            component="${release%%=*}"
-            if [[ ! "${release#*=}" =~ ^"$IMAGE_REPOSITORY/$component"@sha256:[a-f0-9]{64}$ ]]; then
-              echo "::error::TEST and PROD require the repository's ${component} image pinned by SHA-256 digest."
-              exit 1
-            fi
-          done
+        run: node .github/scripts/release-images.mjs check-deploy
 
       - uses: actions/checkout@v6
         with:
@@ -244,7 +240,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/isp-deploy"
           cp backend/openshift.deploy.yml "$RUNNER_TEMP/isp-deploy/backend.yml"
 
-      - uses: bcgov/action-deployer-openshift@bb9d143f4f03187239580c17c4b77da04cdb6e66 # v4.2.2
+      - uses: bcgov/action-deployer-openshift@e2d60eb9cacceb89c3b97d8dcf0a2c460eea5eab # v4.2.3
         id: deploy
         env:
           DATABASE_HOST: ${{ secrets.database_host }}
@@ -333,7 +329,7 @@ jobs:
           cp frontend/openshift.route.yml "$RUNNER_TEMP/isp-deploy/route.yml"
           cp frontend/openshift.vanity-route.yml "$RUNNER_TEMP/isp-deploy/vanity-route.yml"
 
-      - uses: bcgov/action-deployer-openshift@bb9d143f4f03187239580c17c4b77da04cdb6e66 # v4.2.2
+      - uses: bcgov/action-deployer-openshift@e2d60eb9cacceb89c3b97d8dcf0a2c460eea5eab # v4.2.3
         id: deploy
         with:
           file: ${{ runner.temp }}/isp-deploy/frontend.yml
@@ -360,7 +356,7 @@ jobs:
 
       - name: Default Route (non-PROD)
         if: ${{ inputs.target != 'prod' }}
-        uses: bcgov/action-deployer-openshift@bb9d143f4f03187239580c17c4b77da04cdb6e66 # v4.2.2
+        uses: bcgov/action-deployer-openshift@e2d60eb9cacceb89c3b97d8dcf0a2c460eea5eab # v4.2.3
         with:
           file: ${{ runner.temp }}/isp-deploy/route.yml
           oc_namespace: ${{ secrets.oc_namespace }}
@@ -376,7 +372,7 @@ jobs:
 
       - name: Vanity Route (PROD)
         if: ${{ inputs.target == 'prod' }}
-        uses: bcgov/action-deployer-openshift@bb9d143f4f03187239580c17c4b77da04cdb6e66 # v4.2.2
+        uses: bcgov/action-deployer-openshift@e2d60eb9cacceb89c3b97d8dcf0a2c460eea5eab # v4.2.3
         env:
           VANITY_TLS_CERTIFICATE: ${{ secrets.vanity_tls_certificate }}
           VANITY_TLS_KEY: ${{ secrets.vanity_tls_key }}

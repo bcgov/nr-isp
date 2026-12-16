@@ -130,10 +130,12 @@ GitHub Actions builds and scans both images and deploys them to the Gold cluster
 templates (`backend/openshift.deploy.yml`, `frontend/openshift.deploy.yml` and the two frontend
 Route templates).
 
-- Pull requests deploy an isolated DEV preview. Its hostname uses a slot (`PR % 50`) so a fixed set
-  of SSO redirect URIs covers every preview.
-- A merge to `main` deploys the merged PR's images to TEST, pinned by digest, runs the smoke suite
-  and records a release candidate.
+- Every pull request push builds both images from the PR head, tagged with its commit SHA, and
+  deploys exactly those as an isolated DEV preview. Its hostname uses a slot (`PR % 50`) so a fixed
+  set of SSO redirect URIs covers every preview.
+- A merge to `main` deploys the merged PR's images to TEST, pinned by digest, only if the PR head
+  has the merged commit's tree, so TEST never runs images missing part of the commit it deploys.
+  It then runs the smoke suite and records a release candidate with that tree.
 - **Release PROD** deploys the exact tested digests for a tagged commit. It never rebuilds images.
 - PROD uses `https://isp.nrs.gov.bc.ca` (`VANITY_HOST`) through the edge Route in
   `frontend/openshift.vanity-route.yml`; DEV and TEST use the generated Gold Route.
