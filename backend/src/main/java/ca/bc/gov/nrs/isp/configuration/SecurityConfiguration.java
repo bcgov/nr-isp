@@ -26,7 +26,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
  * Stateless bearer-token API. Staff rules: Approvers read everything, generate reports and run the
  * sales-summary approval workflow, and every other write is Administrator only.
  *
- * <p>Industry users hold {@code ISP_SUBMITTER} and forest-client authorities, which no rule below
+ * Industry users hold {@code ISP_SUBMITTER} and forest-client authorities, which no rule below
  * names, so they reach only their session and every staff resource answers 403. Each submitter
  * endpoint needs its own rule ahead of the staff rules: adding the submitter authority to a staff
  * rule would open every resource that rule covers.

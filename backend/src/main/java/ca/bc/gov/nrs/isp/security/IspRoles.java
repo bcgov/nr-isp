@@ -5,14 +5,12 @@ import java.util.List;
 /**
  * ISP's Spring Security authorities. Staff role names match the FAM client roles exactly.
  *
- * <ul>
- *   <li>{@link #ISP_ADMIN}: every read and write, including reference-table maintenance.
- *   <li>{@link #ISP_APPROVER}: every read, report generation and the sales-summary approval
- *       workflow; no other writes.
- *   <li>{@link #ISP_SUBMITTER}: an industry user holding at least one forest-client grant, with one
- *       {@link #FOREST_CLIENT_AUTHORITY_PREFIX} authority per granted client. No staff resource
- *       accepts it.
- * </ul>
+ * - {@link #ISP_ADMIN}: every read and write, including reference-table maintenance.
+ * - {@link #ISP_APPROVER}: every read, report generation and the sales-summary approval
+ *   workflow; no other writes.
+ * - {@link #ISP_SUBMITTER}: an industry user holding at least one forest-client grant, with one
+ *   {@link #FOREST_CLIENT_AUTHORITY_PREFIX} authority per granted client. No staff resource
+ *   accepts it.
  */
 public final class IspRoles {
 
