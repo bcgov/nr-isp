@@ -14,6 +14,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -404,6 +406,76 @@ class MillReportXmlParserTest {
     assertThat(error.xmlLineNumber()).isEqualTo(36);
   }
 
+  /** A 1 MiB file can hold hundreds of thousands of extra elements. */
+  @Test
+  void reportsOnlyTheFirstOfManyExtraPayloads() {
+    String file =
+        fixtureText("01-cls-only.xml")
+            .replace(
+                "  </esf:submissionContent>", "<extra/>".repeat(500) + "</esf:submissionContent>");
+
+    MillReportXmlError error = onlyError(parser.parse(file.getBytes(StandardCharsets.UTF_8)));
+
+    assertThat(error.code()).isEqualTo(Code.MULTIPLE_PAYLOADS);
+  }
+
+  /** The validator reports every invalid attribute of an element at the end of its start tag. */
+  @Test
+  void joinsOnlyPairsOfErrorsThatShareOnePosition() {
+    String attributes =
+        IntStream.range(0, 150).mapToObj(i -> " a" + i + "=\"x\"").collect(Collectors.joining());
+    String file =
+        fixtureText("01-cls-only.xml")
+            .replace("<esf:ESFSubmission", "<esf:ESFSubmission" + attributes);
+
+    List<MillReportXmlError> errors =
+        parser.parse(file.getBytes(StandardCharsets.UTF_8)).errors();
+
+    assertThat(errors)
+        .hasSize(75)
+        .allSatisfy(error -> assertThat(error.message()).hasSizeLessThan(400));
+  }
+
+  /** Checking stops before the payload, which must not read as a file without one. */
+  @Test
+  void reportsTheErrorLimitRatherThanAMissingPayloadItNeverReached() {
+    MillReportXmlParser strictParser =
+        new MillReportXmlParser(
+            new MillReportXmlProperties(
+                DataSize.ofMegabytes(1),
+                true,
+                List.of(
+                    "mill-report-xml/strict-metadata-schema/esf-strict-metadata.xsd",
+                    "mill-report-xml/any-content-schema/isp-any-content.xsd")));
+    String file =
+        fixtureText("01-cls-only.xml")
+            .replace(
+                "  <esf:submissionMetadata>",
+                "<esf:number>x</esf:number>\n".repeat(101) + "  <esf:submissionMetadata>");
+
+    List<MillReportXmlError> errors =
+        strictParser.parse(file.getBytes(StandardCharsets.UTF_8)).errors();
+
+    assertThat(errors).hasSize(MillReportXmlStructure.MAX_REPORTED_SCHEMA_ERRORS + 1);
+    assertThat(errors.getFirst().code()).isEqualTo(Code.SCHEMA_VIOLATION);
+    assertThat(errors.getLast().code()).isEqualTo(Code.TOO_MANY_ERRORS);
+  }
+
+  @Test
+  void readsOnlyTheSubmissionInsideSubmissionContent() {
+    String file =
+        fixtureText("01-cls-only.xml")
+            .replace(
+                "  <esf:submissionContent>",
+                "<esf:note><isp:ISPSubmission><isp:ISPMillReport/></isp:ISPSubmission></esf:note>"
+                    + "<esf:submissionContent>");
+
+    SubmittedMillReport report = parsed(file.getBytes(StandardCharsets.UTF_8));
+
+    assertThat(report.reportYear()).isEqualTo(2026);
+    assertThat(report.lumberLines()).hasSize(3);
+  }
+
   @Test
   void rejectsAWrapperWithoutAPayload() {
     String file = fixtureText("06c-invalid-wrapper-namespace.xml");
@@ -455,6 +527,18 @@ class MillReportXmlParserTest {
     assertThatThrownBy(() -> parser.parse(file))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("[colour]");
+  }
+
+  @Test
+  void failsLoudlyWhenTheSchemaAcceptsAnElementAfterTheSubmitter() {
+    byte[] file =
+        fixtureText("01-cls-only.xml")
+            .replace("</isp:ISPSubmitter>", "</isp:ISPSubmitter><isp:ISPAgent/>")
+            .getBytes(StandardCharsets.UTF_8);
+
+    assertThatThrownBy(() -> parser.parse(file))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("ISPAgent after isp:ISPSubmitter");
   }
 
   private static MillReportXmlParser parserWithSchemaFiles(List<String> schemaFiles) {

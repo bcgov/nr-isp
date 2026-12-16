@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
@@ -61,8 +62,9 @@ public class MillReportHeaderValidator {
   /*
    * Sizes of the MILL_REPORT_SUBMISSION columns, in bytes. The schema allows longer values, so
    * they are checked here rather than left to fail on insert. Text is counted in UTF-8, which
-   * takes at least as many bytes as any database character set ISP could use, so text that passes
-   * always fits.
+   * takes at least as many bytes as the database character sets ISP could use, except that Oracle's
+   * older UTF8 stores an emoji in 6 bytes rather than 4. An insert that does not fit fails; nothing
+   * is cut short.
    */
   static final int CONTACT_NAME_MAX_BYTES = 50;
   static final int CONTACT_PHONE_NUMBER_MAX_BYTES = 14;
@@ -71,16 +73,18 @@ public class MillReportHeaderValidator {
 
   /**
    * Ten digits starting with the area code, optionally punctuated, then up to four more digits for
-   * an extension written into the phone itself. {@code \d} matches ASCII digits only, so a value
-   * that matches has as many bytes as characters.
+   * an extension written into the phone itself, which is the pattern's one group. {@code \d} matches
+   * ASCII digits only, so a value that matches has as many bytes as characters.
    */
   private static final Pattern CONTACT_PHONE_PATTERN =
-      Pattern.compile("^\\(?\\d{3}\\)? ?\\d{3}[ .-]?\\d{4} ?\\d{0,4}$");
+      Pattern.compile("^(?:\\(\\d{3}\\)|\\d{3}) ?\\d{3}[ .-]?\\d{4} ?(\\d{0,4})$");
 
-  /** ASCII only, so a value that matches has as many bytes as characters. */
+  /** A hyphen may appear inside a part of the domain, as in {@code bc-mill.ca}, not at its ends. */
   private static final Pattern CONTACT_EMAIL_PATTERN =
       Pattern.compile(
-          "^[_A-Za-z0-9-]+(\\.[_A-Za-z0-9-]+)*@[A-Za-z0-9]+(\\.[A-Za-z0-9]+)*(\\.[A-Za-z]{2,})$");
+          "^[_A-Za-z0-9-]+(\\.[_A-Za-z0-9-]+)*"
+              + "@[A-Za-z0-9]+(-+[A-Za-z0-9]+)*(\\.[A-Za-z0-9]+(-+[A-Za-z0-9]+)*)*"
+              + "(\\.[A-Za-z]{2,})$");
 
   private static final String REPORT_MONTH_ALREADY_APPROVED_MESSAGE =
       "An approved Sales Summary for this mill and this month already exists. If you need to"
@@ -243,7 +247,8 @@ public class MillReportHeaderValidator {
   /**
    * The phone is checked on its own, not joined to the extension, so a short phone cannot be made
    * to look valid by the extension's digits. The extension is a number from 0 to 9999 by the
-   * schema, so it needs no check of its own beyond fitting the stored value.
+   * schema, so it needs no check of its own beyond fitting the stored value. It may be written into
+   * the phone or given separately, not both: stored together they would read as another extension.
    */
   private static void checkContactPhone(
       SubmittedMillReportSubmitter submitter, List<MillReportFinding> findings) {
@@ -254,7 +259,11 @@ public class MillReportHeaderValidator {
               submitter.submitterXmlLineNumber(),
               CONTACT_PHONE_REQUIRED,
               "Contact phone is required."));
-    } else if (!CONTACT_PHONE_PATTERN.matcher(contactPhone).matches()) {
+      return;
+    }
+    Matcher phone = CONTACT_PHONE_PATTERN.matcher(contactPhone);
+    if (!phone.matches()
+        || (!phone.group(1).isEmpty() && submitter.contactPhoneExtension() != null)) {
       findings.add(
           MillReportFinding.reportError(
               submitter.submitterXmlLineNumber(),
@@ -277,29 +286,28 @@ public class MillReportHeaderValidator {
     }
   }
 
-  /** Email is optional, so only a value with something in it is checked. */
+  /** Email is optional, so a blank one is accepted, provided it fits where it is stored. */
   private static void checkContactEmail(
       SubmittedMillReportSubmitter submitter, List<MillReportFinding> findings) {
     String contactEmail = submitter.contactEmail();
-    if (contactEmail == null || contactEmail.isBlank()) {
+    if (contactEmail == null) {
       return;
     }
-    if (!CONTACT_EMAIL_PATTERN.matcher(contactEmail).matches()) {
+    if (!contactEmail.isBlank() && !CONTACT_EMAIL_PATTERN.matcher(contactEmail).matches()) {
       findings.add(
           MillReportFinding.reportError(
               submitter.submitterXmlLineNumber(),
               CONTACT_EMAIL_INVALID,
               "Contact email must be a valid email address, such as name@example.com."));
-    } else if (contactEmail.length() > CONTACT_EMAIL_ADDRESS_MAX_BYTES) {
-      findings.add(
-          MillReportFinding.reportError(
-              submitter.submitterXmlLineNumber(),
-              CONTACT_EMAIL_TOO_LONG,
-              clientMessage(
-                  "Contact email is too long to store: it has %d characters and the limit is %d.",
-                  contactEmail.length(),
-                  CONTACT_EMAIL_ADDRESS_MAX_BYTES)));
+      return;
     }
+    checkStoredLength(
+        contactEmail,
+        CONTACT_EMAIL_ADDRESS_MAX_BYTES,
+        submitter.submitterXmlLineNumber(),
+        CONTACT_EMAIL_TOO_LONG,
+        "Contact email",
+        findings);
   }
 
   private static void checkStoredLength(

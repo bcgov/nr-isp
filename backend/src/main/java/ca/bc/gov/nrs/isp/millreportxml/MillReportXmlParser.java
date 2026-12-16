@@ -3,7 +3,12 @@ package ca.bc.gov.nrs.isp.millreportxml;
 import ca.bc.gov.nrs.isp.millreportxml.MillReportXmlError.Code;
 import java.util.List;
 import java.util.Locale;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.context.annotation.Condition;
+import org.springframework.context.annotation.ConditionContext;
+import org.springframework.context.annotation.Conditional;
+import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.stereotype.Component;
 
 /**
@@ -20,7 +25,7 @@ import org.springframework.stereotype.Component;
  * first upload.
  */
 @Component
-@ConditionalOnProperty(prefix = "isp.mill-report-xml", name = "schema-files")
+@Conditional(MillReportXmlParser.SchemaFilesConfigured.class)
 public class MillReportXmlParser {
 
   private final long maxFileSizeInBytes;
@@ -33,6 +38,20 @@ public class MillReportXmlParser {
     this.maxFileSizeInBytes = properties.maxFileSize().toBytes();
     this.structure =
         new MillReportXmlStructure(properties.schemaFiles(), properties.acceptBarePayload());
+  }
+
+  /**
+   * Matches a comma-separated value and a YAML list alike. {@code @ConditionalOnProperty} sees only
+   * the first, and would leave the parser out without saying so.
+   */
+  static final class SchemaFilesConfigured implements Condition {
+
+    @Override
+    public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+      return Binder.get(context.getEnvironment())
+          .bind("isp.mill-report-xml.schema-files", Bindable.listOf(String.class))
+          .isBound();
+    }
   }
 
   public MillReportXmlParseResult parse(byte[] uploadedFileBytes) {
