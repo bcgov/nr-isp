@@ -56,6 +56,17 @@ class IspUserTest {
         .isInstanceOf(AuthenticationCredentialsNotFoundException.class);
   }
 
+  /** Dropping the spaces would record two different claims as one user. */
+  @Test
+  void refusesToRecordAUsernameWithSurroundingSpaces() {
+    for (String username : List.of(" JSMITH", "JSMITH\t", "JSMITH\u2003")) {
+      IspUser user = user(token("idir").claim("idir_username", username));
+
+      assertThat(user.username()).isEqualTo(username);
+      assertThatThrownBy(user::requiredAuditUserId).isInstanceOf(AccessDeniedException.class);
+    }
+  }
+
   @Test
   void refusesToRecordAChangeWhoseUserIdWouldNotFit() {
     IspUser user = user(token("bceidbusiness").claim("bceid_username", "A".repeat(25)));
