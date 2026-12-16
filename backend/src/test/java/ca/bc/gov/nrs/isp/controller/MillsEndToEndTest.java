@@ -69,7 +69,7 @@ class MillsEndToEndTest {
         .andExpect(jsonPath("$.millId").value(100))
         .andExpect(jsonPath("$.expiryDate").value("9999-12-31"))
         .andExpect(jsonPath("$.revisionCount").value(1))
-        .andExpect(jsonPath("$.entryUserid").value("JSMITH"));
+        .andExpect(jsonPath("$.entryUserid").value("IDIR\\JSMITH"));
 
     mvc.perform(
             post("/api/mills")
@@ -82,7 +82,7 @@ class MillsEndToEndTest {
     mvc.perform(get("/api/mills").with(admin()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[0].millName").value("Renamed Mill"))
-        .andExpect(jsonPath("$[0].updateUserid").value("JSMITH"));
+        .andExpect(jsonPath("$[0].updateUserid").value("IDIR\\JSMITH"));
 
     mvc.perform(delete("/api/mills/100").with(admin())).andExpect(status().isNoContent());
     mvc.perform(get("/api/mills").with(admin()))

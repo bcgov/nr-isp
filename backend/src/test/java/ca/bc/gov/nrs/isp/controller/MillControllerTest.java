@@ -95,7 +95,7 @@ class MillControllerTest {
         new NewMill(
             100L, "Test Mill", "01", "00012345", "01", LocalDate.of(2020, 1, 1),
             LocalDate.of(9999, 12, 31), "Comment");
-    when(millService.saveMill(expected, "JSMITH")).thenReturn(new SavedMill(MILL, true));
+    when(millService.saveMill(expected, "IDIR\\JSMITH")).thenReturn(new SavedMill(MILL, true));
 
     mvc.perform(
             post("/api/mills").with(admin()).contentType(MediaType.APPLICATION_JSON).content(VALID_MILL))
@@ -162,7 +162,7 @@ class MillControllerTest {
 
   @Test
   void returnsTheDatabaseReasonWhenAConstraintRefusesTheChange() throws Exception {
-    when(millService.deleteMill(1, "JSMITH"))
+    when(millService.deleteMill(1, "IDIR\\JSMITH"))
         .thenThrow(
             new DataIntegrityViolationException(
                 "PreparedStatementCallback; SQL [DELETE FROM MILL]",
@@ -205,14 +205,14 @@ class MillControllerTest {
 
   @Test
   void deletesAMill() throws Exception {
-    when(millService.deleteMill(1, "JSMITH")).thenReturn(true);
+    when(millService.deleteMill(1, "IDIR\\JSMITH")).thenReturn(true);
 
     mvc.perform(delete("/api/mills/1").with(admin())).andExpect(status().isNoContent());
   }
 
   @Test
   void answersNotFoundForAMissingMill() throws Exception {
-    when(millService.deleteMill(999, "JSMITH")).thenReturn(false);
+    when(millService.deleteMill(999, "IDIR\\JSMITH")).thenReturn(false);
 
     mvc.perform(delete("/api/mills/999").with(admin())).andExpect(status().isNotFound());
   }

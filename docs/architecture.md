@@ -8,10 +8,10 @@ pipeline and security model follow [nr-lexis](https://github.com/bcgov/nr-lexis)
 
 ```mermaid
 flowchart LR
-    User["IDIR user"] --> Route["OpenShift route<br/>(vanity host in PROD)"]
+    User["IDIR or Business BCeID user"] --> Route["OpenShift route<br/>(vanity host in PROD)"]
     Route --> Frontend["Caddy / Coraza / React"]
     Frontend -->|"Code + PKCE sign-in,<br/>refresh and logout"| Sso["BC Gov SSO<br/>Keycloak standard realm"]
-    Sso -->|Federated sign-in| Idir["IDIR"]
+    Sso -->|Federated sign-in| Idir["IDIR, Business BCeID"]
     Fam["FAM"] -->|Client role grants| Sso
     Frontend -->|"/api/* with SSO access token"| Backend["Spring Boot API<br/>1-N replicas"]
     Backend -.->|Signing keys| Sso
@@ -32,30 +32,48 @@ namespace.
 
 ## Identity and authorization
 
-Users sign in with IDIR through BC Gov SSO. The browser uses the public ISP client with
-authorization code and PKCE, keeps tokens in `sessionStorage`, and refreshes them on demand,
-sharing one refresh between concurrent callers.
+Ministry staff sign in with IDIR and industry users with Business BCeID, both through BC Gov SSO.
+The browser uses the public ISP client with authorization code and PKCE, keeps tokens in
+`sessionStorage`, and refreshes them on demand, sharing one refresh between concurrent callers.
 
 The backend accepts a token only when all of these hold:
 
 - RS256 signature from the configured realm's signing keys, issuer and expiry are valid;
 - `azp` is the ISP client ID and `typ` is `Bearer` (an access token, not an ID or refresh token);
-- `identity_provider` is `idir` or `azureidir`.
+- `identity_provider` is exactly `idir`, `azureidir` or `bceidbusiness`;
+- the token carries that provider's username: `idir_username` for IDIR, `bceid_username` for
+  Business BCeID.
 
-FAM client roles arrive in `client_roles` (or Keycloak's `resource_access.<client>.roles`). Only
-`ISP_ADMIN` and `ISP_APPROVER` grant anything; they become Spring authorities with the same names.
-`GET /api/session/me` returns the user's IDIR username, name, email and roles so the frontend can
-show the right pages.
+FAM client roles arrive in `client_roles` (or Keycloak's `resource_access.<client>.roles`), are
+trimmed and upper-cased, and grant authorities according to the provider (`security/IspRoles.java`):
+
+| Provider | FAM role | Authorities |
+|---|---|---|
+| `idir`, `azureidir` | `ISP_ADMIN`, `ISP_APPROVER`, matched exactly | The same names |
+| `bceidbusiness` | `ISP_SUBMITTER_FOREST_CLIENT-<client>`, where the client is exactly eight ASCII digits | `ISP_SUBMITTER` plus `FOREST_CLIENT-<client>` for each granted client, leading zeros kept |
+
+Any other role grants nothing, including a staff role on a BCeID account, a submitter grant on an
+IDIR account, a bare `ISP_SUBMITTER`, a malformed client number and FAM's `FAM:` bookkeeping roles.
+`ClientScope` turns the authorities into the clients a user may see: every client for staff, the
+granted clients for a submitter, and a 403 for anyone else.
+
+`GET /api/session/me` returns the user's username, name, email, `identityProvider`, staff `roles`
+and a submitter's `clientNumbers`, so the frontend can show the right pages. `roles` never contains
+`ISP_SUBMITTER`, and the response carries no SSO user GUIDs.
 
 | Request | Who |
 |---|---|
 | `GET /api/status`, `/actuator/health/**`, `/actuator/info`, `/actuator/prometheus` | Anyone |
-| `GET /api/session/**` | Any signed-in IDIR user, including users without an ISP role |
+| `GET /api/session/**` | Any signed-in user, including submitters and users without an ISP role |
 | `/api/internal/**` | Administrator |
 | Other `GET /api/**` | Administrator, Approver |
 | `POST /api/R10`–`R13`, `PATCH /api/sales-summary/approval`, `PATCH /api/sales-summary/mill-report-approval` | Administrator, Approver |
 | Other `POST`, `PUT`, `PATCH`, `DELETE` on `/api/**` | Administrator |
 | Anything else | Nobody |
+
+Submitters match none of the staff rules, so every staff resource (Mills, the zone list, exports,
+`/api/internal/**`, R10–R13, both approval routes and every write) answers 403 to them, as it does
+to users without a role. Each submitter endpoint needs its own rule ahead of the staff rules.
 
 These rules carry forward the CGI rebuild's `SecurityConfig`, with one correction: its
 `/internal/**` admin rule never matched the `/api/internal/...` paths its controllers used, so a
@@ -69,8 +87,13 @@ default because the SPA calls the API through the same-origin Caddy proxy.
 Oracle remains the system of record. The `oracle` Spring profile enables a Hikari pool over TCPS;
 an init container builds the truststore for `DATABASE_HOST` on every pod. Repositories use
 `NamedParameterJdbcTemplate` with hand-written SQL, as the CGI rebuild does; there is no JPA. Audit
-columns (`entry_userid`, `update_userid`) take the IDIR username from the token
-(`IspUser.requiredUsername()`); a write from a token without one is refused with a 401.
+columns (`entry_userid`, `update_userid`) take the user's `AuditUserId` from
+`IspUser.requiredAuditUserId()`: `IDIR\` or `BCEID\` and the upper-cased username, for example
+`IDIR\JSMITH`. The columns hold 30 bytes, so an id that is longer, or whose username has anything but visible
+ASCII other than a backslash, is refused with a 403 rather than truncated; a write without a
+username is refused with a 401.
+`AuditUserId.isSameUser` compares a recorded id with the current user ignoring case and reading a
+bare username as IDIR, for checks that stop someone approving their own work.
 
 Oracle `DATE` columns hold B.C. wall-clock time. The API returns timestamps with the JVM's offset
 (`TZ=America/Vancouver`), for example `2024-03-04T10:00:00-08:00`, so they name the instant they
@@ -82,7 +105,7 @@ Mill names (`/mills`) is the first ported page and the pattern for the rest.
 
 | Layer | Pattern |
 |---|---|
-| Controller | `@RestController` mapped without `/api`, keeping the CGI rebuild's paths. It takes an `ObjectProvider` for each service and calls `OracleServices.require`, so without the `oracle` profile the API still starts and the endpoint answers 503. Every write, deletes included, takes `IspUser.from(authentication).requiredUsername()` and passes it to the service. |
+| Controller | `@RestController` mapped without `/api`, keeping the CGI rebuild's paths. It takes an `ObjectProvider` for each service and calls `OracleServices.require`, so without the `oracle` profile the API still starts and the endpoint answers 503. Every write, deletes included, takes `IspUser.from(authentication).requiredAuditUserId()` and passes it to the service. |
 | DTOs | Hand-written records in `dto`, with Jakarta validation matching the CGI rebuild's OpenAPI schemas and the column lengths. JSON field names and date formats are unchanged. |
 | Service | `@Service @Profile("oracle")` holding the business rules, `@Transactional`. Rejected input throws `ValidationConstraintViolationException`. |
 | Repository | `@Repository @Profile("oracle")`, `NamedParameterJdbcTemplate`, SQL and row mapping in one class that returns the DTO records; no entities or mappers. |
@@ -139,7 +162,8 @@ out of the Service at once; startup still fails fast without Oracle.
 | Delivery | One WAR with the SPA inside, on Tomcat 10 at `/pub/isp` | Separate Caddy and Spring Boot images on OpenShift, served at `/` |
 | Framework | Spring Framework 7 wired by hand (no Boot) | Spring Boot 3.5 on Undertow |
 | Sign-in | AWS Amplify with FAM's Cognito user pool, ID token | BC Gov SSO (Keycloak) with FAM roles, access token, `oidc-client-ts` |
-| Roles | `cognito:groups` starting with `ISP_ADMIN` / `ISP_APPROVER` | FAM client roles matching `ISP_ADMIN` / `ISP_APPROVER` exactly |
+| Roles | `cognito:groups` starting with `ISP_ADMIN` / `ISP_APPROVER` | FAM client roles matching `ISP_ADMIN` / `ISP_APPROVER` exactly for IDIR, and forest-client `ISP_SUBMITTER` grants for Business BCeID |
+| Audit user id | Bare username | `IDIR\USER` or `BCEID\USER`, upper case |
 | Database connection | Tomcat JNDI datasources from Ansible templates | Hikari pool configured from OpenShift Secrets |
 | Configuration | Ansible templates and Vault | OpenShift template parameters from GitHub Environments |
 | Pipeline | Polaris workflows, Jenkins and Ansible | GitHub Actions and OpenShift templates |
@@ -180,7 +204,10 @@ Still to do:
 - Optimistic locking: the CGI rebuild's saves ignore `REVISION_COUNT`, so the last of two
   concurrent edits wins. The mill names port keeps that behaviour.
 - Session idle timeout, as nr-lexis has.
-- FAM and CSS setup: the ISP client in each SSO environment, the two roles in FAM, and redirect
-  URIs for the preview slots, TEST and the PROD vanity host.
+- FAM and CSS setup: the ISP client in each SSO environment with IDIR and Business BCeID, the
+  staff roles and the forest-client `ISP_SUBMITTER` role in FAM, and redirect URIs for the preview
+  slots, TEST and the PROD vanity host.
+- Submitter endpoints, Business BCeID sign-in in the frontend and mill resolution within a
+  submitter's clients.
 - OpenShift namespace and the GitHub Environment settings listed in the [README](../README.md).
 - Functional parity review against the original ISP application.

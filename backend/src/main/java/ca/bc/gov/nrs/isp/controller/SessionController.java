@@ -7,7 +7,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The signed-in user and their ISP roles. The frontend shows navigation from this response; the
+ * The signed-in user: identity provider, staff roles and, for an industry submitter, its forest
+ * clients. It carries no SSO user GUIDs. The frontend shows navigation from this response; the
  * backend's request rules remain the security boundary.
  */
 @RestController
