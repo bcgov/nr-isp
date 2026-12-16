@@ -16,12 +16,10 @@ import org.springframework.security.oauth2.jwt.Jwt;
  * Maps the FAM client roles in a BC Gov SSO access token to ISP authorities, bound to the identity
  * provider the user signed in with:
  *
- * <ul>
- *   <li>IDIR and Azure IDIR: the {@link IspRoles#STAFF_ROLES} the token names exactly.
- *   <li>Business BCeID: {@link IspRoles#ISP_SUBMITTER} plus one forest-client authority per
- *       {@code ISP_SUBMITTER_FOREST_CLIENT-<client>} grant, or nothing without such a grant.
- *   <li>Any other provider: nothing.
- * </ul>
+ * - IDIR and Azure IDIR: the {@link IspRoles#STAFF_ROLES} the token names exactly.
+ * - Business BCeID: {@link IspRoles#ISP_SUBMITTER} plus one forest-client authority per
+ *   {@code ISP_SUBMITTER_FOREST_CLIENT-<client>} grant, or nothing without such a grant.
+ * - Any other provider: nothing.
  *
  * A role assigned to the wrong kind of account therefore grants nothing: a staff role on a BCeID
  * account, or a submitter grant on an IDIR account.
