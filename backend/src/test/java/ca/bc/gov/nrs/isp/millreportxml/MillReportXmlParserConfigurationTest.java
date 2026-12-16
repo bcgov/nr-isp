@@ -60,6 +60,17 @@ class MillReportXmlParserConfigurationTest {
   }
 
   @Test
+  void buildsTheParserFromSchemaFilesWrittenAsAList() {
+    contextRunner
+        .withPropertyValues(
+            "isp.mill-report-xml.schema-files[0]="
+                + MillReportXmlParserTest.ANY_CONTENT_SCHEMA.get(0),
+            "isp.mill-report-xml.schema-files[1]="
+                + MillReportXmlParserTest.ANY_CONTENT_SCHEMA.get(1))
+        .run(context -> assertThat(context).hasSingleBean(MillReportXmlParser.class));
+  }
+
+  @Test
   void stopsStartupWhenAConfiguredSchemaFileIsMissing() {
     contextRunner
         .withPropertyValues("isp.mill-report-xml.schema-files=mill-report-xml/no-such-schema.xsd")
