@@ -3,21 +3,28 @@ package ca.bc.gov.nrs.isp.security;
 import java.util.List;
 
 /**
- * ISP application roles. Names match the FAM client roles exactly and are used unchanged as Spring
- * Security authorities, as the CGI rebuild's {@code Roles} constants were.
+ * ISP's Spring Security authorities. Staff role names match the FAM client roles exactly.
  *
- * <ul>
- *   <li>{@link #ISP_ADMIN}: every read and write, including reference-table maintenance.
- *   <li>{@link #ISP_APPROVER}: every read, report generation and the sales-summary approval
- *       workflow; no other writes.
- * </ul>
+ * - {@link #ISP_ADMIN}: every read and write, including reference-table maintenance.
+ * - {@link #ISP_APPROVER}: every read, report generation and the sales-summary approval
+ *   workflow; no other writes.
+ * - {@link #ISP_SUBMITTER}: an industry user holding at least one forest-client grant, with one
+ *   {@link #FOREST_CLIENT_AUTHORITY_PREFIX} authority per granted client. No staff resource
+ *   accepts it.
  */
 public final class IspRoles {
 
   public static final String ISP_ADMIN = "ISP_ADMIN";
   public static final String ISP_APPROVER = "ISP_APPROVER";
 
-  public static final List<String> ALL = List.of(ISP_ADMIN, ISP_APPROVER);
+  /** Granted only to IDIR sign-ins. */
+  public static final List<String> STAFF_ROLES = List.of(ISP_ADMIN, ISP_APPROVER);
+
+  /** Granted only to Business BCeID sign-ins, and only alongside a forest-client authority. */
+  public static final String ISP_SUBMITTER = "ISP_SUBMITTER";
+
+  /** Followed by an eight-digit client number, for example {@code FOREST_CLIENT-00012345}. */
+  public static final String FOREST_CLIENT_AUTHORITY_PREFIX = "FOREST_CLIENT-";
 
   private IspRoles() {}
 }
