@@ -55,14 +55,14 @@ public enum IspIdentityProvider {
   }
 
   /**
-   * The username this provider puts in the token, or empty when the claim is missing, not a string
-   * or blank. {@code strip()} rather than {@code trim()}, so a value of only Unicode spaces stays
-   * blank.
+   * The username this provider puts in the token, exactly as written, or empty when the claim is
+   * missing, not a string or blank. Surrounding spaces are kept so that {@link AuditUserId} refuses
+   * them instead of recording two different claims as one user.
    */
   public Optional<String> username(Jwt token) {
     return token.getClaims().get(usernameClaimName) instanceof String value
-            && !value.strip().isEmpty()
-        ? Optional.of(value.strip())
+            && !value.isBlank()
+        ? Optional.of(value)
         : Optional.empty();
   }
 
