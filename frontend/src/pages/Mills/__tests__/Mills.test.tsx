@@ -14,6 +14,7 @@ import {
   getMills,
   updateMill,
 } from '@/service/mills-service'
+import { toIsoLocalDate } from '@/utils/dateFormatter'
 
 vi.mock('@/service/mills-service', () => ({
   getMills: vi.fn(),
@@ -113,7 +114,8 @@ vi.mock('@carbon/react', async (importOriginal) => ({
       <input
         data-testid="mock-datepicker"
         value={typeof value === 'string' ? value : ''}
-        onChange={(e) => onChange?.([new Date(`${e.target.value}T12:00:00`)])}
+        // As flatpickr does, clearing the field reports no dates.
+        onChange={(e) => onChange?.(e.target.value ? [new Date(`${e.target.value}T12:00:00`)] : [])}
       />
       {children}
     </div>
@@ -308,6 +310,16 @@ describe('MillsPage', () => {
     expect(within(table()).queryByText('Alpha Mill')).not.toBeInTheDocument()
   })
 
+  it('counts a mill as active through its expiry date', async () => {
+    const today = toIsoLocalDate(new Date())
+    vi.mocked(getMills).mockResolvedValue([{ ...millA, expiryDate: today }, millB])
+    await renderPage()
+    fireEvent.click(within(screen.getByTestId('active-filter-select')).getByText('Active'))
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+
+    expect(await within(table()).findByText('Alpha Mill')).toBeInTheDocument()
+  })
+
   it('clears the filters and the results', async () => {
     await renderPage()
     await searchAll()
@@ -379,20 +391,40 @@ describe('MillsPage', () => {
     )
   })
 
-  it('refuses a new mill with an existing number and points to adding a version', async () => {
+  it('lets the API decide whether a mill number exists, so a choice can be corrected', async () => {
+    // Someone else added mill 300 after this page loaded.
+    vi.mocked(createMill).mockRejectedValue(new ApiError(400, 'Mill number 300 already exists.'))
     await renderPage()
     await openAddRow()
-    fillAddRow({ millNumber: '100' })
+    fillAddRow({ millNumber: '300' })
     fireEvent.click(screen.getByRole('button', { name: 'Save New Row' }))
 
-    expect(
-      await screen.findByText(
-        'Mill number 100 already exists. To record a new owner or period for it, select "New version of an existing mill number".',
-      ),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Mill number 300 already exists.')).toBeInTheDocument()
     expect(screen.getByText('Unable to add mill')).toBeInTheDocument()
-    expect(createMill).not.toHaveBeenCalled()
-    expect(addMillVersion).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByLabelText('New version of an existing mill number'))
+    fireEvent.click(screen.getByRole('button', { name: 'Save New Row' }))
+
+    await waitFor(() =>
+      expect(addMillVersion).toHaveBeenCalledWith(
+        expect.objectContaining({ millNumber: 300, millName: 'Gamma Mill' }),
+      ),
+    )
+  })
+
+  it('adds a mill with no expiry after the picked one is cleared', async () => {
+    await renderPage()
+    await openAddRow()
+    fillAddRow({ expiryDate: '2035-12-31' })
+    const box = document.querySelector('.add-line-item-box') as HTMLElement
+    fireEvent.change(within(box).getAllByTestId('mock-datepicker')[1], { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save New Row' }))
+
+    await waitFor(() =>
+      expect(createMill).toHaveBeenCalledWith(
+        expect.objectContaining({ expiryDate: '9999-12-31' }),
+      ),
+    )
   })
 
   it('adds a version of an existing mill number when asked to, keeping its name', async () => {
@@ -429,21 +461,6 @@ describe('MillsPage', () => {
     expect(notifySuccess).toHaveBeenCalledWith('Mill version added')
     // the new version is pinned by its own ID, not by the number it shares
     await waitFor(() => expect(within(table()).getAllByRole('row')[1]).toHaveTextContent('C999'))
-  })
-
-  it('refuses a new version of a number that does not exist', async () => {
-    await renderPage()
-    await openAddRow()
-    fireEvent.click(screen.getByLabelText('New version of an existing mill number'))
-    fillAddRow({ millNumber: '300' })
-    fireEvent.click(screen.getByRole('button', { name: 'Save New Row' }))
-
-    expect(
-      await screen.findByText(
-        'Mill number 300 does not exist yet. To add it as a new mill, deselect "New version of an existing mill number".',
-      ),
-    ).toBeInTheDocument()
-    expect(addMillVersion).not.toHaveBeenCalled()
   })
 
   it('refuses a new mill that expires before it takes effect', async () => {
@@ -513,6 +530,24 @@ describe('MillsPage', () => {
     )
     expect(notifySuccess).toHaveBeenCalledWith('Mill saved')
     await waitFor(() => expect(input('edit-millName-1')).toBeNull())
+  })
+
+  it('sends the revision from when Edit was pressed, even after the mills reload', async () => {
+    await renderPage()
+    await searchAll()
+    const alphaRow = await editMill('Alpha Mill', 1)
+    const betaRow = await editMill('Beta Mill', 2)
+
+    // Saving Beta reloads the mills, and Alpha has meanwhile been changed by someone else.
+    vi.mocked(getMills).mockResolvedValue([{ ...millA, revisionCount: 2 }, millB])
+    fireEvent.click(within(betaRow).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(getMills).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(input('edit-millName-2')).toBeNull())
+
+    fireEvent.click(within(alphaRow).getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(updateMill).toHaveBeenLastCalledWith(1, expect.objectContaining({ revisionCount: 1 })),
+    )
   })
 
   it('edits a mill without comments', async () => {
