@@ -539,6 +539,8 @@ class MillReportHeaderValidatorTest {
           "+12505550123",
           "2505550123x12",
           "250555012312345",
+          "(2505550123",
+          "250)5550123",
           "phone"
         })
     void refusesOtherFormats(String contactPhone) {
@@ -549,6 +551,14 @@ class MillReportHeaderValidatorTest {
                   MillReportHeaderValidator.CONTACT_PHONE_INVALID,
                   "Contact phone must be a 10-digit telephone number starting with the area"
                       + " code, such as 6045542233. Put an extension in contactPhoneExtension."));
+    }
+
+    /** Stored together, 12 and 34 would read as extension 1234. */
+    @Test
+    void refusesAnExtensionGivenTwice() {
+      assertThat(validate(report(2026, 10, submitter("250555012312", 34))))
+          .extracting(MillReportFinding::code)
+          .containsExactly(MillReportHeaderValidator.CONTACT_PHONE_INVALID);
     }
 
     @Test
@@ -609,7 +619,13 @@ class MillReportHeaderValidatorTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"x1.submitter@example.com", "first_last-name@mill.example.ca"})
+    @ValueSource(
+        strings = {
+          "x1.submitter@example.com",
+          "first_last-name@mill.example.ca",
+          "name@bc-mill.ca",
+          "name@mail.north-bc-mill.ca"
+        })
     void acceptsWellFormedAddresses(String contactEmail) {
       assertThat(validate(report(2026, 10, submitterWithEmail(contactEmail)))).isEmpty();
     }
@@ -622,7 +638,8 @@ class MillReportHeaderValidatorTest {
           "name@example",
           "name @example.com",
           "name+tag@example.com",
-          "name@bc-mill.ca"
+          "name@-mill.ca",
+          "name@mill-.ca"
         })
     void refusesMalformedAddresses(String contactEmail) {
       assertThat(validate(report(2026, 10, submitterWithEmail(contactEmail))))
@@ -650,8 +667,18 @@ class MillReportHeaderValidatorTest {
           .containsExactly(
               tuple(
                   MillReportHeaderValidator.CONTACT_EMAIL_TOO_LONG,
-                  "Contact email is too long to store: it has 101 characters and the limit is"
-                      + " 100."));
+                  "Contact email is too long to store: it takes 101 bytes and the limit is 100."
+                      + " Letters with accents and other characters outside plain English take 2"
+                      + " to 4 bytes each."));
+    }
+
+    @Test
+    void refusesABlankValueTooLongToStore() {
+      String thirtyFourWideSpaces = "\u2003".repeat(34);
+
+      assertThat(validate(report(2026, 10, submitterWithEmail(thirtyFourWideSpaces))))
+          .extracting(MillReportFinding::code)
+          .containsExactly(MillReportHeaderValidator.CONTACT_EMAIL_TOO_LONG);
     }
 
     @Test

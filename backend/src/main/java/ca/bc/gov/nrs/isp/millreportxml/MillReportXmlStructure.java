@@ -88,7 +88,10 @@ final class MillReportXmlStructure {
     private ObservedElement rootElement;
     private ObservedElement submissionContentElement;
     private boolean insideSubmissionContent;
-    private final List<ObservedElement> payloadElements = new ArrayList<>();
+    private boolean reachedEndOfRoot;
+
+    /** The payload and the first extra element beside it, which is enough to refuse the file. */
+    private final List<ObservedElement> payloadElements = new ArrayList<>(2);
 
     EnvelopeObserver(XMLReader parser) {
       super(parser);
@@ -112,7 +115,7 @@ final class MillReportXmlStructure {
       } else if (elementDepth == 2 && element.is(ESF_NAMESPACE, "submissionContent")) {
         submissionContentElement = element;
         insideSubmissionContent = true;
-      } else if (elementDepth == 3 && insideSubmissionContent) {
+      } else if (elementDepth == 3 && insideSubmissionContent && payloadElements.size() < 2) {
         payloadElements.add(element);
       }
       super.startElement(uri, localName, qName, attributes);
@@ -122,6 +125,8 @@ final class MillReportXmlStructure {
     public void endElement(String uri, String localName, String qName) throws SAXException {
       if (elementDepth == 2) {
         insideSubmissionContent = false;
+      } else if (elementDepth == 1) {
+        reachedEndOfRoot = true;
       }
       elementDepth--;
       super.endElement(uri, localName, qName);
@@ -154,6 +159,10 @@ final class MillReportXmlStructure {
                     .formatted(acceptedRoots, rootElement.describe())));
       }
       if (payloadElements.isEmpty()) {
+        if (!reachedEndOfRoot) {
+          // Checking stopped early, so the payload may still follow.
+          return List.of();
+        }
         ObservedElement where =
             submissionContentElement == null ? rootElement : submissionContentElement;
         return List.of(
@@ -203,12 +212,14 @@ final class MillReportXmlStructure {
   /**
    * Keeps the first fatal error and the schema errors. The validator reports one bad value twice at
    * the same position (the facet it breaks, then the element it makes invalid); those become one
-   * error.
+   * error. Only pairs are joined: one start tag can have thousands of invalid attributes, all at
+   * the same position, and joining them all would get past the error limit.
    */
   private static final class StructureErrorCollector implements ErrorHandler {
 
     private MillReportXmlError notWellFormedError;
     private final List<MillReportXmlError> schemaErrors = new ArrayList<>();
+    private boolean lastErrorIsAPair;
     private boolean stoppedAtErrorLimit;
 
     @Override
@@ -222,7 +233,7 @@ final class MillReportXmlStructure {
       Integer line = positionOrNull(exception.getLineNumber());
       Integer column = positionOrNull(exception.getColumnNumber());
       String message = readableSchemaMessage(exception.getMessage());
-      if (!schemaErrors.isEmpty()) {
+      if (!schemaErrors.isEmpty() && !lastErrorIsAPair) {
         MillReportXmlError previous = schemaErrors.getLast();
         if (line != null
             && line.equals(previous.xmlLineNumber())
@@ -232,6 +243,7 @@ final class MillReportXmlStructure {
               schemaErrors.size() - 1,
               new MillReportXmlError(
                   Code.SCHEMA_VIOLATION, line, column, previous.message() + " " + message));
+          lastErrorIsAPair = true;
           return;
         }
       }
@@ -240,6 +252,7 @@ final class MillReportXmlStructure {
         throw new SAXException("Stopped after " + MAX_REPORTED_SCHEMA_ERRORS + " schema errors");
       }
       schemaErrors.add(new MillReportXmlError(Code.SCHEMA_VIOLATION, line, column, message));
+      lastErrorIsAPair = false;
     }
 
     @Override

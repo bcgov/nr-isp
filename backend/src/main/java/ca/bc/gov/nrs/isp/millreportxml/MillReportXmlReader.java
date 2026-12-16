@@ -1,6 +1,8 @@
 package ca.bc.gov.nrs.isp.millreportxml;
 
+import static ca.bc.gov.nrs.isp.millreportxml.MillReportXmlStructure.ESF_NAMESPACE;
 import static ca.bc.gov.nrs.isp.millreportxml.MillReportXmlStructure.ISP_NAMESPACE;
+import static javax.xml.stream.XMLStreamConstants.END_ELEMENT;
 import static javax.xml.stream.XMLStreamConstants.START_ELEMENT;
 
 import java.io.ByteArrayInputStream;
@@ -40,15 +42,38 @@ final class MillReportXmlReader {
     }
   }
 
-  /** The payload is the root, or the one child of {@code esf:submissionContent}. */
+  /**
+   * The payload is the root, or the one child of {@code esf:submissionContent}: the element the
+   * structure check looked at. An {@code isp:ISPSubmission} anywhere else in the wrapper is not it.
+   */
   private static void moveToIspSubmission(XMLStreamReader reader) throws XMLStreamException {
-    while (reader.hasNext()) {
-      if (reader.next() == START_ELEMENT && isIspElement(reader, "ISPSubmission")) {
+    reader.nextTag();
+    if (isIspElement(reader, "ISPSubmission")) {
+      return;
+    }
+    while (reader.nextTag() == START_ELEMENT) {
+      if (!ESF_NAMESPACE.equals(reader.getNamespaceURI())
+          || !"submissionContent".equals(reader.getLocalName())) {
+        skipElement(reader);
+      } else if (reader.nextTag() == START_ELEMENT) {
+        requireIspElement(reader, "ISPSubmission");
         return;
       }
     }
     throw new IllegalStateException(
         "A file that passed the structure check has no isp:ISPSubmission");
+  }
+
+  /** Moves from a start tag to its end tag, whatever is between them. */
+  private static void skipElement(XMLStreamReader reader) throws XMLStreamException {
+    for (int openElements = 1; openElements > 0; ) {
+      int event = reader.next();
+      if (event == START_ELEMENT) {
+        openElements++;
+      } else if (event == END_ELEMENT) {
+        openElements--;
+      }
+    }
   }
 
   /** {@code isp:ISPSubmission} holds {@code isp:ISPMillReport}, then {@code isp:ISPSubmitter}. */
@@ -71,6 +96,11 @@ final class MillReportXmlReader {
     reader.nextTag();
     requireIspElement(reader, "ISPSubmitter");
     SubmittedMillReportSubmitter submitter = readSubmitter(reader);
+    if (reader.nextTag() == START_ELEMENT) {
+      throw new IllegalStateException(
+          "The schema accepted {%s}%s after isp:ISPSubmitter"
+              .formatted(reader.getNamespaceURI(), reader.getLocalName()));
+    }
 
     SubmittedMillReport report =
         new SubmittedMillReport(
