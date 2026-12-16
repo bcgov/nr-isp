@@ -7,8 +7,9 @@ import java.util.Objects;
 /**
  * One submitted lumber line as it would be stored in {@code MILL_REPORT_LUMBER_DETAIL}, with the
  * values derived from it. Every value has the precision of its column. A value is null when it
- * cannot be derived from what was submitted; that only happens to a line with a blocking finding,
- * or, for converted volume and average price, to a line flagged for staff to complete.
+ * cannot be derived from what was submitted. That only happens to a line with a blocking finding,
+ * with two exceptions: converted volume and average price on a line flagged for staff to complete,
+ * and average price on a line whose volume is zero.
  *
  * <p>A line accepted from an upload is stored as valid, not manually entered and not overridden.
  *

@@ -131,8 +131,8 @@ public class LumberLineValidator {
   /*
    * Sizes of the MILL_REPORT_LUMBER_DETAIL columns. The schema allows longer text and more digits
    * than some columns hold, so values are checked here rather than left to fail or be rounded on
-   * insert. Text is counted in UTF-8 bytes, which is at least as many as any database character
-   * set ISP could use, so text that passes always fits.
+   * insert. Text is counted in UTF-8 bytes, which is at least as many as in the database character
+   * sets ISP could use, except that Oracle's older UTF8 stores an emoji in 6 bytes rather than 4.
    */
   static final int GRADE_DESCRIPTION_MAX_BYTES = 120;
   static final int INVOICE_NUMBER_MAX_BYTES = 50;
@@ -161,7 +161,10 @@ public class LumberLineValidator {
   public LumberLineValidationResult validateUploadedLumberLines(
       SubmittedMillReport report, String sellPriceZoneCode, LumberReferenceFacts facts) {
     Objects.requireNonNull(report, "report");
-    Objects.requireNonNull(sellPriceZoneCode, "sellPriceZoneCode");
+    if (isBlank(sellPriceZoneCode)) {
+      // Looking up ranges for no zone would find none, and skip every price check in silence.
+      throw new IllegalArgumentException("sellPriceZoneCode is required");
+    }
     Objects.requireNonNull(facts, "facts");
     LocalDate referenceDate = referenceDateFor(report);
     List<DerivedLumberLine> derivedLumberLines = new ArrayList<>();
@@ -204,7 +207,8 @@ public class LumberLineValidator {
     if (lumberGrade != null) {
       String randomLengthsProductCode = lumberGrade.randomLengthsRollupProductCode();
       String studsProductCode = lumberGrade.studsRollupProductCode();
-      if (randomLengthsProductCode != null && studsProductCode == null) {
+      if (randomLengthsProductCode != null
+          && (studsProductCode == null || studsProductCode.equals(randomLengthsProductCode))) {
         return randomLengthsProductCode;
       }
       if (studsProductCode != null && randomLengthsProductCode == null) {
@@ -297,8 +301,9 @@ public class LumberLineValidator {
   }
 
   /**
-   * Converted volume and average price as stored, each null when it is too large to store and the
-   * price null when the converted volume is zero, with the values they were computed from.
+   * Converted volume and average price as stored, each null when it is too large to store, with the
+   * values they were computed from. The price is null when the converted volume is zero before it is
+   * rounded; a tiny volume that only rounds to zero still has its exact price.
    */
   private record ConvertedValues(
       BigDecimal convertedVolume,
@@ -393,11 +398,11 @@ public class LumberLineValidator {
       String lumberProductCode =
           clsProductCode(lumberGrade, dimensions.thickness(), dimensions.width(), line.length());
       flagUnusualClsDimensions(dimensions, lumberProductCode);
-      checkClsVolumeUnit();
+      boolean volumeIsInThousandBoardFeet = isClsVolumeUnitValid();
       BigDecimal volume = storableVolumeOrNull();
       BigDecimal totalSales = storableTotalSalesOrNull();
       ConvertedValues convertedValues = null;
-      if (volume != null && totalSales != null) {
+      if (volumeIsInThousandBoardFeet && volume != null && totalSales != null) {
         convertedValues = convertedValues(volume, totalSales);
         flagClsPriceOutsideRange(volume, convertedValues, ispTreeSpeciesId, lumberGrade);
       }
@@ -410,7 +415,7 @@ public class LumberLineValidator {
           lumberGrade == null ? null : line.lumberGrade(),
           gradeDescription,
           lumberProductCode,
-          CLS_VOLUME_CODE,
+          volumeIsInThousandBoardFeet ? CLS_VOLUME_CODE : null,
           dimensions.thickness(),
           dimensions.width(),
           line.volumeUnitOfMeasure(),
@@ -817,15 +822,17 @@ public class LumberLineValidator {
      * without conversion, so any other unit is refused rather than read as board feet. The
      * alternative is to accept the line and ignore the unit.
      */
-    private void checkClsVolumeUnit() {
-      if (!CLS_VOLUME_UNIT_OF_MEASURE.equals(line.volumeUnitOfMeasure())) {
-        error(
-            LUMBER_CLS_VOLUME_UNIT_INVALID,
-            clientMessage(
-                "volumeUnitOfMeasure must be %s for CLS lumber, not '%s'.",
-                CLS_VOLUME_UNIT_OF_MEASURE,
-                line.volumeUnitOfMeasure()));
+    private boolean isClsVolumeUnitValid() {
+      if (CLS_VOLUME_UNIT_OF_MEASURE.equals(line.volumeUnitOfMeasure())) {
+        return true;
       }
+      error(
+          LUMBER_CLS_VOLUME_UNIT_INVALID,
+          clientMessage(
+              "volumeUnitOfMeasure must be %s for CLS lumber, not '%s'.",
+              CLS_VOLUME_UNIT_OF_MEASURE,
+              line.volumeUnitOfMeasure()));
+      return false;
     }
 
     /** A negative volume is a credit or correction, which is allowed but reviewed. */

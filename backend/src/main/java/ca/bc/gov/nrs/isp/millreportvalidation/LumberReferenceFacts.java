@@ -131,7 +131,16 @@ public interface LumberReferenceFacts {
    * @param ispLumberVolConvFactorId the volume code stored on the line
    * @param conversionFactor what the submitted volume is multiplied by
    */
-  record LumberConversionFactor(String ispLumberVolConvFactorId, BigDecimal conversionFactor) {}
+  record LumberConversionFactor(String ispLumberVolConvFactorId, BigDecimal conversionFactor) {
+
+    public LumberConversionFactor {
+      if (conversionFactor.signum() <= 0) {
+        // Zero would hide the volume and price of every line; a negative factor would reverse them.
+        throw new IllegalArgumentException(
+            "Lumber conversion factor " + ispLumberVolConvFactorId + " must be more than zero");
+      }
+    }
+  }
 
   /**
    * Expected average price per unit of converted volume, inclusive at both ends.

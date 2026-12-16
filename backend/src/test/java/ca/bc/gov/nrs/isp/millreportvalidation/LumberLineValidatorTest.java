@@ -664,6 +664,13 @@ class LumberLineValidatorTest {
       assertThat(result.derivedLumberLines().get(0).lumberProductCode()).isEqualTo("S");
     }
 
+    /** Stud length and size, which would otherwise make it studs. */
+    @Test
+    void gradeWhoseRollupsNameTheSameProductAllowsOnlyThatProduct() {
+      assertThat(LumberLineValidator.clsProductCode(new LumberGrade("R", "R"), 2, 4, 8))
+          .isEqualTo("R");
+    }
+
     @Test
     void gradeThatAllowsOnlyOneProductDoesNotNeedValidDimensions() {
       LumberLineValidationResult result = validate(clsLine().grade("2B").size("3E").build());
@@ -884,6 +891,20 @@ class LumberLineValidatorTest {
               tuple(
                   "LUMBER_CLS_VOLUME_UNIT_INVALID",
                   "volumeUnitOfMeasure must be MBM for CLS lumber, not '" + volumeUnit + "'."));
+    }
+
+    /** 10 M3 is not 10 MBM, so a price worked out from it would mean nothing. */
+    @Test
+    void nothingIsConvertedOrPricedFromAnotherUnit() {
+      LumberLineValidationResult result =
+          validate(clsLine().volumeUnit("M3").volumeAndAmount("10.000", "2500.00").build());
+
+      assertThat(codes(result)).containsExactly("LUMBER_CLS_VOLUME_UNIT_INVALID");
+      DerivedLumberLine derived = result.derivedLumberLines().get(0);
+      assertThat(derived.ispLumberVolConvFactorId()).isNull();
+      assertThat(derived.convertedVolume()).isNull();
+      assertThat(derived.averageUnitPrice()).isNull();
+      assertThat(derived.volume()).isEqualTo(new BigDecimal("10.000"));
     }
 
     @Test
@@ -1290,14 +1311,26 @@ class LumberLineValidatorTest {
       assertThatThrownBy(() -> validate(nonClsLine().grade("2B").build())).isSameAs(failure);
     }
 
-    @Test
-    void needsTheSellingPriceZone() {
+    /** No range is set for a blank zone, so every price check would be skipped in silence. */
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"  "})
+    void needsTheSellingPriceZone(String sellPriceZoneCode) {
       assertThatThrownBy(
               () ->
                   validator.validateUploadedLumberLines(
-                      report(2026, 10, List.of(clsLine().build())), null, facts))
-          .isInstanceOf(NullPointerException.class)
-          .hasMessage("sellPriceZoneCode");
+                      report(2026, 10, List.of(clsLine().build())), sellPriceZoneCode, facts))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessage("sellPriceZoneCode is required");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-0.424"})
+    void aConversionFactorThatIsNotMoreThanZeroIsASystemFailure(String conversionFactor) {
+      assertThatThrownBy(
+              () -> new LumberConversionFactor("0S", new BigDecimal(conversionFactor)))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("0S");
     }
 
     private static DataAccessResourceFailureException databaseUnavailable() {
