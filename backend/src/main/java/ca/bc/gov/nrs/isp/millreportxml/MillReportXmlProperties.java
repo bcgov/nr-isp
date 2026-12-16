@@ -13,9 +13,10 @@ import org.springframework.util.unit.DataSize;
  * @param acceptBarePayload whether a file may hold {@code isp:ISPSubmission} on its own, without
  *     the {@code esf:ESFSubmission} wrapper
  * @param schemaFiles classpath locations of the schema files to validate against, one entry file
- *     per namespace (the ESF wrapper and the ISP payload). Imports inside them must be relative
- *     paths; they resolve next to the importing file on the classpath. Replacing the bundle means
- *     adding its files to the classpath and listing them here.
+ *     per namespace (the ESF wrapper and the ISP payload), comma-separated in configuration.
+ *     Imports inside them must be relative paths; they resolve next to the importing file on the
+ *     classpath. Replacing the bundle means adding its files to the classpath and listing them
+ *     here. Without this setting the application starts without {@link MillReportXmlParser}.
  */
 @ConfigurationProperties("isp.mill-report-xml")
 public record MillReportXmlProperties(
