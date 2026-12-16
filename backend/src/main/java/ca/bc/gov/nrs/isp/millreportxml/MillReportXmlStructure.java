@@ -36,7 +36,7 @@ import org.xml.sax.helpers.XMLFilterImpl;
  * SAX pass over the uploaded bytes runs all three, so every position refers to the original file,
  * wrapper included.
  *
- * <p>The schema bundle is compiled once from the classpath. Nothing is fetched while compiling or
+ * The schema bundle is compiled once from the classpath. Nothing is fetched while compiling or
  * validating: imports resolve only to classpath files, external access is switched off, and a
  * compiled bundle never loads the schemas a file names in {@code xsi:schemaLocation}.
  */

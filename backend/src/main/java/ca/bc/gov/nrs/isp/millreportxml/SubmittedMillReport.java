@@ -7,7 +7,7 @@ import java.util.List;
  * Nothing is derived or checked against business rules: codes keep their case and padding, and
  * numbers keep the scale they were written with.
  *
- * <p>Text fields are null when the element is absent and empty when it is present but empty; the
+ * Text fields are null when the element is absent and empty when it is present but empty; the
  * schema allows empty text elements. Numeric fields are parsed from the trimmed text, which the
  * schema has already checked.
  *

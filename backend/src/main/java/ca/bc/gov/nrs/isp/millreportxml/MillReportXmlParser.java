@@ -17,9 +17,9 @@ import org.springframework.stereotype.Component;
  * well-formedness, the ESF wrapper and the schema, then the read. The file's bytes are never
  * logged.
  *
- * <p>Thread-safe: the compiled schema is shared and each call builds its own parsers.
+ * Thread-safe: the compiled schema is shared and each call builds its own parsers.
  *
- * <p>Exists only when {@code isp.mill-report-xml.schema-files} names a schema bundle, so the
+ * Exists only when {@code isp.mill-report-xml.schema-files} names a schema bundle, so the
  * application runs without one and callers treat XML intake as unavailable. A named bundle
  * compiles when the application starts: a missing or broken file stops startup rather than the
  * first upload.
