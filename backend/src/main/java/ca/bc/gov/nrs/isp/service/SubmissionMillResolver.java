@@ -58,12 +58,21 @@ public class SubmissionMillResolver {
    *   <li>Only then ask whether the resolved version's own month is approved.
    * </ol>
    *
-   * <p>On its own, as for a preview, this runs in a serializable transaction, so that every query
-   * sees the same data: a mill reassigned between two of them cannot pair its former client's
-   * access with its new client's report status.
+   * <p>This is for a preview. It always runs in a serializable transaction of its own, because
+   * joining a caller's would silently keep the caller's isolation. Every query then sees the same
+   * data: a mill reassigned between two of them cannot pair its former client's access with its new
+   * client's report status. A final save uses {@link #lockAndResolveMillForFinalSave} instead.
    */
-  @Transactional(readOnly = true, isolation = Isolation.SERIALIZABLE)
+  @Transactional(
+      readOnly = true,
+      propagation = Propagation.REQUIRES_NEW,
+      isolation = Isolation.SERIALIZABLE)
   public SubmissionMillResolution resolveMillForReportMonth(
+      long millNumber, YearMonth reportMonth, ClientScope clientScope) {
+    return resolve(millNumber, reportMonth, clientScope);
+  }
+
+  private SubmissionMillResolution resolve(
       long millNumber, YearMonth reportMonth, ClientScope clientScope) {
     Objects.requireNonNull(reportMonth, "reportMonth");
     Objects.requireNonNull(clientScope, "clientScope");
@@ -138,8 +147,7 @@ public class SubmissionMillResolver {
     Objects.requireNonNull(previewedMill, "previewedMill");
 
     millRepository.lockVersionsOfMillNumber(millNumber);
-    SubmissionMillResolution resolution =
-        resolveMillForReportMonth(millNumber, reportMonth, clientScope);
+    SubmissionMillResolution resolution = resolve(millNumber, reportMonth, clientScope);
     if (resolution instanceof Resolved resolved && !resolved.asPreviewed().equals(previewedMill)) {
       throw new StaleRevisionException(
           "Mill "
