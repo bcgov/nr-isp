@@ -46,7 +46,7 @@ Fixes # (issue)
 - [ ] I have added tests that prove my fix is effective or that my feature works
 - [ ] New and existing unit tests pass locally with my changes
 - [ ] Any dependent changes have already been accepted and merged
-- [ ] Before merge, this PR is synchronized with current `main` and its PR-numbered images were produced or recycled after that synchronization
+- [ ] Before merge, this PR is up to date with `main` and its checks passed on that head; the Merge run refuses images from a PR that was behind `main`
 
 
 ## Further comments

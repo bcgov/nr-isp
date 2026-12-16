@@ -120,10 +120,12 @@ objects:
                   mountPath: /cert
                 - name: init-tmp-storage
                   mountPath: /tmp
+              # Keep below the backend's requests: a pod reserves the larger of its init and main
+              # containers, and that counts against the namespace quota.
               resources:
                 requests:
-                  cpu: "200m"
-                  memory: "300Mi"
+                  cpu: "10m"
+                  memory: "64Mi"
                   ephemeral-storage: "50Mi"
                 limits:
                   cpu: "500m"
