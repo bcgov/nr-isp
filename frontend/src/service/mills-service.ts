@@ -42,8 +42,14 @@ export const addMillVersion = (mill: NewMill): Promise<MillModel> =>
 export const updateMill = (millId: number, update: MillUpdate): Promise<MillModel> =>
   sendMill(`/mills/${millId}`, 'PUT', update)
 
-export const deleteMill = async (millId: number): Promise<void> => {
-  const response = await apiFetch(`/mills/${millId}`, { method: 'DELETE' })
+/**
+ * Deletes one mill version. Fails with an ApiError of status 409 when the version changed after
+ * revisionCount was read.
+ */
+export const deleteMill = async (millId: number, revisionCount: number): Promise<void> => {
+  const response = await apiFetch(`/mills/${millId}?revisionCount=${revisionCount}`, {
+    method: 'DELETE',
+  })
   if (!response.ok) {
     throw new ApiError(response.status, await readErrorMessage(response, 'Failed to delete mill.'))
   }

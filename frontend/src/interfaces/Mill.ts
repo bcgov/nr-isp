@@ -14,7 +14,7 @@ export type MillModel = {
   /** YYYY-MM-DD */
   expiryDate?: string
   comments?: string | null
-  revisionCount?: number
+  revisionCount: number
   updateUserid?: string
   /** ISO date-time from the API; the page keeps only the date. */
   updateTimestamp?: string

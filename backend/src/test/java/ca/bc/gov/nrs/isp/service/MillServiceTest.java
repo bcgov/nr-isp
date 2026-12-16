@@ -344,7 +344,7 @@ class MillServiceTest {
     when(millRepository.lockById(1)).thenReturn(Optional.of(stored(1, 3, "BJONES")));
     when(millRepository.deleteById(1)).thenReturn(1);
 
-    assertThat(service.deleteMill(1, "JSMITH")).isTrue();
+    assertThat(service.deleteMill(1, 3, "JSMITH")).isTrue();
 
     InOrder order = inOrder(millRepository);
     order.verify(millRepository).lockById(1);
@@ -353,10 +353,24 @@ class MillServiceTest {
   }
 
   @Test
+  void refusesToDeleteAMillChangedSinceItWasRead() {
+    when(millRepository.lockById(1)).thenReturn(Optional.of(stored(1, 3, "BJONES")));
+
+    assertThatThrownBy(() -> service.deleteMill(1, 2, "JSMITH"))
+        .isInstanceOf(StaleRevisionException.class)
+        .hasMessage(
+            "Mill 100 was changed by BJONES after you opened it, so it was not deleted. Review the"
+                + " current values before deleting it.");
+
+    verify(millRepository, never()).insertDeleteAudit(anyLong(), anyString());
+    verify(millRepository, never()).deleteById(anyLong());
+  }
+
+  @Test
   void deletesAndAuditsNothingForAnUnknownMill() {
     when(millRepository.lockById(999)).thenReturn(Optional.empty());
 
-    assertThat(service.deleteMill(999, "JSMITH")).isFalse();
+    assertThat(service.deleteMill(999, 1, "JSMITH")).isFalse();
 
     verify(millRepository, never()).insertDeleteAudit(anyLong(), anyString());
     verify(millRepository, never()).deleteById(anyLong());

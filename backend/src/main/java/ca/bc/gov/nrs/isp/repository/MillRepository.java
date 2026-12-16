@@ -62,13 +62,15 @@ public class MillRepository {
    * <p>Locking the versions alone is not enough: a new mill number has none to lock, and a query
    * that waited for a lock can miss a version inserted while it waited. The mill with the lowest ID
    * stands in for the whole table, because locking the table would also hold up report submissions.
+   * If that mill was deleted while this waited for it, nothing is locked yet, so the next lowest is
+   * tried. An empty table has no mill to lock, so only the very first mills could be added at once.
    */
   public void lockMillChanges() {
-    jdbcTemplate.queryForList(
-        "SELECT MILL_ID FROM THE.MILL WHERE MILL_ID = (SELECT MIN(MILL_ID) FROM THE.MILL)"
-            + " FOR UPDATE",
-        Map.of(),
-        Long.class);
+    Long lowestMillId;
+    do {
+      lowestMillId =
+          jdbcTemplate.queryForObject("SELECT MIN(MILL_ID) FROM THE.MILL", Map.of(), Long.class);
+    } while (lowestMillId != null && lockById(lowestMillId).isEmpty());
   }
 
   /**

@@ -643,7 +643,7 @@ describe('MillsPage', () => {
     fireEvent.click(within(rowFor('Alpha Mill')).getByRole('button', { name: 'Delete' }))
     fireEvent.click(screen.getByRole('button', { name: 'Yes' }))
 
-    await waitFor(() => expect(deleteMill).toHaveBeenCalledWith(1))
+    await waitFor(() => expect(deleteMill).toHaveBeenCalledWith(1, 1))
     expect(notifySuccess).toHaveBeenCalledWith('Mill deleted')
     await waitFor(() => expect(within(table()).queryByText('Alpha Mill')).not.toBeInTheDocument())
   })
@@ -658,6 +658,27 @@ describe('MillsPage', () => {
 
     expect(await screen.findByText('ORA-02292: child record found')).toBeInTheDocument()
     expect(screen.getByText('Unable to delete mill (Mill 100)')).toBeInTheDocument()
+  })
+
+  it('shows the current values when the mill changed before the delete', async () => {
+    vi.mocked(deleteMill).mockRejectedValue(
+      new ApiError(409, 'Mill 100 was changed by BJONES after you opened it.'),
+    )
+    await renderPage()
+    await searchAll()
+    vi.mocked(getMills).mockResolvedValue([
+      { ...millA, millName: 'Changed Elsewhere', revisionCount: 2 },
+      millB,
+    ])
+
+    fireEvent.click(within(rowFor('Alpha Mill')).getByRole('button', { name: 'Delete' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Yes' }))
+
+    expect(
+      await screen.findByText('Mill 100 was changed by BJONES after you opened it.'),
+    ).toBeInTheDocument()
+    await within(table()).findByText('Changed Elsewhere')
+    expect(notifySuccess).not.toHaveBeenCalledWith('Mill deleted')
   })
 
   it('exports the table', async () => {

@@ -414,7 +414,7 @@ const MillsPage = () => {
     onDelete: async (row) => {
       if (row.millId === undefined) return
       try {
-        await deleteMill(row.millId)
+        await deleteMill(row.millId, row.revisionCount)
         setFiltered((prev) => prev.filter((p) => p.millId !== row.millId))
         await refreshMills()
         notifySuccess('Mill deleted')
@@ -423,6 +423,8 @@ const MillsPage = () => {
           `delete-${row.millId}`,
           err instanceof Error ? err.message : 'Failed to delete mill.',
         )
+        // Someone else changed the mill: show its current values for the user to review.
+        if (err instanceof ApiError && err.status === 409) await refreshMills()
       }
     },
     showEdit: canWrite,
@@ -706,7 +708,7 @@ const MillsPage = () => {
                       size="md"
                       onClick={() => void handleAddSave()}
                       disabled={
-                        !newRow.millNumber ||
+                        newRow.millNumber === undefined ||
                         !newRow.millName ||
                         !newRow.clientNumber ||
                         !newRow.clientLocnCode ||

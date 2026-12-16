@@ -20,7 +20,9 @@ import com.jayway.jsonpath.JsonPath;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -28,6 +30,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -84,6 +88,14 @@ class MillsEndToEndTest {
     return jwt()
         .jwt(token -> token.claim("idir_username", "JSMITH").claim("identity_provider", "idir"))
         .authorities(new SimpleGrantedAuthority(IspRoles.ISP_ADMIN));
+  }
+
+  private static String newMillNumbered(long millNumber) {
+    return """
+        {"millNumber": %d, "millName": "Mill", "clientNumber": "00012345",
+         "clientLocnCode": "01", "effectiveDate": "2025-01-01", "comments": "Ported"}
+        """
+        .formatted(millNumber);
   }
 
   private static String newMill(
@@ -166,7 +178,12 @@ class MillsEndToEndTest {
 
     // The trigger, absent here, records the insert and update; the application records nothing.
     assertThat(auditActions(millId)).isEmpty();
-    mvc.perform(delete("/api/mills/" + millId).with(admin())).andExpect(status().isNoContent());
+    mvc.perform(delete("/api/mills/" + millId + "?revisionCount=1").with(admin()))
+        .andExpect(status().isConflict())
+        .andExpect(content().string(containsString("so it was not deleted")));
+    assertThat(auditActions(millId)).isEmpty();
+    mvc.perform(delete("/api/mills/" + millId + "?revisionCount=2").with(admin()))
+        .andExpect(status().isNoContent());
     mvc.perform(get("/api/mills").with(admin()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$").isEmpty());
@@ -257,17 +274,19 @@ class MillsEndToEndTest {
     }
   }
 
-  private void insertMillOfAnotherNumber() {
+  private void insertMill(long millId, long millNumber) {
     jdbcTemplate.update(
-        "INSERT INTO THE.MILL VALUES (7, 1, 'Another Mill', NULL, '00012345', '01', "
+        "INSERT INTO THE.MILL VALUES (?, ?, 'Another Mill', NULL, '00012345', '01', "
             + "DATE '2020-01-01', DATE '9999-12-31', NULL, 1, 'SYSTEM', CURRENT_TIMESTAMP, "
-            + "'SYSTEM', CURRENT_TIMESTAMP)");
+            + "'SYSTEM', CURRENT_TIMESTAMP)",
+        millId,
+        millNumber);
   }
 
   /** A new number has no row of its own to lock. */
   @Test
   void addingOneNewMillNumberTwiceAtOnceCreatesItOnce() {
-    insertMillOfAnotherNumber();
+    insertMill(7, 1);
 
     Future<Mill> second =
         runWhileUncommitted(
@@ -277,10 +296,52 @@ class MillsEndToEndTest {
     assertThatThrownBy(second::get).hasMessageContaining("already exists");
   }
 
+  /** Mill changes lock the lowest mill, which may be deleted while they wait for it. */
+  @Test
+  void addingOneNewMillNumberTwiceCreatesItOnceWhenTheMillTheyWaitForIsDeleted() {
+    insertMill(7, 1);
+    insertMill(8, 2);
+    CyclicBarrier bothCreated = new CyclicBarrier(2);
+
+    try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+      transactionTemplate.executeWithoutResult(
+          status -> {
+            millService.deleteMill(7, 1, "IDIR\\A");
+            for (LocalDate effectiveDate :
+                List.of(LocalDate.of(2020, 1, 1), LocalDate.of(2021, 1, 1))) {
+              Future<Mill> create =
+                  executor.submit(
+                      () -> createAndHoldCommit(version(effectiveDate, null), bothCreated));
+              assertThatThrownBy(() -> create.get(300, TimeUnit.MILLISECONDS))
+                  .isInstanceOf(TimeoutException.class);
+            }
+          });
+    }
+
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM THE.MILL WHERE MILL_NUMBER = ?", Integer.class, MILL_NUMBER))
+        .isEqualTo(1);
+  }
+
+  /** Commits once the other thread has created its mill too, or is held up for 300 ms. */
+  private Mill createAndHoldCommit(NewMill newMill, CyclicBarrier bothCreated) {
+    return transactionTemplate.execute(
+        status -> {
+          Mill created = millService.createMill(newMill, "IDIR\\A");
+          try {
+            bothCreated.await(300, TimeUnit.MILLISECONDS);
+          } catch (InterruptedException | BrokenBarrierException | TimeoutException heldUp) {
+            // The other thread is waiting for this one to commit, as it should.
+          }
+          return created;
+        });
+  }
+
   /** The second change must see the version the first added while the second was waiting. */
   @Test
   void addingOverlappingVersionsAtOnceKeepsOnlyTheFirst() {
-    insertMillOfAnotherNumber();
+    insertMill(7, 1);
     millService.createMill(
         version(LocalDate.of(2020, 1, 1), LocalDate.of(2020, 12, 31)), "IDIR\\A");
 
@@ -290,6 +351,35 @@ class MillsEndToEndTest {
             () -> millService.addMillVersion(version(LocalDate.of(2022, 1, 1), null), "IDIR\\B"));
 
     assertThatThrownBy(second::get).hasMessageContaining("These dates overlap");
+  }
+
+  @ParameterizedTest
+  @ValueSource(longs = {-1, 10000})
+  void refusesANewMillNumberThatNoReportCanUse(long millNumber) throws Exception {
+    createMill(newMillNumbered(millNumber))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            content()
+                .string("Mill number must be from 0 to 9999, the numbers a mill report can use."));
+  }
+
+  @ParameterizedTest
+  @ValueSource(longs = {0, 9999})
+  void addsANewMillNumberThatReportsCanUse(long millNumber) throws Exception {
+    createMill(newMillNumbered(millNumber)).andExpect(status().isCreated());
+  }
+
+  @Test
+  void addsAVersionOfAMillAlreadyRecordedUnderALargerNumber() throws Exception {
+    insertMill(7, 10000);
+    jdbcTemplate.update("UPDATE THE.MILL SET EXPIRY_DATE = DATE '2024-12-31'");
+
+    mvc.perform(
+            post("/api/mills/10000/versions")
+                .with(admin())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(newMillNumbered(10000)))
+        .andExpect(status().isCreated());
   }
 
   @Test
@@ -343,7 +433,8 @@ class MillsEndToEndTest {
         .andExpect(jsonPath("$.entryUserid").value("SYSTEM"))
         .andExpect(jsonPath("$.updateUserid").value("IDIR\\JSMITH"));
 
-    mvc.perform(delete("/api/mills/7").with(admin())).andExpect(status().isNoContent());
+    mvc.perform(delete("/api/mills/7?revisionCount=2").with(admin()))
+        .andExpect(status().isNoContent());
     assertThat(
             jdbcTemplate.queryForMap(
                 "SELECT AUDIT_ACTION, ENTRY_USERID, UPDATE_USERID FROM THE.MILL_AUDIT "
@@ -361,7 +452,7 @@ class MillsEndToEndTest {
             + "'SYSTEM', CURRENT_TIMESTAMP)");
     jdbcTemplate.update("INSERT INTO THE.MILL_REPORT VALUES (1, 7, 'PRO', 2024, 1)");
 
-    mvc.perform(delete("/api/mills/7").with(admin()))
+    mvc.perform(delete("/api/mills/7?revisionCount=1").with(admin()))
         .andExpect(status().isBadRequest())
         .andExpect(content().string(containsString("MREP_MILL_FK")));
 
