@@ -11,10 +11,10 @@ import java.util.Optional;
  * zone. A row is in effect on that day when its effective date is on or before it and its expiry
  * date is on or after it, comparing days only.
  *
- * <p>Codes are passed exactly as submitted, without trimming or changing case, and are compared
+ * Codes are passed exactly as submitted, without trimming or changing case, and are compared
  * exactly. Blank codes are never passed.
  *
- * <p>Each method returns a definite answer or throws. A query that fails, for example because the
+ * Each method returns a definite answer or throws. A query that fails, for example because the
  * database is unavailable, must throw: answering "no such species" or "no price range" for a failed
  * query would reject a good line, or accept a line without the review it needs, because of a fault
  * in the system. Stored data that contradicts itself, such as two product rollups for one grade,
@@ -34,7 +34,7 @@ public interface LumberReferenceFacts {
   /**
    * Finds a lumber grade in effect and the products it rolls up to.
    *
-   * <p>Provisional, pending business confirmation: the grade's own dates decide whether it is in
+   * Provisional, pending business confirmation: the grade's own dates decide whether it is in
    * effect, and its product rollup applies whatever dates the rollup row carries. A rollup row
    * dated in the future still decides the product, because ignoring it would change the product
    * silently. A grade with more than one rollup row contradicts itself, so the method throws and

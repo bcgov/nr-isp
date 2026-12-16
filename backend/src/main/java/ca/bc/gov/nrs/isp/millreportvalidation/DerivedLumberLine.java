@@ -11,7 +11,7 @@ import java.util.Objects;
  * with two exceptions: converted volume and average price on a line flagged for staff to complete,
  * and average price on a line whose volume is zero.
  *
- * <p>A line accepted from an upload is stored as valid, not manually entered and not overridden.
+ * A line accepted from an upload is stored as valid, not manually entered and not overridden.
  *
  * @param submittedDetail which submitted line this is
  * @param xmlLineNumber line of the detail's start tag in the uploaded file

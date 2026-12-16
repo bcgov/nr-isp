@@ -27,17 +27,17 @@ import org.springframework.stereotype.Component;
  * report what is wrong with it. A line measured in inches ({@code thickWidthUom} IN) is CLS
  * lumber; one measured in millimetres (MM) is non-CLS lumber.
  *
- * <p>For each line the rules find the species, grade and product, the thickness and width, the
+ * For each line the rules find the species, grade and product, the thickness and width, the
  * volume code, the converted volume and the average price, and check each against the reference
  * data in effect on the last day of the report month. Problems the submitter must correct are
  * blocking errors. Unusual values that may be correct are review flags, which staff resolve before
  * approving the report; a flag's code is the name of its stored message.
  *
- * <p>Findings follow the file: line by line, and within a line in the order the values are checked.
+ * Findings follow the file: line by line, and within a line in the order the values are checked.
  * Messages may quote the submitter's values, so never log them. Reference data comes from {@link
  * LumberReferenceFacts}; whatever it throws propagates unchanged.
  *
- * <p>Values are computed in exact decimal arithmetic and rounded half away from zero only when they
+ * Values are computed in exact decimal arithmetic and rounded half away from zero only when they
  * are stored. The average price is the total sales divided by the converted volume before that
  * volume is rounded, so it does not inherit the volume's rounding. Price ranges are checked against
  * that price before it is rounded, compared exactly; a flag on a price that rounds to a limit says
