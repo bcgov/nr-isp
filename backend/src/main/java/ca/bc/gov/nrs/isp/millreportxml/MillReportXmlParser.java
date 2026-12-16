@@ -3,6 +3,7 @@ package ca.bc.gov.nrs.isp.millreportxml;
 import ca.bc.gov.nrs.isp.millreportxml.MillReportXmlError.Code;
 import java.util.List;
 import java.util.Locale;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
@@ -11,11 +12,15 @@ import org.springframework.stereotype.Component;
  * well-formedness, the ESF wrapper and the schema, then the read. The file's bytes are never
  * logged.
  *
- * <p>Thread-safe: the compiled schema is shared and each call builds its own parsers. The schema
- * bundle compiles when the application starts, so a missing or broken bundle stops startup rather
- * than the first upload.
+ * <p>Thread-safe: the compiled schema is shared and each call builds its own parsers.
+ *
+ * <p>Exists only when {@code isp.mill-report-xml.schema-files} names a schema bundle, so the
+ * application runs without one and callers treat XML intake as unavailable. A named bundle
+ * compiles when the application starts: a missing or broken file stops startup rather than the
+ * first upload.
  */
 @Component
+@ConditionalOnProperty(prefix = "isp.mill-report-xml", name = "schema-files")
 public class MillReportXmlParser {
 
   private final long maxFileSizeInBytes;
