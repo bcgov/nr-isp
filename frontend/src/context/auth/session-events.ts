@@ -18,3 +18,15 @@ export const wasSessionEnded = (): boolean =>
 export const forgetSessionEnded = (): void => {
   window.sessionStorage.removeItem(SESSION_ENDED_KEY)
 }
+
+// Each tab holds its own tokens and pages, so a sign-out has to be announced to the others. A
+// channel never receives its own messages: only other tabs hear it.
+const signOutChannel = new BroadcastChannel('isp.sign-out')
+
+export const announceSignOut = (): void => signOutChannel.postMessage('signed-out')
+
+/** Calls the listener when another tab signs out; returns how to stop listening. */
+export const onSignOutInAnotherTab = (listener: () => void): (() => void) => {
+  signOutChannel.addEventListener('message', listener)
+  return () => signOutChannel.removeEventListener('message', listener)
+}

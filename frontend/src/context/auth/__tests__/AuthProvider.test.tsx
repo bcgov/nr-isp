@@ -56,6 +56,7 @@ describe('AuthProvider', () => {
   })
 
   afterEach(() => {
+    document.documentElement.hidden = false
     vi.unstubAllGlobals()
     vi.clearAllMocks()
   })
@@ -179,6 +180,45 @@ describe('AuthProvider', () => {
     expect(screen.getByText('user:none')).toBeInTheDocument()
     expect(window.sessionStorage.length).toBe(0)
     expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('tells the other tabs when the user logs out', async () => {
+    const anotherTab = new BroadcastChannel('isp.sign-out')
+    const heard = vi.fn()
+    anotherTab.addEventListener('message', heard)
+    renderProvider()
+    expect(await screen.findByText('status:signed-in')).toBeInTheDocument()
+
+    act(() => screen.getByRole('button', { name: 'logout' }).click())
+
+    await waitFor(() => expect(heard).toHaveBeenCalledOnce())
+    expect(reload).not.toHaveBeenCalled()
+    anotherTab.close()
+  })
+
+  it('forgets the user when another tab signs out, without ending the SSO session again', async () => {
+    renderProvider()
+    expect(await screen.findByText('status:signed-in')).toBeInTheDocument()
+    window.sessionStorage.setItem('oidc.user:issuer:client', '{"access_token":"previous"}')
+
+    const anotherTab = new BroadcastChannel('isp.sign-out')
+    anotherTab.postMessage('signed-out')
+
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    expect(window.sessionStorage.length).toBe(0)
+    expect(endOidcSession).not.toHaveBeenCalled()
+    anotherTab.close()
+  })
+
+  it('hides a page before the browser keeps it for the back button', async () => {
+    renderProvider()
+    expect(await screen.findByText('status:signed-in')).toBeInTheDocument()
+
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }))
+    expect(document.documentElement.hidden).toBe(false)
+
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+    expect(document.documentElement.hidden).toBe(true)
   })
 
   it('reloads a page restored from the back-forward cache', async () => {

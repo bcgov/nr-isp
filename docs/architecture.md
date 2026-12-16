@@ -44,8 +44,9 @@ the browser to the SiteMinder logoff for the SSO environment (`logon7` for the p
 `logontest7` otherwise), which returns it to Keycloak's logout and then to the ISP origin. Ending
 only the Keycloak session would leave the SiteMinder session behind Business BCeID, and the next
 person to choose that provider would be signed in as the previous user. The page reload that ends
-the chain discards everything held in memory, and a page restored from the browser's back-forward
-cache reloads, so nothing of the previous user stays on screen. API responses are `no-store`.
+the chain discards everything held in memory. Other ISP tabs hear the sign-out and forget their own
+copy of the session, and a page kept for the browser's back button is hidden and reloads when
+restored, so nothing of the previous user stays on screen. API responses are `no-store`.
 
 The frontend shows pages by kind of user: staff (any staff role) get the side navigation, a
 submitter (forest clients and no staff role) gets a home page listing its clients, and anyone else

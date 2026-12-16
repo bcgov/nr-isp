@@ -138,7 +138,9 @@ export const buildEndSessionUrl = (idTokenHint?: string): string => {
 }
 
 // Resolves once the browser is navigating away, so a renewal that finishes during sign-out can
-// still discard what it stored before the page unloads.
+// still discard what it stored before the page unloads. Unreadable or unremovable tokens don't stop
+// it: staying would leave the SiteMinder session open for the next person at this browser. Without
+// the hint Keycloak asks the user to confirm.
 export const endOidcSession = (
   navigate: (url: string) => void = (url) => window.location.assign(url),
 ): Promise<void> => {
@@ -146,15 +148,15 @@ export const endOidcSession = (
   signedOut = true
   generation += 1
   logout = (async () => {
+    const user = await getUserManager()
+      .getUser()
+      .catch(() => null)
+    await getUserManager()
+      .removeUser()
+      .catch(() => undefined)
     try {
-      const user = await getUserManager().getUser()
-      const endSessionUrl = buildEndSessionUrl(user?.id_token)
-      await getUserManager().removeUser()
-      navigate(endSessionUrl)
+      navigate(buildEndSessionUrl(user?.id_token))
     } catch (error) {
-      await getUserManager()
-        .removeUser()
-        .catch(() => undefined)
       logout = undefined
       throw error
     }

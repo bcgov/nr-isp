@@ -1,7 +1,12 @@
 import type { User } from 'oidc-client-ts'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { AuthContext } from '@/context/auth/AuthContext'
-import { rememberSessionEnded, SESSION_EXPIRED_EVENT } from '@/context/auth/session-events'
+import {
+  announceSignOut,
+  onSignOutInAnotherTab,
+  rememberSessionEnded,
+  SESSION_EXPIRED_EVENT,
+} from '@/context/auth/session-events'
 import type { AuthContextType, AuthStatus } from '@/context/auth/types'
 import type { SessionUser } from '@/interfaces/SessionUser'
 import { ApiError } from '@/service/api-service'
@@ -28,6 +33,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     // Hide the signed-in pages at once: the SSO redirects take a moment.
     setUser(null)
     setStatus('signing-out')
+    announceSignOut()
     try {
       await endOidcSession((endSessionUrl) => {
         window.sessionStorage.clear()
@@ -80,15 +86,33 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired)
   }, [signOut])
 
+  // The tab that signed out ends the SSO sessions. This one only forgets its own copy, because a
+  // second SSO sign-out could end the session of whoever signs in next.
+  useEffect(
+    () =>
+      onSignOutInAnotherTab(() => {
+        window.sessionStorage.clear()
+        window.location.reload()
+      }),
+    [],
+  )
+
   useEffect(() => {
     // A page restored from the back-forward cache still shows whoever was signed in when it was
-    // left, even after that user logged out or someone else logged in. Reloading shows the current
-    // session instead.
+    // left, even after that user logged out or someone else logged in. Hide it before it is cached,
+    // so it stays hidden until the reload shows the current session.
+    const onPageHide = (event: PageTransitionEvent) => {
+      if (event.persisted) document.documentElement.hidden = true
+    }
     const onPageShow = (event: PageTransitionEvent) => {
       if (event.persisted) window.location.reload()
     }
+    window.addEventListener('pagehide', onPageHide)
     window.addEventListener('pageshow', onPageShow)
-    return () => window.removeEventListener('pageshow', onPageShow)
+    return () => {
+      window.removeEventListener('pagehide', onPageHide)
+      window.removeEventListener('pageshow', onPageShow)
+    }
   }, [])
 
   const refresh = useCallback(async () => {

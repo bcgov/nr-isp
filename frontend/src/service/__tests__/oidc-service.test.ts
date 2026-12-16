@@ -81,4 +81,20 @@ describe('oidc-service', () => {
     )
     await expect(service.getOidcUser()).resolves.toBeNull()
   })
+
+  it('still leaves for SSO when the stored user cannot be read or removed', async () => {
+    window.config = {
+      VITE_OIDC_ISSUER_URI: 'https://sso.example/realms/standard',
+      VITE_OIDC_CLIENT_ID: 'isp-client',
+    }
+    const service = await loadService()
+    const manager = service.getUserManager()
+    vi.spyOn(manager, 'getUser').mockRejectedValue(new SyntaxError('corrupt stored user'))
+    vi.spyOn(manager, 'removeUser').mockRejectedValue(new Error('storage unavailable'))
+    const navigate = vi.fn()
+
+    await service.endOidcSession(navigate)
+
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(service.buildEndSessionUrl())
+  })
 })
