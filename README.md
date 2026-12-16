@@ -114,19 +114,27 @@ docker compose up
 
 ## Deployments
 
-ISP follows the quickstart-openshift build-once/promote model, as nr-lexis does.
+Each image is built once, from the PR head, and TEST and PROD run that build by digest.
 
 | Event | Workflow | Result |
 |---|---|---|
-| Pull request | `pr-open.yml` | Builds both images tagged with the PR number, runs the tests, deploys a DEV preview at `https://nr-isp-<PR % 50>.apps.gold.devops.gov.bc.ca`, then runs the smoke suite against it |
-| PR closed | `pr-close.yml` | Promotes the PR images and deletes the preview |
-| Merge to `main` | `merge.yml` | Deploys the merged PR's images to TEST by digest, runs the smoke suite and records a release candidate |
+| Pull request | `pr-open.yml` | Builds both images from the PR head, tagged with its commit SHA, runs the tests, deploys those images as a DEV preview at `https://nr-isp-<PR % 50>.apps.gold.devops.gov.bc.ca`, then runs the smoke suite against it |
+| PR closed | `pr-close.yml` | Deletes the preview |
+| Merge to `main` | `merge.yml` | Deploys the merged PR's images to TEST by digest if the PR was up to date with `main`, runs the smoke suite and records a release candidate |
 | Manual | `release-prod.yml` | Deploys the tested image digests of a tagged `main` commit to PROD at `https://isp.nrs.gov.bc.ca` |
+
+The Merge run deploys the images tagged with the merged PR's head SHA only when that head has the
+merged commit's exact tree, which holds only if the PR was up to date with `main`. Otherwise it fails
+before TEST changes: sync the next PR with `main`, wait for its checks and merge it to deploy `main`.
+It also fails if the head's images are missing, which happens when a PR is merged before its Builds
+job finishes, because closing the PR cancels that job. Deploy through the next up-to-date PR in the
+same way. The release candidate records the commit's tree as evidence of this check, and Release
+PROD refuses a candidate recorded without it.
 
 To release, wait for the commit's Merge run to pass, tag that commit (for example `v1.0.0`), then
 run **Release PROD** from `main` with the tag. A missing, expired or mismatched release-candidate
-artifact stops the release. If a Merge run fails, use **Re-run all jobs** to redeploy and retest its
-images; partial reruns cannot publish a release candidate. A rollback uses the same release workflow
+artifact stops the release. If a Merge run fails after its images were accepted, use **Re-run all
+jobs** to redeploy and retest them; partial reruns cannot publish a release candidate. A rollback uses the same release workflow
 with a retained, previously tested tag.
 
 ### GitHub environment settings

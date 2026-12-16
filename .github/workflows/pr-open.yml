@@ -36,12 +36,13 @@ jobs:
         package: [backend, frontend]
     timeout-minutes: 10
     steps:
-      - uses: bcgov/action-builder-ghcr@de3d575cf158e16f5dc2789630f6d587483b911c # v4.4.0
+      - uses: bcgov/action-builder-ghcr@cb2629351c87dd1c2130073e4ebb7233a9653a63 # v4.4.1
         with:
           package: ${{ matrix.package }}
-          tags: ${{ github.event.number }}
-          tag_fallback: latest
-          triggers: ('${{ matrix.package }}/', '.github/workflows/')
+          # Every push builds both images from the PR head; with no fallback, neither can be an
+          # older image retagged in place of a build. Previews and the Merge workflow select images
+          # by this head SHA tag, which only a build of that commit pushes.
+          tags: ${{ github.event.pull_request.head.sha }}
 
   backend-tests:
     name: Backend Tests
@@ -120,14 +121,17 @@ jobs:
       environment: dev
       target: ${{ github.event.number }}
       slot: ${{ needs.vars.outputs.slot }}
+      tag: ${{ github.event.pull_request.head.sha }}
       backend_min_replicas: "1"
       backend_max_replicas: "1"
       frontend_replicas: "1"
-      backend_cpu_request: "200m"
-      backend_memory_request: "512Mi"
+      backend_cpu_request: "30m"
+      backend_memory_request: "256Mi"
       backend_cpu_limit: "1000m"
       backend_memory_limit: "1Gi"
-      triggers: ('backend/', 'frontend/', '.github/workflows/')
+      frontend_cpu_request: "20m"
+      # The deploy and smoke tests run .github/scripts, so a change there alone redeploys the preview.
+      triggers: ('backend/', 'frontend/', '.github/workflows/', '.github/scripts/')
 
   tests:
     name: Tests
