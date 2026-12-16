@@ -20,10 +20,9 @@ import org.springframework.stereotype.Component;
  * for, the contact details, the comment and that it has at least one line. Lumber and chip lines
  * have rules of their own.
  *
- * <p>Only uploaded files are checked here; preview and submission of an upload run the same rules.
+ * Only uploaded files are checked here; preview and submission of an upload run the same rules.
  * Staff entry and approval, which have no entry point yet, apply the rules differently:
  *
- * <pre>
  * Rule                              Upload   Staff save   Staff submit   Staff approval
  * Report year and month             yes      yes          yes            yes
  * Mill in effect at month end       yes      yes          yes            yes
@@ -31,9 +30,8 @@ import org.springframework.stereotype.Component;
  * Month not already approved        yes      no           no             no
  * At least one line                 yes      no           yes            no
  * Approver did not last update it   no       no           no             yes
- * </pre>
  *
- * <p>Findings follow the file: the report element (period, comment, lines) before the submitter
+ * Findings follow the file: the report element (period, comment, lines) before the submitter
  * element (mill, contact). Messages may quote the submitter's values, so never log them.
  */
 @Component
@@ -103,7 +101,7 @@ public class MillReportHeaderValidator {
   /**
    * Checks the header of an uploaded report.
    *
-   * <p>The mill is looked up only for a valid month, and the month's approval only once a single
+   * The mill is looked up only for a valid month, and the month's approval only once a single
    * mill is in effect. An approved month is the only finding returned when it applies: nothing in
    * the file can be accepted for that month, so other problems would only distract.
    *
