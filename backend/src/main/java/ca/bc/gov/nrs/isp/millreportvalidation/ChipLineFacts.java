@@ -79,6 +79,11 @@ public interface ChipLineFacts {
     public ChipConversionFactor {
       Objects.requireNonNull(chipVolumeConversionFactorId, "chipVolumeConversionFactorId");
       Objects.requireNonNull(conversionFactor, "conversionFactor");
+      if (conversionFactor.signum() <= 0) {
+        // Zero would hide the volume and price of every line; a negative factor would reverse them.
+        throw new IllegalArgumentException(
+            "Chip conversion factor " + chipVolumeConversionFactorId + " must be more than zero");
+      }
     }
   }
 

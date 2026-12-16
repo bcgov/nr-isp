@@ -317,6 +317,14 @@ class ChipLineValidatorTest {
      * Provisional (D-09j). Any one of the factors could be the wrong one, so none is used, and
      * CHIP_DEST keeps its one meaning: destination OTH.
      */
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-0.9185917"})
+    void aConversionFactorThatIsNotMoreThanZeroIsASystemFailure(String conversionFactor) {
+      assertThatThrownBy(() -> SeededChipLineFacts.factor("0D", conversionFactor))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("0D");
+    }
+
     @Test
     void mustHaveOnlyOneConversionFactor() {
       facts.conversionFactorsByUnit.put(
@@ -849,6 +857,24 @@ class ChipLineValidatorTest {
               "Amount 1000000.00 for a converted volume of 0.001 gives an average unit price of"
                   + " 1000000000.00, which is outside the range ISP can store (-999,999,999.99 to"
                   + " 999,999,999.99). Check the volume and the amount.");
+    }
+
+    /** The converted volume is stored as 0.000, which no amount could have been divided by. */
+    @Test
+    void theAverageUnitPriceMessageShowsTheVolumeItWasCalculatedFrom() {
+      DerivedChipLine derived =
+          derive(
+              chipLine()
+                  .rollupSpeciesOnly("CE")
+                  .unitOfMeasure("M3")
+                  .volume("0.001")
+                  .amount("353147.20"));
+
+      assertThat(derived.convertedVolume()).isEqualTo(new BigDecimal("0.000"));
+      assertThat(messages(derived))
+          .singleElement()
+          .asString()
+          .startsWith("Amount 353147.20 for a converted volume of 0.0003531472 gives");
     }
 
     @Test

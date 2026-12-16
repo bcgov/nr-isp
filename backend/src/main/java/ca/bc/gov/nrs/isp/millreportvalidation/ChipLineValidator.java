@@ -114,8 +114,9 @@ public class ChipLineValidator {
 
   /*
    * Provisional (D-09f): text is checked against the column size in bytes, counted in UTF-8, which
-   * takes at least as many bytes as any database character set ISP could use. The schema allows
-   * 200 characters of description and 50 of invoice number.
+   * takes at least as many bytes as the database character sets ISP could use, except that Oracle's
+   * older UTF8 stores an emoji in 6 bytes rather than 4. The schema allows 200 characters of
+   * description and 50 of invoice number.
    */
   static final int DESTINATION_DESCRIPTION_MAX_BYTES = 120;
   static final int INVOICE_NUMBER_MAX_BYTES = 50;
@@ -220,7 +221,8 @@ public class ChipLineValidator {
                     + " is outside the range ISP can store (-999,999,999.99 to 999,999,999.99)."
                     + " Check the volume and the amount.",
                 totalSales.toPlainString(),
-                convertedVolume.toPlainString(),
+                // Before rounding, as the price was calculated: rounded, it could read as zero.
+                unroundedConvertedVolume.stripTrailingZeros().toPlainString(),
                 averageUnitPrice.toPlainString()));
       }
       if (sellPriceZoneCode != null && chipRollupCode != null && wholeLogIndicator != null) {
