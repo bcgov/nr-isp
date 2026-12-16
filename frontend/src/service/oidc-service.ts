@@ -1,4 +1,5 @@
 import { ErrorResponse, UserManager, WebStorageStateStore, type User } from 'oidc-client-ts'
+import { rememberSignIn } from '@/context/auth/session-events'
 import type { LoginProvider } from '@/context/auth/types'
 import { env } from '@/env'
 
@@ -101,6 +102,8 @@ export const completeOidcLogin = (): Promise<User> => {
   if (!callback) {
     const started = generation
     callback = (async () => {
+      // Before the tokens are stored, so they are never kept without it.
+      rememberSignIn()
       const user = await getUserManager().signinRedirectCallback()
       if (started !== generation || signedOut) {
         await getUserManager().removeUser()

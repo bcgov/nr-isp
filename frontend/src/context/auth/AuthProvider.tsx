@@ -6,6 +6,7 @@ import {
   onSignOutInAnotherTab,
   rememberSessionEnded,
   SESSION_EXPIRED_EVENT,
+  wasSignedOutSinceSignIn,
 } from '@/context/auth/session-events'
 import type { AuthContextType, AuthStatus } from '@/context/auth/types'
 import type { SessionUser } from '@/interfaces/SessionUser'
@@ -49,6 +50,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, [])
 
   const loadSession = useCallback(async () => {
+    // Another tab signed out while this one was away, so its tokens belong to a user who has left,
+    // even where they still work. Only forget them: renewing them would fail and sign out of SSO,
+    // which could end the session of whoever has signed in since.
+    if (wasSignedOutSinceSignIn()) {
+      window.sessionStorage.clear()
+      setUser(null)
+      setStatus('signed-out')
+      return
+    }
     let oidcUser: User | null
     try {
       oidcUser = await getOidcUser()

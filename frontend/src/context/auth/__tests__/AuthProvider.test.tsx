@@ -1,7 +1,12 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '@/context/auth/AuthProvider'
-import { notifySessionExpired, wasSessionEnded } from '@/context/auth/session-events'
+import {
+  announceSignOut,
+  notifySessionExpired,
+  rememberSignIn,
+  wasSessionEnded,
+} from '@/context/auth/session-events'
 import { useAuth } from '@/context/auth/useAuth'
 import { ApiError } from '@/service/api-service'
 import { endOidcSession, getOidcUser, isSessionEnded } from '@/service/oidc-service'
@@ -182,18 +187,40 @@ describe('AuthProvider', () => {
     expect(assign).not.toHaveBeenCalled()
   })
 
-  it('tells the other tabs when the user logs out', async () => {
-    const anotherTab = new BroadcastChannel('isp.sign-out')
-    const heard = vi.fn()
-    anotherTab.addEventListener('message', heard)
+  it('leaves a new value for the other tabs each time a user logs out', async () => {
+    announceSignOut()
+    const previousSignOut = window.localStorage.getItem('isp.latest-sign-out')
     renderProvider()
     expect(await screen.findByText('status:signed-in')).toBeInTheDocument()
 
     act(() => screen.getByRole('button', { name: 'logout' }).click())
 
-    await waitFor(() => expect(heard).toHaveBeenCalledOnce())
-    expect(reload).not.toHaveBeenCalled()
-    anotherTab.close()
+    await waitFor(() => expect(assign).toHaveBeenCalledOnce())
+    expect(window.localStorage.getItem('isp.latest-sign-out')).toBeTruthy()
+    expect(window.localStorage.getItem('isp.latest-sign-out')).not.toBe(previousSignOut)
+  })
+
+  it('forgets the user when another tab signed out while this one was away', async () => {
+    rememberSignIn()
+    window.sessionStorage.setItem('oidc.user:issuer:client', '{"access_token":"previous"}')
+    announceSignOut()
+
+    renderProvider()
+
+    expect(await screen.findByText('status:signed-out')).toBeInTheDocument()
+    expect(window.sessionStorage.length).toBe(0)
+    expect(getOidcUser).not.toHaveBeenCalled()
+    expect(fetchSessionUser).not.toHaveBeenCalled()
+    expect(endOidcSession).not.toHaveBeenCalled()
+  })
+
+  it('keeps a user who signed in after the latest sign-out', async () => {
+    announceSignOut()
+    rememberSignIn()
+
+    renderProvider()
+
+    expect(await screen.findByText('status:signed-in')).toBeInTheDocument()
   })
 
   it('forgets the user when another tab signs out, without ending the SSO session again', async () => {
@@ -201,13 +228,13 @@ describe('AuthProvider', () => {
     expect(await screen.findByText('status:signed-in')).toBeInTheDocument()
     window.sessionStorage.setItem('oidc.user:issuer:client', '{"access_token":"previous"}')
 
-    const anotherTab = new BroadcastChannel('isp.sign-out')
-    anotherTab.postMessage('signed-out')
+    window.dispatchEvent(new StorageEvent('storage', { key: 'another-key' }))
+    expect(reload).not.toHaveBeenCalled()
+    window.dispatchEvent(new StorageEvent('storage', { key: 'isp.latest-sign-out' }))
 
-    await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    expect(reload).toHaveBeenCalledOnce()
     expect(window.sessionStorage.length).toBe(0)
     expect(endOidcSession).not.toHaveBeenCalled()
-    anotherTab.close()
   })
 
   it('hides a page before the browser keeps it for the back button', async () => {

@@ -127,6 +127,42 @@ test.describe('sign-in and sign-out with mocked SSO', () => {
     expect(sso.personaFor(lastSessionRequest?.authorization)).toBe(clientSubmitter)
   })
 
+  for (const timeAway of ['00:00', '06:00']) {
+    test(`a tab that was away for ${timeAway} during a sign-out forgets the user`, async ({
+      context,
+    }) => {
+      await context.clock.install()
+      const sso = await MockSso.install(context, staffApprover)
+      const firstTab = await context.newPage()
+      const awayTab = await context.newPage()
+      for (const tab of [firstTab, awayTab]) {
+        await tab.goto('/')
+        await logIn(tab, 'IDIR')
+        await expect(tab.getByRole('heading', { name: 'Welcome, Smith, Jane' })).toBeVisible()
+      }
+      await awayTab.goto('about:blank')
+      await logOut(firstTab)
+      await expectLanding(firstTab)
+      // Tokens last five minutes, so the away tab returns with a working one, then an expired one.
+      await context.clock.fastForward(timeAway)
+      sso.nextPersona = clientSubmitter
+      await logIn(firstTab, 'Business BCeID')
+      await expect(firstTab.getByRole('heading', { name: 'Welcome, Clerk, One' })).toBeVisible()
+      const apiRequestsBeforeReturn = sso.apiRequests.length
+
+      await awayTab.goto('/')
+
+      await expectLanding(awayTab)
+      await expect(awayTab.getByText('Smith, Jane')).toHaveCount(0)
+      expect(await tabStorage(awayTab)).not.toContain(staffApprover.subject)
+      expect(sso.apiRequests).toHaveLength(apiRequestsBeforeReturn)
+      // The submitter's own SSO session and tab are left alone.
+      expect(sso.keycloakLogoutUrls).toHaveLength(1)
+      await firstTab.reload()
+      await expect(firstTab.getByRole('heading', { name: 'Welcome, Clerk, One' })).toBeVisible()
+    })
+  }
+
   test('an expiring token is refreshed before the next API request', async ({ page }) => {
     await page.clock.install()
     const sso = await MockSso.install(page, staffApprover)

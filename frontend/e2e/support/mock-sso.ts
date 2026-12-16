@@ -1,4 +1,4 @@
-import type { Page, Route } from '@playwright/test'
+import type { BrowserContext, Page, Route } from '@playwright/test'
 
 /**
  * A stand-in for BC Gov SSO, SiteMinder and the ISP session endpoint, so sign-in, refresh and
@@ -113,7 +113,8 @@ export class MockSso {
     this.nextPersona = firstPersona
   }
 
-  static async install(page: Page, firstPersona: Persona): Promise<MockSso> {
+  /** Install it on a browser context, rather than a page, to share one SSO between its tabs. */
+  static async install(page: Page | BrowserContext, firstPersona: Persona): Promise<MockSso> {
     const sso = new MockSso(firstPersona)
     await page.route(
       (url) => url.pathname.endsWith('/.well-known/openid-configuration'),

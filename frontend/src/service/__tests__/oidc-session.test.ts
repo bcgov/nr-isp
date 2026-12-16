@@ -140,4 +140,18 @@ describe('oidc-service sessions', () => {
     expect(first).toBe(second)
     expect(callback).toHaveBeenCalledOnce()
   })
+
+  it('ties a sign-in to this tab, so a later sign-out in another tab ends it', async () => {
+    const { service, manager } = await loadService()
+    const { announceSignOut, wasSignedOutSinceSignIn } =
+      await import('@/context/auth/session-events')
+    vi.spyOn(manager, 'signinRedirectCallback').mockResolvedValue(storedUser())
+    announceSignOut()
+
+    await service.completeOidcLogin()
+    expect(wasSignedOutSinceSignIn()).toBe(false)
+
+    announceSignOut()
+    expect(wasSignedOutSinceSignIn()).toBe(true)
+  })
 })
