@@ -81,7 +81,7 @@ public class MillService {
    */
   @Transactional
   public Mill createMill(NewMill newMill, String auditUserId) {
-    List<Mill> versions = millRepository.lockVersionsOfMillNumber(newMill.millNumber());
+    List<Mill> versions = lockVersionsForChange(newMill.millNumber());
     if (!versions.isEmpty()) {
       throw new ValidationConstraintViolationException(
           "Mill number "
@@ -100,7 +100,7 @@ public class MillService {
    */
   @Transactional
   public Mill addMillVersion(NewMill newMill, String auditUserId) {
-    List<Mill> versions = millRepository.lockVersionsOfMillNumber(newMill.millNumber());
+    List<Mill> versions = lockVersionsForChange(newMill.millNumber());
     if (versions.isEmpty()) {
       throw new ValidationConstraintViolationException(
           "Mill number "
@@ -120,7 +120,7 @@ public class MillService {
   @Transactional
   public Mill updateMill(long millId, MillUpdate update, String auditUserId) {
     Mill unlocked = millRepository.findById(millId).orElseThrow(() -> noLongerExists(millId));
-    List<Mill> versions = millRepository.lockVersionsOfMillNumber(unlocked.millNumber());
+    List<Mill> versions = lockVersionsForChange(unlocked.millNumber());
     Mill current =
         versions.stream()
             .filter(version -> version.millId() == millId)
@@ -250,6 +250,12 @@ public class MillService {
     document.add(table);
     document.close();
     return pdf.toByteArray();
+  }
+
+  /** The versions as the previous mill change left them, locked until this one ends. */
+  private List<Mill> lockVersionsForChange(long millNumber) {
+    millRepository.lockMillChanges();
+    return millRepository.lockVersionsOfMillNumber(millNumber);
   }
 
   private Mill insertVersion(NewMill newMill, List<Mill> existingVersions, String auditUserId) {

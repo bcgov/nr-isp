@@ -1,6 +1,7 @@
 package ca.bc.gov.nrs.isp.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -11,10 +12,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import ca.bc.gov.nrs.isp.dto.Mill;
+import ca.bc.gov.nrs.isp.dto.NewMill;
 import ca.bc.gov.nrs.isp.security.IspRoles;
+import ca.bc.gov.nrs.isp.service.MillService;
 import com.jayway.jsonpath.JsonPath;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +39,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The oracle profile's wiring, from controller to SQL, against H2 in Oracle mode: the pattern
@@ -55,6 +67,8 @@ class MillsEndToEndTest {
 
   @Autowired private MockMvc mvc;
   @Autowired private JdbcTemplate jdbcTemplate;
+  @Autowired private MillService millService;
+  @Autowired private TransactionTemplate transactionTemplate;
 
   @BeforeEach
   void startEmpty() {
@@ -219,6 +233,63 @@ class MillsEndToEndTest {
         .andExpect(status().isCreated());
 
     mvc.perform(get("/api/mills").with(admin())).andExpect(jsonPath("$.length()").value(2));
+  }
+
+  private static NewMill version(LocalDate effectiveDate, LocalDate expiryDate) {
+    return new NewMill(
+        MILL_NUMBER, "Mill", null, "00012345", "01", effectiveDate, expiryDate, "Concurrent");
+  }
+
+  /**
+   * Starts the second change while the first is uncommitted, checks that it waits, then commits the
+   * first and returns the second's outcome.
+   */
+  private Future<Mill> runWhileUncommitted(Runnable firstChange, Callable<Mill> secondChange) {
+    try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+      return transactionTemplate.execute(
+          status -> {
+            firstChange.run();
+            Future<Mill> second = executor.submit(secondChange);
+            assertThatThrownBy(() -> second.get(300, TimeUnit.MILLISECONDS))
+                .isInstanceOf(TimeoutException.class);
+            return second;
+          });
+    }
+  }
+
+  private void insertMillOfAnotherNumber() {
+    jdbcTemplate.update(
+        "INSERT INTO THE.MILL VALUES (7, 1, 'Another Mill', NULL, '00012345', '01', "
+            + "DATE '2020-01-01', DATE '9999-12-31', NULL, 1, 'SYSTEM', CURRENT_TIMESTAMP, "
+            + "'SYSTEM', CURRENT_TIMESTAMP)");
+  }
+
+  /** A new number has no row of its own to lock. */
+  @Test
+  void addingOneNewMillNumberTwiceAtOnceCreatesItOnce() {
+    insertMillOfAnotherNumber();
+
+    Future<Mill> second =
+        runWhileUncommitted(
+            () -> millService.createMill(version(LocalDate.of(2020, 1, 1), null), "IDIR\\A"),
+            () -> millService.createMill(version(LocalDate.of(2021, 1, 1), null), "IDIR\\B"));
+
+    assertThatThrownBy(second::get).hasMessageContaining("already exists");
+  }
+
+  /** The second change must see the version the first added while the second was waiting. */
+  @Test
+  void addingOverlappingVersionsAtOnceKeepsOnlyTheFirst() {
+    insertMillOfAnotherNumber();
+    millService.createMill(
+        version(LocalDate.of(2020, 1, 1), LocalDate.of(2020, 12, 31)), "IDIR\\A");
+
+    Future<Mill> second =
+        runWhileUncommitted(
+            () -> millService.addMillVersion(version(LocalDate.of(2021, 1, 1), null), "IDIR\\A"),
+            () -> millService.addMillVersion(version(LocalDate.of(2022, 1, 1), null), "IDIR\\B"));
+
+    assertThatThrownBy(second::get).hasMessageContaining("These dates overlap");
   }
 
   @Test

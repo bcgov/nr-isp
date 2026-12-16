@@ -109,6 +109,10 @@ const millRowId = (mill: MillModel): string => String(mill.millId || mill.millNu
 /** The API sends ISO dates and date-times; the page works with YYYY-MM-DD. */
 const toDateOnly = (value?: string): string | undefined => value?.split('T')[0]
 
+/** The picked date, or undefined once the picker is cleared. */
+const dateOrNone = (dates: Date[]): string | undefined =>
+  dates[0] ? toIsoLocalDate(dates[0]) : undefined
+
 const loadMills = async (): Promise<MillModel[]> =>
   (await getMills()).map((mill) => ({
     ...mill,
@@ -216,7 +220,7 @@ const MillsPage = () => {
     if (activeFilter === 'active' || activeFilter === 'inactive') {
       const today = toIsoLocalDate(new Date())
       const isActive = (r: MillModel) =>
-        !!r.effectiveDate && r.effectiveDate <= today && (!r.expiryDate || r.expiryDate > today)
+        !!r.effectiveDate && r.effectiveDate <= today && (!r.expiryDate || r.expiryDate >= today)
       res = res.filter((r) => (activeFilter === 'active' ? isActive(r) : !isActive(r)))
     }
     return res
@@ -316,23 +320,9 @@ const MillsPage = () => {
     setError('newRow', null)
   }
 
+  // Whether the mill number already exists is for the API to say: someone else may have added or
+  // deleted it since this page loaded its mills.
   const handleAddSave = async () => {
-    const numberExists = mills.some((mill) => mill.millNumber === newRow.millNumber)
-    if (isNewVersionOfExistingNumber && !numberExists) {
-      setError(
-        'newRow',
-        `Mill number ${newRow.millNumber} does not exist yet. To add it as a new mill, deselect "${NEW_VERSION_LABEL}".`,
-      )
-      return
-    }
-    if (!isNewVersionOfExistingNumber && numberExists) {
-      setError(
-        'newRow',
-        `Mill number ${newRow.millNumber} already exists. To record a new owner or period for it, select "${NEW_VERSION_LABEL}".`,
-      )
-      return
-    }
-
     if (newRow.millName) {
       const nameDuplicateError = validateNoDuplicate(
         newRow.millName,
@@ -676,9 +666,7 @@ const MillsPage = () => {
                     datePickerType="single"
                     value={newRow.effectiveDate}
                     onChange={(dates: Date[]) => {
-                      if (dates[0]) {
-                        setNewRow((prev) => ({ ...prev, effectiveDate: toIsoLocalDate(dates[0]) }))
-                      }
+                      setNewRow((prev) => ({ ...prev, effectiveDate: dateOrNone(dates) }))
                     }}
                   >
                     <DatePickerInput
@@ -695,9 +683,7 @@ const MillsPage = () => {
                     datePickerType="single"
                     value={newRow.expiryDate}
                     onChange={(dates: Date[]) => {
-                      if (dates[0]) {
-                        setNewRow((prev) => ({ ...prev, expiryDate: toIsoLocalDate(dates[0]) }))
-                      }
+                      setNewRow((prev) => ({ ...prev, expiryDate: dateOrNone(dates) }))
                     }}
                   >
                     <DatePickerInput

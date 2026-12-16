@@ -51,9 +51,24 @@ public class MillRepository {
   }
 
   /**
+   * Makes mill changes take turns until the transaction ends. Call it before reading the versions a
+   * change is checked against, so that read sees what the previous change left.
+   *
+   * <p>Locking the versions alone is not enough: a new mill number has none to lock, and a query
+   * that waited for a lock can miss a version inserted while it waited. The mill with the lowest ID
+   * stands in for the whole table, because locking the table would also hold up report submissions.
+   */
+  public void lockMillChanges() {
+    jdbcTemplate.queryForList(
+        "SELECT MILL_ID FROM THE.MILL WHERE MILL_ID = (SELECT MIN(MILL_ID) FROM THE.MILL)"
+            + " FOR UPDATE",
+        Map.of(),
+        Long.class);
+  }
+
+  /**
    * Every version of the mill number, earliest effective date first, locked until the transaction
-   * ends. Changes to the same mill number therefore take turns, and each one checks the versions as
-   * the previous one left them.
+   * ends so that no one else changes them meanwhile.
    */
   public List<Mill> lockVersionsOfMillNumber(long millNumber) {
     return jdbcTemplate.query(
