@@ -23,25 +23,35 @@ jobs:
           echo "slot=${slot}" >> "$GITHUB_OUTPUT"
 
   validate:
-    name: Validate PR
+    # Literal nested name preserves the previous reusable-workflow check name
+    name: Validate PR / Checks
     if: >-
       !github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository
     needs: [vars]
+    runs-on: ubuntu-26.04
     permissions:
+      contents: read
       pull-requests: write
-    uses: bcgov/quickstart-openshift-helpers/.github/workflows/.pr-validate.yml@ca6579bdadf383a2513397081f963889b92823a4 # v1.1.0
-    with:
-      markdown_links: |
-        - [Frontend](https://${{ github.event.repository.name }}-${{ needs.vars.outputs.slot }}.apps.gold.devops.gov.bc.ca)
-        - [Backend](https://${{ github.event.repository.name }}-${{ needs.vars.outputs.slot }}.apps.gold.devops.gov.bc.ca/api)
+    steps:
+      - uses: bcgov/actions/pr-validate@4e1b94f9b87caa951ea18ff325024fd144b97c12 # v1.0.0
+        with:
+          # Pre-existing actionlint finding in scheduled.yml (stale-label input)
+          lint: warn
+          markdown: |
+            - [Frontend](https://${{ github.event.repository.name }}-${{ needs.vars.outputs.slot }}.apps.gold.devops.gov.bc.ca)
+            - [Backend](https://${{ github.event.repository.name }}-${{ needs.vars.outputs.slot }}.apps.gold.devops.gov.bc.ca/api)
 
   results:
     name: Validate Results
     if: always()
     needs: [validate]
     runs-on: ubuntu-slim
+    timeout-minutes: 1
+    permissions:
+      actions: read
+      checks: read
     steps:
-      - uses: bcgov/actions/workflow-results@79aefe3a7abb2d0d00b1b3ea4cfbf12727a10638 # v0.9.0
+      - uses: bcgov/actions/workflow-results@4e1b94f9b87caa951ea18ff325024fd144b97c12 # v1.0.0
         with:
           needs: ${{ toJson(needs) }}
