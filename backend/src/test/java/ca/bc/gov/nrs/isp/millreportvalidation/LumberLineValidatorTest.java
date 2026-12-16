@@ -1324,6 +1324,16 @@ class LumberLineValidatorTest {
           .hasMessage("sellPriceZoneCode is required");
     }
 
+    /** A mill that sells only chips may have no zone, and its report has no lumber to price. */
+    @Test
+    void needsNoSellingPriceZoneWithoutLumberLines() {
+      LumberLineValidationResult result =
+          validator.validateUploadedLumberLines(report(2026, 10, List.of()), null, facts);
+
+      assertThat(result.derivedLumberLines()).isEmpty();
+      assertThat(result.findings()).isEmpty();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"0", "-0.424"})
     void aConversionFactorThatIsNotMoreThanZeroIsASystemFailure(String conversionFactor) {

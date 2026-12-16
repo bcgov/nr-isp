@@ -154,14 +154,14 @@ public class LumberLineValidator {
    *
    * @param report the report as parsed from the file
    * @param sellPriceZoneCode the selling price zone of the mill the report is for, which sets the
-   *     expected price ranges
+   *     expected price ranges; it may be missing only for a report with no lumber lines
    * @param facts the reference data; anything it throws propagates unchanged
    * @return one derived line per submitted lumber line, and the findings
    */
   public LumberLineValidationResult validateUploadedLumberLines(
       SubmittedMillReport report, String sellPriceZoneCode, LumberReferenceFacts facts) {
     Objects.requireNonNull(report, "report");
-    if (isBlank(sellPriceZoneCode)) {
+    if (!report.lumberLines().isEmpty() && isBlank(sellPriceZoneCode)) {
       // Looking up ranges for no zone would find none, and skip every price check in silence.
       throw new IllegalArgumentException("sellPriceZoneCode is required");
     }
