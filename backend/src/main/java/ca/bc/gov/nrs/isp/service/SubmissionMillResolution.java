@@ -68,9 +68,9 @@ public sealed interface SubmissionMillResolution {
 
   /**
    * The answer a submitter gets for every mill number and month that cannot be tied to their own
-   * clients alone: a version in effect belongs to another client, no version is in effect, or
-   * another client's version already has a report for the month. It carries nothing, so it reveals
-   * nothing about which of these applies.
+   * clients alone: a version in effect belongs to another client, no version is in effect, or the
+   * one version in effect is theirs but another client's version already has a report for the month.
+   * It carries nothing, so it reveals nothing about which of these applies.
    */
   record NotAvailableToAccount() implements SubmissionMillResolution {}
 }
