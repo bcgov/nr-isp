@@ -318,7 +318,7 @@ public class MillService {
    * Refuses an effective period that shares a day with another version of the same mill number, so
    * that at most one version is in effect on any date.
    *
-   * <p>Provisional rule, pending the business owner's confirmation: a version is in effect on every
+   * Provisional rule, pending the business owner's confirmation: a version is in effect on every
    * day from its effective date to its expiry date, both included, comparing dates without a time
    * of day.
    */

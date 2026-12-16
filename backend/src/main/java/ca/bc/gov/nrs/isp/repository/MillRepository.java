@@ -54,7 +54,7 @@ public class MillRepository {
    * Makes mill changes take turns until the transaction ends. Call it before reading the versions a
    * change is checked against, so that read sees what the previous change left.
    *
-   * <p>Locking the versions alone is not enough: a new mill number has none to lock, and a query
+   * Locking the versions alone is not enough: a new mill number has none to lock, and a query
    * that waited for a lock can miss a version inserted while it waited. The mill with the lowest ID
    * stands in for the whole table, because locking the table would also hold up report submissions.
    * If that mill was deleted while this waited for it, nothing is locked yet, so the next lowest is
@@ -140,7 +140,7 @@ public class MillRepository {
    * covers only for inserts and updates. Call it just before deleting the row, in the same
    * transaction, so a delete the database refuses leaves no audit row behind.
    *
-   * <p>The row is a snapshot of the mill being deleted, with the time of the deletion in {@code
+   * The row is a snapshot of the mill being deleted, with the time of the deletion in {@code
    * ENTRY_TIMESTAMP} and the deleting user's audit id in {@code UPDATE_USERID}. That is the shape
    * of the {@code DELETE} rows already in the table, so readers such as report R10 treat every
    * deletion alike. {@code MAUD_SEQ} is used as it is, as the trigger uses it: no writer allocates

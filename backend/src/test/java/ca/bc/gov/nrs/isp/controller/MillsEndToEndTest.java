@@ -49,7 +49,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * The oracle profile's wiring, from controller to SQL, against H2 in Oracle mode: the pattern
  * each ported page follows.
  *
- * <p>H2 has no {@code MILL_B_I_U} trigger, so {@code MILL_AUDIT} here holds only the rows the
+ * H2 has no {@code MILL_B_I_U} trigger, so {@code MILL_AUDIT} here holds only the rows the
  * application writes itself. In Oracle the trigger adds one row for each insert and update.
  */
 @SpringBootTest(
