@@ -16,6 +16,7 @@ import java.time.Duration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
@@ -46,11 +47,14 @@ public class IspJwtConfiguration {
             "isp.auth.oidc.jwk-set-uri");
 
     NimbusJwtDecoder decoder = new NimbusJwtDecoder(jwtProcessor(jwkSetUri));
-    decoder.setJwtValidator(
-        new DelegatingOAuth2TokenValidator<Jwt>(
-            JwtValidators.createDefaultWithIssuer(issuerUri),
-            new IspAccessTokenValidator(clientId)));
+    decoder.setJwtValidator(accessTokenValidator(issuerUri, clientId));
     return decoder;
+  }
+
+  /** Spring's issuer and expiry checks, then ISP's own client, token type and identity checks. */
+  static OAuth2TokenValidator<Jwt> accessTokenValidator(String issuerUri, String clientId) {
+    return new DelegatingOAuth2TokenValidator<>(
+        JwtValidators.createDefaultWithIssuer(issuerUri), new IspAccessTokenValidator(clientId));
   }
 
   @Bean

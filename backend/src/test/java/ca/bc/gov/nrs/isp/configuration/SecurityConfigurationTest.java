@@ -9,15 +9,22 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import ca.bc.gov.nrs.isp.security.IspRoles;
 import java.util.Arrays;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
@@ -54,6 +61,53 @@ class SecurityConfigurationTest {
     return user(IspRoles.ISP_ADMIN);
   }
 
+  /** A Business BCeID user with one forest-client grant, as the role converter maps it. */
+  private static JwtRequestPostProcessor submitter() {
+    return jwt()
+        .jwt(
+            token ->
+                token.claim("bceid_username", "CLERK1").claim("identity_provider", "bceidbusiness"))
+        .authorities(
+            new SimpleGrantedAuthority(IspRoles.ISP_SUBMITTER),
+            new SimpleGrantedAuthority(IspRoles.FOREST_CLIENT_AUTHORITY_PREFIX + "00012345"));
+  }
+
+  /** A Business BCeID user without a grant. */
+  private static JwtRequestPostProcessor industryUserWithoutRole() {
+    return jwt()
+        .jwt(
+            token ->
+                token.claim("bceid_username", "CLERK2").claim("identity_provider", "bceidbusiness"));
+  }
+
+  /**
+   * Every kind of staff resource: Mills reads and exports, the zone list, internal endpoints,
+   * reports, both approval routes and a write of every method on and off Mills.
+   */
+  static Stream<Arguments> staffResources() {
+    return Stream.of(
+        Arguments.of(HttpMethod.GET, "/api/mills"),
+        Arguments.of(HttpMethod.GET, "/api/mills/export/csv"),
+        Arguments.of(HttpMethod.GET, "/api/mills/export/pdf"),
+        Arguments.of(HttpMethod.GET, "/api/isp-sell-price-zone-codes"),
+        Arguments.of(HttpMethod.GET, "/api/internal/cache"),
+        Arguments.of(HttpMethod.POST, "/api/internal/cache/evict"),
+        Arguments.of(HttpMethod.POST, "/api/R10"),
+        Arguments.of(HttpMethod.POST, "/api/R11"),
+        Arguments.of(HttpMethod.POST, "/api/R12"),
+        Arguments.of(HttpMethod.POST, "/api/R13"),
+        Arguments.of(HttpMethod.PATCH, "/api/sales-summary/approval"),
+        Arguments.of(HttpMethod.PATCH, "/api/sales-summary/mill-report-approval"),
+        Arguments.of(HttpMethod.POST, "/api/mills"),
+        Arguments.of(HttpMethod.PUT, "/api/mills/1"),
+        Arguments.of(HttpMethod.DELETE, "/api/mills/1"),
+        Arguments.of(HttpMethod.POST, "/api/sales-summary"),
+        Arguments.of(HttpMethod.PUT, "/api/sales-summary/1"),
+        Arguments.of(HttpMethod.PATCH, "/api/sales-summary/1"),
+        Arguments.of(HttpMethod.DELETE, "/api/sales-summary/1"),
+        Arguments.of(HttpMethod.GET, "/api/submissions"));
+  }
+
   private static JwtRequestPostProcessor approver() {
     return user(IspRoles.ISP_APPROVER);
   }
@@ -83,9 +137,64 @@ class SecurityConfigurationTest {
   void usersWithoutAnIspRoleOnlyReachTheirSession() throws Exception {
     mvc.perform(get("/api/session/me").with(user()))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.roles", empty()));
+        .andExpect(jsonPath("$.roles", empty()))
+        .andExpect(jsonPath("$.clientNumbers", empty()));
     mvc.perform(get("/api/mills").with(user())).andExpect(status().isForbidden());
     mvc.perform(post("/api/R10").with(user())).andExpect(status().isForbidden());
+  }
+
+  @ParameterizedTest(name = "{0} {1}")
+  @MethodSource("staffResources")
+  void submittersAreDeniedEveryStaffResource(HttpMethod method, String path) throws Exception {
+    mvc.perform(request(method, path).with(submitter())).andExpect(status().isForbidden());
+  }
+
+  @ParameterizedTest(name = "{0} {1}")
+  @MethodSource("staffResources")
+  void usersWithoutARoleAreDeniedEveryStaffResource(HttpMethod method, String path)
+      throws Exception {
+    mvc.perform(request(method, path).with(user())).andExpect(status().isForbidden());
+    mvc.perform(request(method, path).with(industryUserWithoutRole()))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void submittersReachOnlyTheirSession() throws Exception {
+    mvc.perform(get("/api/session/me").with(submitter()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.identityProvider").value("bceidbusiness"))
+        .andExpect(jsonPath("$.roles", empty()))
+        .andExpect(jsonPath("$.clientNumbers", contains("00012345")));
+    mvc.perform(get("/api/session/me").with(industryUserWithoutRole()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.roles", empty()))
+        .andExpect(jsonPath("$.clientNumbers", empty()));
+  }
+
+  @Test
+  void aWriteWhoseAuditUserIdWouldNotFitIsRefused() throws Exception {
+    // IDIR\ plus 26 characters is 31 bytes, one more than the audit columns hold.
+    JwtRequestPostProcessor adminWithLongUsername =
+        jwt()
+            .jwt(
+                token ->
+                    token
+                        .claim("idir_username", "A".repeat(26))
+                        .claim("identity_provider", "idir"))
+            .authorities(new SimpleGrantedAuthority(IspRoles.ISP_ADMIN));
+
+    mvc.perform(
+            post("/api/mills")
+                .with(adminWithLongUsername)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"millNumber": 100, "millName": "Test Mill", "clientNumber": "00012345",
+                     "clientLocnCode": "01", "effectiveDate": "2020-01-01"}
+                    """))
+        .andExpect(status().isForbidden());
+    mvc.perform(delete("/api/mills/1").with(adminWithLongUsername))
+        .andExpect(status().isForbidden());
   }
 
   @Test

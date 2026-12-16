@@ -14,7 +14,7 @@ Repository facts for automated coding assistants. Teams may edit or remove this 
 
 ## Conventions
 - REST controllers map paths without `/api`; `ApiPathConfiguration` adds the prefix. Keep the CGI rebuild's endpoint paths when porting.
-- Access rules live in `backend/.../configuration/SecurityConfiguration.java`; roles are `ISP_ADMIN` and `ISP_APPROVER` (`security/IspRoles.java`). The backend is the security boundary; frontend role checks are for display only.
+- Access rules live in `backend/.../configuration/SecurityConfiguration.java`; staff roles are `ISP_ADMIN` and `ISP_APPROVER` (IDIR only), industry users get `ISP_SUBMITTER` with forest-client authorities (Business BCeID only); see `security/IspRoles.java`. The backend is the security boundary; frontend role checks are for display only.
 - Frontend API calls go through `src/service/api-service.ts` (`apiFetch`, `apiGetJson`).
 - Ported pages register in `PAGES` in `frontend/src/routes/AppRoutes.tsx`; navigation entries live in `frontend/src/routes/navigation.ts`.
 
