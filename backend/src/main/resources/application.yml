@@ -41,6 +41,8 @@ isp:
     max-file-size: 1MB
     # Mill software may send isp:ISPSubmission without the esf:ESFSubmission wrapper.
     accept-bare-payload: true
+    # schema-files (comma-separated classpath locations, one entry file per namespace) enables the
+    # XML parser. Without it the API starts with XML intake unavailable.
   auth:
     oidc:
       # BC Gov SSO (Keycloak standard realm); FAM grants the ISP client roles.
