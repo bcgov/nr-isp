@@ -125,10 +125,11 @@ jobs:
       backend_min_replicas: "1"
       backend_max_replicas: "1"
       frontend_replicas: "1"
-      backend_cpu_request: "200m"
-      backend_memory_request: "512Mi"
+      backend_cpu_request: "30m"
+      backend_memory_request: "256Mi"
       backend_cpu_limit: "1000m"
       backend_memory_limit: "1Gi"
+      frontend_cpu_request: "20m"
       # The deploy and smoke tests run .github/scripts, so a change there alone redeploys the preview.
       triggers: ('backend/', 'frontend/', '.github/workflows/', '.github/scripts/')
 
