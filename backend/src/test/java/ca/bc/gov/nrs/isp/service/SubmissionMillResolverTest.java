@@ -38,7 +38,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Mill resolution through the oracle profile's wiring and real SQL, on H2 in Oracle mode. H2 keeps
  * a time of day in {@code DATE} columns here, as Oracle does.
  *
- * <p>The nested classes share this class's application context and database, so it is not marked
+ * The nested classes share this class's application context and database, so it is not marked
  * dirty: each nested class would otherwise start a context against the database the previous one
  * left open.
  */

@@ -89,7 +89,7 @@ public class MillRepository {
   /**
    * Every version of the mill number in effect on the given day, earliest effective date first.
    *
-   * <p>Provisional rule, pending the business owner's confirmation: a version is in effect on every
+   * Provisional rule, pending the business owner's confirmation: a version is in effect on every
    * day from its effective date to its expiry date, both included. Only the dates count: {@code
    * TRUNC} drops any time of day a row holds, so a version that expires at 00:00 or starts at 15:00
    * on the day is still in effect on it.

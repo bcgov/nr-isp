@@ -7,7 +7,7 @@ import java.time.YearMonth;
  * clients. {@link SubmissionMillResolver} gives exactly one of these answers, or throws when it
  * cannot find out.
  *
- * <p>A submitter gets an answer other than {@link NotAvailableToAccount} only when every mill
+ * A submitter gets an answer other than {@link NotAvailableToAccount} only when every mill
  * version that answer depends on belongs to one of their clients, so no answer tells them anything
  * about another client's mill. Staff see every client and never get {@link NotAvailableToAccount}.
  */
@@ -17,7 +17,7 @@ public sealed interface SubmissionMillResolution {
    * Exactly one version of the mill number is in effect on the last day of the report month, so it
    * owns the whole month, and the user may report for it.
    *
-   * <p>A receipt records {@link #clientNumber} and {@link #clientLocnCode} as the owner of the
+   * A receipt records {@link #clientNumber} and {@link #clientLocnCode} as the owner of the
    * submission, and history is scoped by those recorded values, never by the mill's current client:
    * a version can be reassigned in place later, and its new client must not see what the earlier
    * one sent.

@@ -24,10 +24,10 @@ import org.springframework.transaction.annotation.Transactional;
  * with its own owner and period, so this is what stops one company seeing or sending another's
  * sales.
  *
- * <p>The version in effect on the last day of the report month owns the month. The answer never
+ * The version in effect on the last day of the report month owns the month. The answer never
  * depends on the order of rows: zero or several versions in effect are their own answers.
  *
- * <p>Every query that fails throws, and the exception reaches the caller unchanged. A failure is
+ * Every query that fails throws, and the exception reaches the caller unchanged. A failure is
  * never answered as "no mill in effect" or "not approved", which would reject or accept a file
  * because of a fault in the system.
  */
@@ -44,21 +44,19 @@ public class SubmissionMillResolver {
   /**
    * Resolves the mill number for the report month within the user's clients.
    *
-   * <p>The checks run in an order that tells a submitter nothing about another client's mill:
+   * The checks run in an order that tells a submitter nothing about another client's mill:
    *
-   * <ol>
-   *   <li>Find the versions in effect on the month's last day. Unless the user is staff, there must
-   *       be at least one and each must belong to one of the user's clients; otherwise the answer
-   *       is {@link NotAvailableToAccount}, whatever the rows hold.
-   *   <li>None in effect, which only staff can reach, is {@link NoneInEffect}; several is {@link
-   *       SeveralInEffect}.
-   *   <li>With exactly one, look for reports for the month on the number's other versions. If one
-   *       of those versions belongs to a client outside the user's scope, the answer is {@link
-   *       NotAvailableToAccount}, so another client's report is never disclosed.
-   *   <li>Only then ask whether the resolved version's own month is approved.
-   * </ol>
+   * 1. Find the versions in effect on the month's last day. Unless the user is staff, there must
+   *    be at least one and each must belong to one of the user's clients; otherwise the answer
+   *    is {@link NotAvailableToAccount}, whatever the rows hold.
+   * 2. None in effect, which only staff can reach, is {@link NoneInEffect}; several is {@link
+   *    SeveralInEffect}.
+   * 3. With exactly one, look for reports for the month on the number's other versions. If one
+   *    of those versions belongs to a client outside the user's scope, the answer is {@link
+   *    NotAvailableToAccount}, so another client's report is never disclosed.
+   * 4. Only then ask whether the resolved version's own month is approved.
    *
-   * <p>This is for a preview. It always runs in a serializable transaction of its own, because
+   * This is for a preview. It always runs in a serializable transaction of its own, because
    * joining a caller's would silently keep the caller's isolation. Every query then sees the same
    * data: a mill reassigned between two of them cannot pair its former client's access with its new
    * client's report status. A final save uses {@link #lockAndResolveMillForFinalSave} instead.
@@ -120,14 +118,14 @@ public class SubmissionMillResolver {
    * The final save's form of {@link #resolveMillForReportMonth}, for the transaction that writes
    * the report. Call it before that transaction writes anything.
    *
-   * <p>It locks every version of the mill number, as Mills changes do, so until the transaction
+   * It locks every version of the mill number, as Mills changes do, so until the transaction
    * ends no Mills change and no other final save for the number can change the answer. It then
    * resolves again with the user's current scope, so a grant removed since the preview takes
    * effect, and refuses the save when the version it resolves is not the one previewed: another
    * {@code MILL_ID}, client or revision. Because the scope check comes first, that refusal is only
    * ever about a mill the user may see.
    *
-   * <p>The lock holds back only writers that take it first: this application's Mills changes and
+   * The lock holds back only writers that take it first: this application's Mills changes and
    * final saves. A writer that changes {@code MILL} or {@code MILL_REPORT} without locking the
    * mill's versions first, such as a staff approval that does not take the lock, can still change
    * the answer before this transaction commits.
@@ -162,7 +160,7 @@ public class SubmissionMillResolver {
    * year. A version that takes over during the month files for all of it, and the earlier owner
    * cannot file for a month that ends after their version expires.
    *
-   * <p>Provisional, pending the business owner's confirmation. The schema cannot represent a
+   * Provisional, pending the business owner's confirmation. The schema cannot represent a
    * mid-month split between two owners.
    */
   static LocalDate dayThatDecidesTheMill(YearMonth reportMonth) {
