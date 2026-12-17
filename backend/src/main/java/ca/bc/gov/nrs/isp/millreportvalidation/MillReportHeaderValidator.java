@@ -40,6 +40,8 @@ public class MillReportHeaderValidator {
   public static final String REPORT_YEAR_OUT_OF_RANGE = "REPORT_YEAR_OUT_OF_RANGE";
   public static final String REPORT_MONTH_INVALID = "REPORT_MONTH_INVALID";
   public static final String REPORT_MONTH_ALREADY_APPROVED = "REPORT_MONTH_ALREADY_APPROVED";
+  public static final String REPORT_MONTH_REPORTED_UNDER_ANOTHER_MILL_RECORD =
+      "REPORT_MONTH_REPORTED_UNDER_ANOTHER_MILL_RECORD";
   public static final String REPORT_COMMENT_TOO_LONG = "REPORT_COMMENT_TOO_LONG";
   public static final String NO_DETAIL_LINES = "NO_DETAIL_LINES";
   public static final String MILL_NOT_IN_EFFECT = "MILL_NOT_IN_EFFECT";
@@ -103,7 +105,9 @@ public class MillReportHeaderValidator {
    *
    * The mill is looked up only for a valid month, and the month's approval only once a single
    * mill is in effect. An approved month is the only finding returned when it applies: nothing in
-   * the file can be accepted for that month, so other problems would only distract.
+   * the file can be accepted for that month, so other problems would only distract. The same holds
+   * when another version of the mill number already has a report for the month: a second report
+   * for one mill and month needs ministry staff, whatever the file holds.
    *
    * @param report the report as parsed from the file
    * @param facts answers about stored mills and reports; anything it throws propagates unchanged
@@ -138,13 +142,26 @@ public class MillReportHeaderValidator {
       MillForReportMonth millForReportMonth =
           facts.findMillForReportMonth(submitter.millNumber(), reportMonth.atEndOfMonth());
       switch (millForReportMonth) {
-        case MillForReportMonth.InEffect(long millId) -> {
+        case MillForReportMonth.InEffect(long millId, boolean anotherVersionHasReportForMonth) -> {
           if (facts.isReportMonthApproved(millId, reportMonth)) {
             return List.of(
                 MillReportFinding.reportError(
                     report.millReportXmlLineNumber(),
                     REPORT_MONTH_ALREADY_APPROVED,
                     REPORT_MONTH_ALREADY_APPROVED_MESSAGE));
+          }
+          if (anotherVersionHasReportForMonth) {
+            return List.of(
+                MillReportFinding.reportError(
+                    report.millReportXmlLineNumber(),
+                    REPORT_MONTH_REPORTED_UNDER_ANOTHER_MILL_RECORD,
+                    clientMessage(
+                        "A report for %d/%d is already recorded under another mill record of"
+                            + " mill number %d. Please contact the ministry to correct the mill"
+                            + " records before you submit for this month.",
+                        reportMonth.getMonthValue(),
+                        reportMonth.getYear(),
+                        submitter.millNumber())));
           }
         }
         case MillForReportMonth.NoneInEffect() ->
