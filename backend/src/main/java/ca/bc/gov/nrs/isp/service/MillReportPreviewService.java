@@ -45,10 +45,10 @@ import org.springframework.stereotype.Service;
  *
  * 1. The header rules, which resolve the mill number within the user's clients for the report
  *    month (see {@link SubmissionMillResolver}).
- * 2. Only when the mill resolved, its reports already filed for the month.
- * 3. Only when the mill resolved and the month is open for a new report, the lumber and chip
- *    rules, with the zone of that mill version. Their reference data is the same for every
- *    client.
+ * 2. Only when the mill resolved, its reports already filed for the month, and which of them a
+ *    save would replace.
+ * 3. Only when the mill resolved and the month is open to the upload, the lumber and chip rules,
+ *    with the zone of that mill version. Their reference data is the same for every client.
  *
  * Nothing here writes to the database, and a failed query reaches the caller as a system failure,
  * never as a finding.
@@ -58,6 +58,7 @@ import org.springframework.stereotype.Service;
 public class MillReportPreviewService {
 
   public static final String MILL_SELL_PRICE_ZONE_MISSING = "MILL_SELL_PRICE_ZONE_MISSING";
+  public static final String REPORT_MONTH_HAS_SEVERAL_REPORTS = "REPORT_MONTH_HAS_SEVERAL_REPORTS";
 
   private final SubmissionMillResolver submissionMillResolver;
   private final MillRepository millRepository;
@@ -123,9 +124,14 @@ public class MillReportPreviewService {
                 mill -> millRepository.findReportsOfMillForMonth(mill.millId(), mill.reportMonth()))
             .orElse(List.of());
 
+    FiledMillReport reportToBeReplaced = null;
     LumberLineValidationResult lumberResult = null;
     List<DerivedChipLine> derivedChipLines = null;
-    if (resolvedMill.isPresent() && monthIsOpenForANewReport(resolvedMill.get())) {
+    if (resolvedMill.isPresent() && monthIsOpenToTheUpload(resolvedMill.get())) {
+      reportToBeReplaced = reportASaveWouldReplace(reportsAlreadyFiledForMonth).orElse(null);
+      if (reportToBeReplaced == null && reportsAlreadyFiledForMonth.size() > 1) {
+        findings.add(severalReportsFinding(report, reportsAlreadyFiledForMonth.size()));
+      }
       String zone = resolvedMill.get().ispSellPriceZoneCode();
       Optional<MillReportFinding> missingZone = lumberCannotBeCheckedWithoutZone(report, zone);
       if (missingZone.isPresent()) {
@@ -159,6 +165,7 @@ public class MillReportPreviewService {
             .orElse(null),
         resolvedMill.map(Resolved::asPreviewed).orElse(null),
         reportsAlreadyFiledForMonth,
+        reportToBeReplaced,
         lumberLines(report, lumberResult),
         chipLines(report, derivedChipLines),
         totals(lumberResult, derivedChipLines),
@@ -171,8 +178,46 @@ public class MillReportPreviewService {
    * version of the mill number already reports; the header rules say so, and checking the lines
    * would only add noise.
    */
-  private static boolean monthIsOpenForANewReport(Resolved mill) {
+  private static boolean monthIsOpenToTheUpload(Resolved mill) {
     return !mill.reportMonthApproved() && !mill.anotherVersionHasReportForMonth();
+  }
+
+  /**
+   * Which report for an open month a save would replace, so the submitter is warned before they
+   * submit over it. With none, a save adds the month's first report. With one, a save replaces its
+   * electronic details, whoever entered it. With several, a save can only pick the one that came in
+   * electronically; when none did, or more than one did, there is nothing here to choose by.
+   *
+   * Provisional, pending the business owner's yes on the save rule. The final save applies this
+   * same method under its lock.
+   */
+  static Optional<FiledMillReport> reportASaveWouldReplace(
+      List<FiledMillReport> reportsAlreadyFiledForMonth) {
+    if (reportsAlreadyFiledForMonth.size() == 1) {
+      return Optional.of(reportsAlreadyFiledForMonth.getFirst());
+    }
+    List<FiledMillReport> receivedElectronically =
+        reportsAlreadyFiledForMonth.stream()
+            .filter(FiledMillReport::receivedElectronically)
+            .toList();
+    return receivedElectronically.size() == 1
+        ? Optional.of(receivedElectronically.getFirst())
+        : Optional.empty();
+  }
+
+  private static MillReportFinding severalReportsFinding(
+      SubmittedMillReport report, int numberOfReports) {
+    return MillReportFinding.reportError(
+        report.millReportXmlLineNumber(),
+        REPORT_MONTH_HAS_SEVERAL_REPORTS,
+        String.format(
+            Locale.ROOT,
+            "Mill number %d already has %d reports for %d/%d, and a new file cannot tell which one"
+                + " to replace. Please contact the ministry before you submit for this month.",
+            report.submitter().millNumber(),
+            numberOfReports,
+            report.reportMonth(),
+            report.reportYear()));
   }
 
   /**

@@ -121,6 +121,7 @@ class MillReportPreviewEndToEndTest {
 
   @BeforeEach
   void startWithKnownMills() {
+    jdbcTemplate.update("DELETE FROM THE.MILL_REPORT_SUBMISSION");
     jdbcTemplate.update("DELETE FROM THE.MILL_REPORT");
     jdbcTemplate.update("DELETE FROM THE.MILL_AUDIT");
     jdbcTemplate.update("DELETE FROM THE.MILL");
@@ -140,6 +141,16 @@ class MillReportPreviewEndToEndTest {
         OPEN);
     insertReport(91, 100, YearMonth.of(2026, 9), "APP", 3);
     insertReport(92, 100, YearMonth.of(2026, 8), "PRO", 2);
+    // July has a report keyed in by staff and one that came in as a file.
+    insertReport(95, 100, YearMonth.of(2026, 7), "PRO", 1);
+    insertSubmission(1, 95, null);
+    insertReport(96, 100, YearMonth.of(2026, 7), "PRO", 4);
+    insertSubmission(2, 96, 258000L);
+    // June has two that came in as files.
+    insertReport(97, 100, YearMonth.of(2026, 6), "PRO", 1);
+    insertSubmission(3, 97, 258001L);
+    insertReport(98, 100, YearMonth.of(2026, 6), "PRO", 1);
+    insertSubmission(4, 98, 5000000L);
 
     insertMill(
         200,
@@ -221,6 +232,14 @@ class MillReportPreviewEndToEndTest {
         month.getYear(),
         month.getMonthValue(),
         revisionCount);
+  }
+
+  private void insertSubmission(long millReportSubmissionId, long millReportId, Long submissionId) {
+    jdbcTemplate.update(
+        "INSERT INTO THE.MILL_REPORT_SUBMISSION VALUES (?, ?, ?)",
+        millReportSubmissionId,
+        millReportId,
+        submissionId);
   }
 
   private static JwtRequestPostProcessor submitterFor(String clientNumber) {
@@ -337,7 +356,8 @@ class MillReportPreviewEndToEndTest {
   void theDatabaseStateNoticesAChangedRowAndAUsedSequence() {
     Map<String, List<String>> before = databaseState();
     assertThat(before.get("THE.MILL")).hasSize(5);
-    assertThat(before.get("THE.MILL_REPORT")).hasSize(4);
+    assertThat(before.get("THE.MILL_REPORT")).hasSize(8);
+    assertThat(before.get("THE.MILL_REPORT_SUBMISSION")).hasSize(4);
     assertThat(before.get("THE.ISP_UNIT_RATE_RANGE")).hasSize(3);
     assertThat(before.get("sequences")).hasSize(2);
 
@@ -367,6 +387,7 @@ class MillReportPreviewEndToEndTest {
         .andExpect(jsonPath("$.previewedMill.clientNumber").value(OWN_CLIENT))
         .andExpect(jsonPath("$.previewedMill.revisionCount").value(7))
         .andExpect(jsonPath("$.reportsAlreadyFiledForMonth", empty()))
+        .andExpect(jsonPath("$.reportToBeReplaced").value(nullValue()))
         .andExpect(jsonPath("$.lumberLines[0].positionInFile").value(1))
         .andExpect(
             jsonPath("$.lumberLines[0].submitted.xmlLineNumber")
@@ -594,15 +615,56 @@ class MillReportPreviewEndToEndTest {
             jsonPath("$.blockingErrors[*].code").value(contains("REPORT_MONTH_ALREADY_APPROVED")))
         .andExpect(jsonPath("$.reportsAlreadyFiledForMonth[0].millReportId").value(91))
         .andExpect(jsonPath("$.reportsAlreadyFiledForMonth[0].revisionCount").value(3))
+        .andExpect(jsonPath("$.reportToBeReplaced").value(nullValue()))
         .andExpect(jsonPath("$.lumberLines[0].derived").value(nullValue()));
   }
 
   @Test
-  void aMonthWithAReportNotYetApprovedShowsItForTheSaveToCheck() throws Exception {
+  void aMonthWithOneReportNotYetApprovedWarnsThatASaveWouldReplaceIt() throws Exception {
     previewChangingNothing(millReportFile(OWN_MILL_NUMBER, YearMonth.of(2026, 8), CLS_LINE))
         .andExpect(jsonPath("$.acceptable").value(true))
         .andExpect(jsonPath("$.reportsAlreadyFiledForMonth[0].millReportId").value(92))
         .andExpect(jsonPath("$.reportsAlreadyFiledForMonth[0].revisionCount").value(2))
+        .andExpect(jsonPath("$.reportsAlreadyFiledForMonth[0].receivedElectronically").value(false))
+        .andExpect(jsonPath("$.reportToBeReplaced.millReportId").value(92))
+        .andExpect(jsonPath("$.lumberLines[0].derived.lumberGroup").value("CLS"));
+  }
+
+  @Test
+  void ofSeveralReportsASaveWouldReplaceTheOnlyOneThatCameInAsAFile() throws Exception {
+    previewChangingNothing(millReportFile(OWN_MILL_NUMBER, YearMonth.of(2026, 7), CLS_LINE))
+        .andExpect(jsonPath("$.acceptable").value(true))
+        .andExpect(
+            jsonPath("$.reportsAlreadyFiledForMonth[*].millReportId").value(contains(95, 96)))
+        .andExpect(
+            jsonPath("$.reportsAlreadyFiledForMonth[*].receivedElectronically")
+                .value(contains(false, true)))
+        .andExpect(jsonPath("$.reportToBeReplaced.millReportId").value(96))
+        .andExpect(jsonPath("$.reportToBeReplaced.revisionCount").value(4))
+        .andExpect(jsonPath("$.blockingErrors", empty()));
+  }
+
+  @Test
+  void severalReportsThatCameInAsFilesBlockTheMonth() throws Exception {
+    String file = millReportFile(OWN_MILL_NUMBER, YearMonth.of(2026, 6), CLS_LINE);
+
+    previewChangingNothing(file)
+        .andExpect(jsonPath("$.acceptable").value(false))
+        .andExpect(
+            jsonPath("$.reportsAlreadyFiledForMonth[*].millReportId").value(contains(97, 98)))
+        .andExpect(jsonPath("$.reportToBeReplaced").value(nullValue()))
+        .andExpect(
+            jsonPath("$.blockingErrors[*].code")
+                .value(contains("REPORT_MONTH_HAS_SEVERAL_REPORTS")))
+        .andExpect(
+            jsonPath("$.blockingErrors[0].message")
+                .value(
+                    "Mill number 4200 already has 2 reports for 6/2026, and a new file cannot tell"
+                        + " which one to replace. Please contact the ministry before you submit for"
+                        + " this month."))
+        .andExpect(
+            jsonPath("$.blockingErrors[0].xmlLineNumber")
+                .value(lineOf(file, "<isp:ISPMillReport>", 1)))
         .andExpect(jsonPath("$.lumberLines[0].derived.lumberGroup").value("CLS"));
   }
 

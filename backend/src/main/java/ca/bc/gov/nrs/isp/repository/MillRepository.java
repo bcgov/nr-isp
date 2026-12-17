@@ -156,14 +156,21 @@ public class MillRepository {
 
   /**
    * The sales summary reports this mill version has for the month, with the revision of each, so a
-   * later save can tell whether any was added or changed. Nothing makes a mill and month unique, so
-   * there can be more than one.
+   * later save can tell whether any was added or changed, and whether each came in electronically.
+   * Nothing makes a mill and month unique, so there can be more than one.
+   *
+   * A report came in electronically when one of its submission rows has a {@code SUBMISSION_ID}:
+   * an ESF number or a direct upload's number. A report keyed in by staff has none.
    */
   public List<FiledMillReport> findReportsOfMillForMonth(long millId, YearMonth reportMonth) {
     return jdbcTemplate.query(
-        "SELECT MILL_REPORT_ID, REVISION_COUNT FROM THE.MILL_REPORT WHERE MILL_ID = :millId "
-            + "AND REPORT_YEAR = :reportYear AND REPORT_MONTH = :reportMonth "
-            + "ORDER BY MILL_REPORT_ID",
+        "SELECT r.MILL_REPORT_ID, r.REVISION_COUNT, "
+            + "CASE WHEN EXISTS (SELECT 1 FROM THE.MILL_REPORT_SUBMISSION s "
+            + "WHERE s.MILL_REPORT_ID = r.MILL_REPORT_ID AND s.SUBMISSION_ID IS NOT NULL) "
+            + "THEN 'Y' ELSE 'N' END AS RECEIVED_ELECTRONICALLY "
+            + "FROM THE.MILL_REPORT r WHERE r.MILL_ID = :millId "
+            + "AND r.REPORT_YEAR = :reportYear AND r.REPORT_MONTH = :reportMonth "
+            + "ORDER BY r.MILL_REPORT_ID",
         Map.of(
             "millId",
             millId,
@@ -172,7 +179,10 @@ public class MillRepository {
             "reportMonth",
             reportMonth.getMonthValue()),
         (rs, rowNum) ->
-            new FiledMillReport(rs.getLong("MILL_REPORT_ID"), rs.getInt("REVISION_COUNT")));
+            new FiledMillReport(
+                rs.getLong("MILL_REPORT_ID"),
+                rs.getInt("REVISION_COUNT"),
+                "Y".equals(rs.getString("RECEIVED_ELECTRONICALLY"))));
   }
 
   /**

@@ -3,6 +3,7 @@ package ca.bc.gov.nrs.isp.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ca.bc.gov.nrs.isp.dto.MillReportPreview;
+import ca.bc.gov.nrs.isp.dto.MillReportPreview.FiledMillReport;
 import ca.bc.gov.nrs.isp.millreportvalidation.MillReportFinding;
 import ca.bc.gov.nrs.isp.millreportvalidation.MillReportHeaderValidator;
 import ca.bc.gov.nrs.isp.millreportxml.SubmittedLumberLine;
@@ -54,6 +55,7 @@ class MillReportPreviewServiceTest {
 
   @BeforeEach
   void millNumberWithAnOctoberReportOnItsEarlierVersion() {
+    jdbcTemplate.update("DELETE FROM THE.MILL_REPORT_SUBMISSION");
     jdbcTemplate.update("DELETE FROM THE.MILL_REPORT");
     jdbcTemplate.update("DELETE FROM THE.MILL");
     insertMill(300, "01", "DATE '2020-01-01'", "DATE '2026-10-15'");
@@ -149,6 +151,27 @@ class MillReportPreviewServiceTest {
                           + " cannot be checked. Please contact the ministry to complete the mill"
                           + " record before you submit lumber.");
             });
+  }
+
+  @Test
+  void aSaveReplacesTheOnlyReportOrTheOnlyOneThatCameInAsAFile() {
+    FiledMillReport keyedIn = new FiledMillReport(1, 1, false);
+    FiledMillReport keyedInToo = new FiledMillReport(2, 1, false);
+    FiledMillReport fromAFile = new FiledMillReport(3, 1, true);
+    FiledMillReport fromAnotherFile = new FiledMillReport(4, 1, true);
+
+    assertThat(MillReportPreviewService.reportASaveWouldReplace(List.of())).isEmpty();
+    assertThat(MillReportPreviewService.reportASaveWouldReplace(List.of(keyedIn)))
+        .contains(keyedIn);
+    assertThat(MillReportPreviewService.reportASaveWouldReplace(List.of(fromAFile)))
+        .contains(fromAFile);
+    assertThat(MillReportPreviewService.reportASaveWouldReplace(List.of(keyedIn, fromAFile)))
+        .contains(fromAFile);
+    assertThat(MillReportPreviewService.reportASaveWouldReplace(List.of(keyedIn, keyedInToo)))
+        .isEmpty();
+    assertThat(
+            MillReportPreviewService.reportASaveWouldReplace(List.of(fromAFile, fromAnotherFile)))
+        .isEmpty();
   }
 
   @Test

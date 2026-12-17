@@ -78,6 +78,14 @@ CREATE TABLE THE.MILL_REPORT
  ,CONSTRAINT MREP_MILL_FK FOREIGN KEY (MILL_ID) REFERENCES THE.MILL
  );
 
+-- Stands in for MILL_REPORT_SUBMISSION with the columns the application reads: a report came in
+-- electronically when one of its submission rows has a SUBMISSION_ID.
+CREATE TABLE THE.MILL_REPORT_SUBMISSION
+ (MILL_REPORT_SUBMISSION_ID NUMBER(10,0) NOT NULL PRIMARY KEY
+ ,MILL_REPORT_ID NUMBER(10,0)
+ ,SUBMISSION_ID NUMBER(10,0)
+ );
+
 -- Reference tables the lumber and chip rules read, with the columns they read. Each row has the
 -- effective and expiry dates that decide whether it is in effect on the report month's last day.
 

@@ -110,13 +110,17 @@ for and whether the user may report for it:
 - The header rules resolve the mill number within the user's clients for the report month, as
   above. A mill the user may not report for gets only "not available to your account".
 - Only for a resolved mill: its reports already filed for the month, and, when the month is not
-  approved and no other version of the number already has a report for it, the lumber and chip
-  rules with that version's selling price zone. Lumber from a mill with no zone is a blocking error
-  (provisional, pending the business owner's decision); chips from such a mill get no price check.
+  approved and no other version of the number already has a report for it, which of them a save
+  would replace and the lumber and chip rules with that version's selling price zone. A save
+  replaces the month's only report, or of several the only one that came in as a file (one whose
+  submission has a `SUBMISSION_ID`); several with none or more than one such report is a blocking
+  error. Lumber from a mill with no zone is a blocking error; chips from such a mill get no price
+  check. Both rules are provisional, pending the business owner's decision.
 - The answer is 200 whenever the file was looked at. It holds the mill and period, every line as
-  submitted with its derived values, totals, blocking errors and review flags, and what a later save
-  must find unchanged: the mill version's ID, client and revision, and the month's filed reports
-  with their revisions. It never holds the mill's comments or audit users.
+  submitted with its derived values, totals, blocking errors and review flags, the report a save
+  would replace, and what a later save must find unchanged: the mill version's ID, client and
+  revision, and the month's filed reports with their revisions. It never holds the mill's comments
+  or audit users.
 - A missing or empty file is a 400. The server stops reading an upload at
   `isp.mill-report-xml.max-file-size` (a 413 naming the limit); the proxy allows that plus 64 KiB
   for the multipart framing. Without a schema bundle or the database the preview answers 503.

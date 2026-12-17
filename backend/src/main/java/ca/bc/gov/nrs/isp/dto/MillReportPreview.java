@@ -33,6 +33,10 @@ import java.util.List;
  * @param reportsAlreadyFiledForMonth the reports this mill version already has for the month, each
  *     at the revision the preview saw. Empty means no report yet. A later save checks that this has
  *     not changed. Empty as well when {@code mill} is null.
+ * @param reportToBeReplaced the filed report a save would replace, or null when a save would add
+ *     the month's first report, or would be refused (an approved month, a month reported under
+ *     another version, or several reports none of which a save can pick). A page should warn the
+ *     submitter before they submit over it.
  * @param lumberLines every lumber line, in file order
  * @param chipLines every chip line, in file order
  * @param totals sums of the derived values, or null when the line rules did not run
@@ -49,6 +53,7 @@ public record MillReportPreview(
     ReportingMill mill,
     PreviewedSubmissionMill previewedMill,
     List<FiledMillReport> reportsAlreadyFiledForMonth,
+    FiledMillReport reportToBeReplaced,
     List<LumberLine> lumberLines,
     List<ChipLine> chipLines,
     Totals totals,
@@ -78,6 +83,7 @@ public record MillReportPreview(
         null,
         null,
         List.of(),
+        null,
         List.of(),
         List.of(),
         null,
@@ -98,8 +104,11 @@ public record MillReportPreview(
    *
    * @param millReportId its {@code MILL_REPORT_ID}
    * @param revisionCount its {@code REVISION_COUNT} when the preview read it
+   * @param receivedElectronically whether it came in as a file, through ESF or a direct upload,
+   *     rather than being keyed in by staff
    */
-  public record FiledMillReport(long millReportId, int revisionCount) {}
+  public record FiledMillReport(
+      long millReportId, int revisionCount, boolean receivedElectronically) {}
 
   /**
    * One lumber line.
