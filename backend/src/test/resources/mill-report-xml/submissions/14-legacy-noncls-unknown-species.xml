@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- X1 synthetic fixture 14-legacy-noncls-unknown-species. Invented data; not a real mill or person. -->
+<esf:ESFSubmission
+    xmlns:esf="http://www.for.gov.bc.ca/schema/esf"
+    xmlns:isp="http://www.for.gov.bc.ca/schema/isp"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.for.gov.bc.ca/schema/esf http://www.for.gov.bc.ca/schema/esf/1/xsd/MOF/esf-submission.xsd http://www.for.gov.bc.ca/schema/isp http://www.for.gov.bc.ca/schema/isp/4/xsd/mof-isp.xsd">
+  <esf:submissionMetadata>
+    <esf:emailAddress>x1.submitter@example.com</esf:emailAddress>
+    <esf:telephoneNumber>2505550123</esf:telephoneNumber>
+  </esf:submissionMetadata>
+  <esf:submissionContent>
+    <isp:ISPSubmission>
+      <isp:ISPMillReport>
+        <isp:reportMonth>10</isp:reportMonth>
+        <isp:reportYear>2026</isp:reportYear>
+        <isp:ISPLumberDetail>
+          <isp:species>QQ</isp:species>
+          <isp:finishType>D</isp:finishType>
+          <isp:thickness>38</isp:thickness>
+          <isp:width>89</isp:width>
+          <isp:thickWidthUom>MM</isp:thickWidthUom>
+          <isp:volumeUnitOfMeasure>MBM</isp:volumeUnitOfMeasure>
+          <isp:volume>24.000</isp:volume>
+          <isp:amount>13500.00</isp:amount>
+        </isp:ISPLumberDetail>
+      </isp:ISPMillReport>
+      <isp:ISPSubmitter>
+        <isp:millNumber>9990</isp:millNumber>
+        <isp:contactName>X1 Synthetic Submitter</isp:contactName>
+        <isp:contactEmail>x1.submitter@example.com</isp:contactEmail>
+        <isp:contactPhone>2505550123</isp:contactPhone>
+      </isp:ISPSubmitter>
+    </isp:ISPSubmission>
+  </esf:submissionContent>
+</esf:ESFSubmission>

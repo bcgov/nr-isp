@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Test schema: imports a sibling file by relative path, as schema bundles do. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:imported="urn:x2-test:imported"
+           targetNamespace="http://www.for.gov.bc.ca/schema/isp"
+           elementFormDefault="qualified">
+  <xs:import namespace="urn:x2-test:imported" schemaLocation="types/imported-types.xsd"/>
+  <xs:element name="ISPSubmission">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="ISPMillReport" type="imported:EmptyType"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>
