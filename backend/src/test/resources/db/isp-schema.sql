@@ -65,15 +65,16 @@ CREATE TABLE THE.MILL_AUDIT
 CREATE SEQUENCE THE.MAUD_SEQ START WITH 1;
 
 -- Stands in for MILL_REPORT with the columns the application reads: its foreign key MREP_MILL_FK
--- stops a mill with reports being deleted, and the period and status say which months a mill
--- version has reported and which staff have approved. As in Oracle, nothing makes a mill and month
--- unique.
+-- stops a mill with reports being deleted, the period and status say which months a mill version
+-- has reported and which staff have approved, and the revision lets a save tell whether a report
+-- changed since a preview. As in Oracle, nothing makes a mill and month unique.
 CREATE TABLE THE.MILL_REPORT
  (MILL_REPORT_ID NUMBER(10,0) NOT NULL PRIMARY KEY
  ,MILL_ID NUMBER(10,0) NOT NULL
  ,ISP_MILL_REPORT_STATUS_CODE VARCHAR2(10) NOT NULL
  ,REPORT_YEAR NUMBER(4,0) NOT NULL
  ,REPORT_MONTH NUMBER(2,0) NOT NULL
+ ,REVISION_COUNT NUMBER(5,0) NOT NULL
  ,CONSTRAINT MREP_MILL_FK FOREIGN KEY (MILL_ID) REFERENCES THE.MILL
  );
 

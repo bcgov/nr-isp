@@ -65,6 +65,7 @@ and a submitter's `clientNumbers`, so the frontend can show the right pages. `ro
 |---|---|
 | `GET /api/status`, `/actuator/health/**`, `/actuator/info`, `/actuator/prometheus` | Anyone |
 | `GET /api/session/**` | Any signed-in user, including submitters and users without an ISP role |
+| `POST /api/mill-report-submissions/preview` | Submitters with a forest-client grant |
 | `/api/internal/**` | Administrator |
 | Other `GET /api/**` | Administrator, Approver |
 | `POST /api/R10`–`R13`, `PATCH /api/sales-summary/approval`, `PATCH /api/sales-summary/mill-report-approval` | Administrator, Approver |
@@ -73,7 +74,8 @@ and a submitter's `clientNumbers`, so the frontend can show the right pages. `ro
 
 Submitters match none of the staff rules, so every staff resource (Mills, the zone list, exports,
 `/api/internal/**`, R10–R13, both approval routes and every write) answers 403 to them, as it does
-to users without a role. Each submitter endpoint needs its own rule ahead of the staff rules.
+to users without a role. Each submitter endpoint needs its own rule ahead of the staff rules. Staff
+cannot use the submitter endpoints.
 
 A mill report names only a mill number, and one number can have several versions (`MILL` rows)
 with different owners and periods. `SubmissionMillResolver` decides which version a report stands
@@ -99,6 +101,25 @@ for and whether the user may report for it:
 - A stored submission keeps the client it was resolved to, and submission history is filtered by
   that recorded client, never by the mill's current client, so a mill's new owner does not see what
   the previous owner sent.
+
+`POST /api/mill-report-submissions/preview` takes a mill report XML file as the multipart part
+`file` and checks it against every submission rule without saving anything:
+
+- The parser reads the file's original bytes: size limit, well-formedness, the ESF wrapper and the
+  schema. A file it cannot read comes back with its errors and nothing else.
+- The header rules resolve the mill number within the user's clients for the report month, as
+  above. A mill the user may not report for gets only "not available to your account".
+- Only for a resolved mill: its reports already filed for the month, and, when the month is not
+  approved and no other version of the number already has a report for it, the lumber and chip
+  rules with that version's selling price zone. Lumber from a mill with no zone is a blocking error
+  (provisional, pending the business owner's decision); chips from such a mill get no price check.
+- The answer is 200 whenever the file was looked at. It holds the mill and period, every line as
+  submitted with its derived values, totals, blocking errors and review flags, and what a later save
+  must find unchanged: the mill version's ID, client and revision, and the month's filed reports
+  with their revisions. It never holds the mill's comments or audit users.
+- A missing or empty file is a 400. The server stops reading an upload at
+  `isp.mill-report-xml.max-file-size` (a 413 naming the limit); the proxy allows that plus 64 KiB
+  for the multipart framing. Without a schema bundle or the database the preview answers 503.
 
 The month-end, date-only and location rules are provisional until the business owner confirms them.
 
@@ -247,6 +268,6 @@ Still to do:
 - FAM and CSS setup: the ISP client in each SSO environment with IDIR and Business BCeID, the
   staff roles and the forest-client `ISP_SUBMITTER` role in FAM, and redirect URIs for the preview
   slots, TEST and the PROD vanity host.
-- Submitter endpoints and Business BCeID sign-in in the frontend.
+- Submitting a previewed mill report, submission history, and the upload page in the frontend.
 - OpenShift namespace and the GitHub Environment settings listed in the [README](../README.md).
 - Functional parity review against the original ISP application.

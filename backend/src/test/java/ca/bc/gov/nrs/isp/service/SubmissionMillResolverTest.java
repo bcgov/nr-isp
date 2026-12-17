@@ -130,7 +130,7 @@ class SubmissionMillResolverTest {
 
   void insertReport(long millReportId, long millId, YearMonth reportMonth, String statusCode) {
     jdbcTemplate.update(
-        "INSERT INTO THE.MILL_REPORT VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO THE.MILL_REPORT VALUES (?, ?, ?, ?, ?, 1)",
         millReportId,
         millId,
         statusCode,

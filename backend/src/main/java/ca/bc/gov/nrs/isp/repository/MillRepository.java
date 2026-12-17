@@ -4,6 +4,7 @@ import static ca.bc.gov.nrs.isp.repository.OracleDates.localDate;
 import static ca.bc.gov.nrs.isp.repository.OracleDates.timestamp;
 
 import ca.bc.gov.nrs.isp.dto.Mill;
+import ca.bc.gov.nrs.isp.dto.MillReportPreview.FiledMillReport;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -151,6 +152,27 @@ public class MillRepository {
                 APPROVED_REPORT_STATUS_CODE),
             Integer.class);
     return approvedReports > 0;
+  }
+
+  /**
+   * The sales summary reports this mill version has for the month, with the revision of each, so a
+   * later save can tell whether any was added or changed. Nothing makes a mill and month unique, so
+   * there can be more than one.
+   */
+  public List<FiledMillReport> findReportsOfMillForMonth(long millId, YearMonth reportMonth) {
+    return jdbcTemplate.query(
+        "SELECT MILL_REPORT_ID, REVISION_COUNT FROM THE.MILL_REPORT WHERE MILL_ID = :millId "
+            + "AND REPORT_YEAR = :reportYear AND REPORT_MONTH = :reportMonth "
+            + "ORDER BY MILL_REPORT_ID",
+        Map.of(
+            "millId",
+            millId,
+            "reportYear",
+            reportMonth.getYear(),
+            "reportMonth",
+            reportMonth.getMonthValue()),
+        (rs, rowNum) ->
+            new FiledMillReport(rs.getLong("MILL_REPORT_ID"), rs.getInt("REVISION_COUNT")));
   }
 
   /**

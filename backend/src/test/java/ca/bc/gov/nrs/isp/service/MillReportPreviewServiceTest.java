@@ -1,0 +1,165 @@
+package ca.bc.gov.nrs.isp.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import ca.bc.gov.nrs.isp.dto.MillReportPreview;
+import ca.bc.gov.nrs.isp.millreportvalidation.MillReportFinding;
+import ca.bc.gov.nrs.isp.millreportvalidation.MillReportHeaderValidator;
+import ca.bc.gov.nrs.isp.millreportxml.SubmittedLumberLine;
+import ca.bc.gov.nrs.isp.millreportxml.SubmittedMillReport;
+import ca.bc.gov.nrs.isp.millreportxml.SubmittedMillReportSubmitter;
+import ca.bc.gov.nrs.isp.security.ClientScope;
+import ca.bc.gov.nrs.isp.security.IspRoles;
+import java.math.BigDecimal;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * The preview's rules run with the final save's locked mill lookup as well, so a later save gets
+ * the same findings, including a month already reported under another version of the mill number.
+ */
+@SpringBootTest(
+    properties = {
+      "spring.datasource.url=jdbc:h2:mem:mill-report-preview-service;MODE=Oracle;DB_CLOSE_DELAY=-1",
+      "spring.datasource.driver-class-name=org.h2.Driver",
+      "spring.datasource.username=sa",
+      "spring.datasource.password=",
+      "KEYSTORE_SECRET=unused",
+      "spring.sql.init.mode=always",
+      "spring.sql.init.schema-locations=classpath:db/isp-schema.sql",
+      "spring.sql.init.data-locations=classpath:db/mill-report-reference-data.sql"
+    })
+@ActiveProfiles({"test", "oracle"})
+@DirtiesContext
+class MillReportPreviewServiceTest {
+
+  private static final int MILL_NUMBER = 4400;
+  private static final int SUBMITTER_LINE = 30;
+
+  @Autowired private MillReportPreviewService previewService;
+  @Autowired private SubmissionMillResolver resolver;
+  @Autowired private JdbcTemplate jdbcTemplate;
+  @Autowired private TransactionTemplate transactionTemplate;
+
+  @BeforeEach
+  void millNumberWithAnOctoberReportOnItsEarlierVersion() {
+    jdbcTemplate.update("DELETE FROM THE.MILL_REPORT");
+    jdbcTemplate.update("DELETE FROM THE.MILL");
+    insertMill(300, "01", "DATE '2020-01-01'", "DATE '2026-10-15'");
+    insertMill(301, "02", "DATE '2026-10-16'", "DATE '9999-12-31'");
+    jdbcTemplate.update("INSERT INTO THE.MILL_REPORT VALUES (94, 300, 'PRO', 2026, 10, 1)");
+  }
+
+  private void insertMill(long millId, String clientLocnCode, String effective, String expiry) {
+    jdbcTemplate.update(
+        "INSERT INTO THE.MILL (MILL_ID, MILL_NUMBER, MILL_NAME, ISP_SELL_PRICE_ZONE_CODE, "
+            + "CLIENT_NUMBER, CLIENT_LOCN_CODE, EFFECTIVE_DATE, EXPIRY_DATE, COMMENTS, "
+            + "REVISION_COUNT, ENTRY_USERID, ENTRY_TIMESTAMP, UPDATE_USERID, UPDATE_TIMESTAMP) "
+            + "VALUES (?, ?, 'Two Version Mill', 'Z1', '00012345', ?, "
+            + effective
+            + ", "
+            + expiry
+            + ", NULL, 1, 'IDIR\\STAFFER', CURRENT_TIMESTAMP, 'IDIR\\STAFFER', CURRENT_TIMESTAMP)",
+        millId,
+        MILL_NUMBER,
+        clientLocnCode);
+  }
+
+  private static SubmittedMillReport octoberReport(List<SubmittedLumberLine> lumberLines) {
+    return new SubmittedMillReport(
+        14,
+        2026,
+        10,
+        null,
+        lumberLines,
+        List.of(),
+        new SubmittedMillReportSubmitter(
+            SUBMITTER_LINE, MILL_NUMBER, "Synthetic Contact", null, "2505550123", null));
+  }
+
+  private static SubmittedLumberLine clsLine() {
+    return new SubmittedLumberLine(
+        16,
+        "SP",
+        "2B",
+        null,
+        "2x4",
+        null,
+        null,
+        null,
+        16,
+        "IN",
+        "MBM",
+        new BigDecimal("80.000"),
+        new BigDecimal("56000.00"),
+        null);
+  }
+
+  @Test
+  void underTheFinalSaveLockAMonthReportedUnderAnotherVersionIsStillBlocked() {
+    ClientScope scope =
+        ClientScope.from(
+            List.of(
+                new SimpleGrantedAuthority(IspRoles.ISP_SUBMITTER),
+                new SimpleGrantedAuthority(IspRoles.FOREST_CLIENT_AUTHORITY_PREFIX + "00012345")));
+    PreviewedSubmissionMill previewed = new PreviewedSubmissionMill(301, "00012345", 1);
+
+    MillReportPreview underLock =
+        transactionTemplate.execute(
+            transaction ->
+                previewService.previewParsedMillReport(
+                    octoberReport(List.of(clsLine())),
+                    (millNumber, reportMonth) ->
+                        resolver.lockAndResolveMillForFinalSave(
+                            millNumber, reportMonth, scope, previewed)));
+
+    assertThat(underLock.blockingErrors())
+        .extracting(MillReportFinding::code)
+        .containsExactly(MillReportHeaderValidator.REPORT_MONTH_REPORTED_UNDER_ANOTHER_MILL_RECORD);
+    assertThat(underLock.previewedMill()).isEqualTo(previewed);
+  }
+
+  @ParameterizedTest
+  @NullSource
+  @ValueSource(strings = {"", "  "})
+  void lumberNeedsAZoneToBeChecked(String sellPriceZoneCode) {
+    assertThat(
+            MillReportPreviewService.lumberCannotBeCheckedWithoutZone(
+                octoberReport(List.of(clsLine())), sellPriceZoneCode))
+        .hasValueSatisfying(
+            finding -> {
+              assertThat(finding.code())
+                  .isEqualTo(MillReportPreviewService.MILL_SELL_PRICE_ZONE_MISSING);
+              assertThat(finding.isBlockingError()).isTrue();
+              assertThat(finding.xmlLineNumber()).isEqualTo(SUBMITTER_LINE);
+              assertThat(finding.message())
+                  .isEqualTo(
+                      "Mill number 4400 has no selling price zone recorded, so its lumber prices"
+                          + " cannot be checked. Please contact the ministry to complete the mill"
+                          + " record before you submit lumber.");
+            });
+  }
+
+  @Test
+  void aZoneOrAReportWithoutLumberNeedsNothingMore() {
+    assertThat(
+            MillReportPreviewService.lumberCannotBeCheckedWithoutZone(
+                octoberReport(List.of(clsLine())), "Z1"))
+        .isEmpty();
+    assertThat(
+            MillReportPreviewService.lumberCannotBeCheckedWithoutZone(
+                octoberReport(List.of()), null))
+        .isEmpty();
+  }
+}
