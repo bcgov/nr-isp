@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Test schema: declares the ISP payload root and accepts any content inside it unchecked. Lets
+     tests exercise the parser without the ISP schema bundle. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           targetNamespace="http://www.for.gov.bc.ca/schema/isp"
+           elementFormDefault="qualified">
+  <xs:element name="ISPSubmission">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:any processContents="skip" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>
