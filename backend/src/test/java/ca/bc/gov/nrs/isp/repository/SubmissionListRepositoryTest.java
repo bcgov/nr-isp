@@ -2,6 +2,7 @@ package ca.bc.gov.nrs.isp.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import ca.bc.gov.nrs.isp.dto.InboxFilters;
 import ca.bc.gov.nrs.isp.dto.InboxSubmission;
@@ -69,7 +70,7 @@ class SubmissionListRepositoryTest {
                 5000,
                 1000L,
                 777001L,
-                SubmissionSource.ELECTRONIC,
+                SubmissionSource.ESF,
                 "INB",
                 YearMonth.of(2024, 3),
                 1001L,
@@ -87,11 +88,16 @@ class SubmissionListRepositoryTest {
   }
 
   @Test
-  void inboxShowsDetachedRejectionsOnlyWhenFilteringOnRejected() {
+  void inboxShowsDetachedRejectionsOnlyWhenFilteringOnRejectedAndAfterTheOthers() {
     List<InboxSubmission> rejected = repository.findInboxPage(inboxStatus("REJ"), null, 0, 100);
 
     assertThat(repository.countInbox(inboxStatus("REJ"))).isEqualTo(2);
-    assertThat(inboxIds(rejected)).containsExactlyInAnyOrder(5200L, 5250L);
+    assertThat(inboxIds(rejected)).containsExactly(5250L, 5200L);
+    assertThat(
+            inboxIds(
+                repository.findInboxPage(
+                    inboxStatus("REJ"), new SortOrder("millNumber", true), 0, 100)))
+        .containsExactly(5250L, 5200L);
     assertThat(rejected)
         .filteredOn(row -> row.millReportSubmissionId() == 5200)
         .singleElement()
@@ -100,7 +106,7 @@ class SubmissionListRepositoryTest {
                 5200,
                 null,
                 777004L,
-                SubmissionSource.ELECTRONIC,
+                SubmissionSource.ESF,
                 "REJ",
                 null,
                 null,
@@ -125,7 +131,39 @@ class SubmissionListRepositoryTest {
   }
 
   @Test
-  void inboxMatchesTheWholeEsfTrackingNumber() {
+  void everyReportForAMillAndMonthIsItsOwnRowWithItsOwnSource() {
+    // Staff can enter a second report for a month by hand, so a mill and month can have several.
+    database.jdbc.update(
+        "INSERT INTO THE.MILL_REPORT VALUES (1250, 50, 'PRO', 2024, 3, 'IDIR\\CLERKA')", Map.of());
+    database.jdbc.update(
+        "INSERT INTO THE.MILL_REPORT VALUES (1300, 50, 'DFT', 2024, 3, 'IDIR\\CLERKA')", Map.of());
+    database.jdbc.update(
+        "INSERT INTO THE.MILL_REPORT_SUBMISSION VALUES (5300, 1250, 5000000, 'INB', NULL, NULL)",
+        Map.of());
+    database.jdbc.update(
+        "INSERT INTO THE.MILL_REPORT_SUBMISSION VALUES (5350, 1300, NULL, 'INB', NULL, NULL)",
+        Map.of());
+    YearMonth march = YearMonth.of(2024, 3);
+    InboxFilters alphaInMarch = new InboxFilters(List.of(50L), null, null, null, march, march);
+
+    List<InboxSubmission> rows = findInbox(alphaInMarch);
+
+    assertThat(repository.countInbox(alphaInMarch)).isEqualTo(3);
+    assertThat(rows)
+        .extracting(InboxSubmission::millReportId, InboxSubmission::submissionSource)
+        .containsExactly(
+            tuple(1300L, SubmissionSource.STAFF_ENTRY),
+            tuple(1250L, SubmissionSource.DIRECT_UPLOAD),
+            tuple(1000L, SubmissionSource.ESF));
+    assertThat(
+            searchIds(
+                repository.findAllSearch(
+                    new SearchFilters(List.of(50L), null, null, march, march), null)))
+        .containsExactly(5350L, 5300L, 5000L);
+  }
+
+  @Test
+  void inboxMatchesTheWholeTrackingNumber() {
     assertThat(inboxIds(findInbox(new InboxFilters(null, null, null, 777001L, null, null))))
         .containsExactly(5000L);
     assertThat(findInbox(new InboxFilters(null, null, null, 7770L, null, null))).isEmpty();
@@ -202,7 +240,7 @@ class SubmissionListRepositoryTest {
                 5100,
                 1100,
                 777002L,
-                SubmissionSource.ELECTRONIC,
+                SubmissionSource.ESF,
                 "PRO",
                 YearMonth.of(2024, 3),
                 1002,
@@ -214,7 +252,7 @@ class SubmissionListRepositoryTest {
   }
 
   @Test
-  void searchNeverShowsDetachedRejectionsAndLabelsStaffEntryManual() {
+  void searchNeverShowsDetachedRejectionsAndLabelsStaffEntry() {
     SearchFilters everyMonth = new SearchFilters(null, null, null, YearMonth.of(1990, 1), null);
 
     assertThat(searchIds(repository.findAllSearch(everyMonth, null)))
@@ -224,7 +262,7 @@ class SubmissionListRepositoryTest {
         .satisfies(
             row -> {
               assertThat(row.submissionId()).isNull();
-              assertThat(row.submissionSource()).isEqualTo(SubmissionSource.MANUAL);
+              assertThat(row.submissionSource()).isEqualTo(SubmissionSource.STAFF_ENTRY);
               assertThat(row.millReportUpdateUserid()).isEqualTo("IDIR\\APPROVERB");
             });
   }

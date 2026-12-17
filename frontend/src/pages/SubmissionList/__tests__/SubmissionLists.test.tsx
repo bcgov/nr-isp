@@ -118,7 +118,7 @@ const flagged: InboxSubmission = {
   millReportSubmissionId: 5000,
   millReportId: 1000,
   submissionId: 777001,
-  submissionSource: 'ELECTRONIC',
+  submissionSource: 'ESF',
   submissionStatusCode: 'INB',
   reportMonth: '2024-03',
   millNumber: 1001,
@@ -133,7 +133,7 @@ const detached: InboxSubmission = {
   millReportSubmissionId: 5200,
   millReportId: null,
   submissionId: 777004,
-  submissionSource: 'ELECTRONIC',
+  submissionSource: 'ESF',
   submissionStatusCode: 'REJ',
   reportMonth: null,
   millNumber: null,
@@ -144,11 +144,20 @@ const detached: InboxSubmission = {
   flagMessages: [],
 }
 
+const directUpload: InboxSubmission = {
+  ...flagged,
+  millReportSubmissionId: 5300,
+  millReportId: 1250,
+  submissionId: 5000000,
+  submissionSource: 'DIRECT_UPLOAD',
+  flagMessages: [],
+}
+
 const manual: SearchSubmission = {
   millReportSubmissionId: 5050,
   millReportId: 1050,
   submissionId: null,
-  submissionSource: 'MANUAL',
+  submissionSource: 'STAFF_ENTRY',
   millReportStatusCode: 'APP',
   reportMonth: '2024-04',
   millNumber: 1001,
@@ -240,7 +249,7 @@ describe('Inbox and Search', () => {
   })
 
   it('opens the inbox on submissions in the Inbox status', async () => {
-    vi.mocked(getSubmissionListPage).mockResolvedValue(pageOf([flagged, detached]))
+    vi.mocked(getSubmissionListPage).mockResolvedValue(pageOf([flagged, directUpload, detached]))
 
     await renderInbox()
 
@@ -261,7 +270,7 @@ describe('Inbox and Search', () => {
       '5000',
       '1000',
       '777001',
-      'Electronic',
+      'ESF',
       '01',
       '1001 - Alpha Sawmill',
       'INB',
@@ -280,20 +289,10 @@ describe('Inbox and Search', () => {
       within(rowFor('5200'))
         .getAllByRole('cell')
         .map((cell) => cell.textContent),
-    ).toEqual([
-      '5200',
-      '',
-      '777004',
-      'Electronic',
-      '',
-      '',
-      'REJ',
-      '',
-      'Ash Example',
-      '',
-      '',
-      'Details',
-    ])
+    ).toEqual(['5200', '', '777004', 'ESF', '', '', 'REJ', '', 'Ash Example', '', '', 'Details'])
+    // A second report for the same mill and month is its own row, labelled by its source.
+    expect(within(rowFor('5300')).getByText('Direct upload')).toBeInTheDocument()
+    expect(within(rowFor('5300')).getByText('5000000')).toBeInTheDocument()
     expect(screen.getByText('1001 - Alpha Sawmill (expired 2019-12-31)')).toBeInTheDocument()
   })
 
@@ -303,7 +302,7 @@ describe('Inbox and Search', () => {
     await screen.findByText('No results found')
 
     choose('inbox-status-select', 'Select...')
-    type('inbox-esf-tracking-number', '777a004')
+    type('inbox-tracking-number', '777a004')
     choose('inbox-from-month', 'January')
     type('inbox-from-year', '2024')
     choose('inbox-to-month', 'March')
@@ -365,7 +364,7 @@ describe('Inbox and Search', () => {
     search()
 
     const row = await screen.findByText('IDIR\\APPROVERB')
-    expect(within(row.closest('tr')!).getByText('Manual')).toBeInTheDocument()
+    expect(within(row.closest('tr')!).getByText('Staff entry')).toBeInTheDocument()
     expect(within(row.closest('tr')!).getByText('Apr 2024')).toBeInTheDocument()
 
     fireEvent.click(within(table()).getByRole('button', { name: /^Mill/ }))

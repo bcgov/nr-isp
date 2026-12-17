@@ -15,7 +15,7 @@ export type SubmissionListFilters = {
   millIds: string[]
   sellPriceZoneCodes: string[]
   statusCode: string
-  /** Inbox only: an exact ESF tracking number. */
+  /** Inbox only: an exact tracking number, from ESF or a direct upload. */
   submissionId: string
   /** YYYY-MM */
   fromReportMonth: string

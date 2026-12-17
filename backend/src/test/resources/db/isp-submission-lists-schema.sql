@@ -32,7 +32,8 @@ CREATE TABLE THE.MILL_REPORT
  );
 
 -- MILL_REPORT_ID is null once a submission is rejected and detached from its report.
--- SUBMISSION_ID is the ESF tracking number, null for staff entry.
+-- SUBMISSION_ID is the tracking number: ESF's below 5000000, a direct upload's from 5000000, and
+-- null for staff entry.
 CREATE TABLE THE.MILL_REPORT_SUBMISSION
  (MILL_REPORT_SUBMISSION_ID NUMBER(10,0) NOT NULL PRIMARY KEY
  ,MILL_REPORT_ID NUMBER(10,0) REFERENCES THE.MILL_REPORT

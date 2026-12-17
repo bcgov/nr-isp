@@ -69,7 +69,7 @@ class SubmissionListsEndToEndTest {
         .andExpect(jsonPath("$.content[0].millReportSubmissionId").value(5000))
         .andExpect(jsonPath("$.content[0].millReportId").value(1000))
         .andExpect(jsonPath("$.content[0].submissionId").value(777001))
-        .andExpect(jsonPath("$.content[0].submissionSource").value("ELECTRONIC"))
+        .andExpect(jsonPath("$.content[0].submissionSource").value("ESF"))
         .andExpect(jsonPath("$.content[0].submissionStatusCode").value("INB"))
         .andExpect(jsonPath("$.content[0].reportMonth").value("2024-03"))
         .andExpect(jsonPath("$.content[0].millNumber").value(1001))
@@ -114,7 +114,7 @@ class SubmissionListsEndToEndTest {
 
     mvc.perform(get("/api/isp-search").param("millReportStatusCode", "APP").with(approver()))
         .andExpect(jsonPath("$.content[0].submissionId").value(nullValue()))
-        .andExpect(jsonPath("$.content[0].submissionSource").value("MANUAL"));
+        .andExpect(jsonPath("$.content[0].submissionSource").value("STAFF_ENTRY"));
   }
 
   @Test

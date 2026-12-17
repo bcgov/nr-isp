@@ -11,7 +11,7 @@ import java.util.List;
  * @param sellPriceZoneCodes the mills' zones; cannot be combined with mill IDs
  * @param submissionStatusCode the submission status; {@code REJ} also finds rejected submissions
  *     detached from their report
- * @param submissionId an exact ESF tracking number
+ * @param submissionId an exact tracking number
  * @param fromReportMonth the earliest report month, inclusive
  * @param toReportMonth the latest report month, inclusive
  */

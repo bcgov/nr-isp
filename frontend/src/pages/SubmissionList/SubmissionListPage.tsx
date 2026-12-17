@@ -118,11 +118,12 @@ const MONTH_RANGE_ENDS = [
 ] as const
 
 const SOURCE_LABEL: Record<SubmissionSource, string> = {
-  ELECTRONIC: 'Electronic',
-  MANUAL: 'Manual',
+  ESF: 'ESF',
+  DIRECT_UPLOAD: 'Direct upload',
+  STAFF_ENTRY: 'Staff entry',
 }
 
-/** Submission, report and ESF tracking numbers, source, zone and mill, in that order. */
+/** Submission, report and tracking numbers, source, zone and mill, in that order. */
 export const leadingColumns = <Row extends SubmissionListRow>(): SubmissionListColumn<Row>[] => [
   {
     key: 'millReportSubmissionId',
@@ -138,7 +139,7 @@ export const leadingColumns = <Row extends SubmissionListRow>(): SubmissionListC
   },
   {
     key: 'submissionId',
-    header: 'ESF Tracking No.',
+    header: 'Tracking No.',
     isSortable: true,
     render: (row) => row.submissionId,
   },
@@ -245,7 +246,7 @@ const validate = (values: FormValues, kind: SubmissionListKind): Record<string, 
   if (!hasFilter && Object.keys(errors).length === 0) {
     errors.form =
       kind === 'inbox'
-        ? 'Choose at least one filter: mill, zone, status, ESF tracking number, or a From or To month.'
+        ? 'Choose at least one filter: mill, zone, status, tracking number, or a From or To month.'
         : 'Choose at least one filter: mill, zone, status, or a From or To month.'
   }
   return errors
@@ -557,8 +558,8 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
               {kind === 'inbox' && (
                 <Column md={4} lg={4}>
                   <TextInput
-                    id="inbox-esf-tracking-number"
-                    labelText="ESF Tracking No."
+                    id="inbox-tracking-number"
+                    labelText="Tracking No."
                     value={values.submissionId}
                     onChange={(event) =>
                       setValue('submissionId', filterIntegerInput(event.target.value))

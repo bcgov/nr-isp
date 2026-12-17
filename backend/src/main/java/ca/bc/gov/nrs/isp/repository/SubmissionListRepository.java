@@ -67,7 +67,8 @@ public class SubmissionListRepository {
               "millReportUpdateUserid", List.of("mr.UPDATE_USERID")));
 
   /** Newest report month first. */
-  private static final String DEFAULT_ORDER = "mr.REPORT_YEAR DESC, mr.REPORT_MONTH DESC";
+  private static final String DEFAULT_ORDER =
+      "mr.REPORT_YEAR DESC NULLS LAST, mr.REPORT_MONTH DESC NULLS LAST";
 
   /** Unique, so rows tied on the chosen sort keep the same order on every page. */
   private static final String TIEBREAKER = "mrs.MILL_REPORT_SUBMISSION_ID DESC";
@@ -311,7 +312,9 @@ public class SubmissionListRepository {
 
   /**
    * The ORDER BY clause, built only from the list's own column names so no request text reaches
-   * the SQL. An unknown field is refused rather than silently ignored.
+   * the SQL. An unknown field is refused rather than silently ignored. Empty values sort last in
+   * either direction, so detached rejections, which have no report, month or mill, follow the
+   * submissions staff can place.
    */
   private static String orderBy(SortOrder sortOrder, Map<String, List<String>> sortColumns) {
     if (sortOrder == null) {
@@ -322,7 +325,7 @@ public class SubmissionListRepository {
       throw new ValidationConstraintViolationException(
           "This list cannot be sorted by " + sortOrder.field() + ".");
     }
-    String direction = sortOrder.descending() ? " DESC" : " ASC";
+    String direction = sortOrder.descending() ? " DESC NULLS LAST" : " ASC NULLS LAST";
     return " ORDER BY "
         + columns.stream().map(column -> column + direction).collect(Collectors.joining(", "))
         + ", "
@@ -362,7 +365,7 @@ public class SubmissionListRepository {
         rs.getLong("MILL_REPORT_SUBMISSION_ID"),
         nullableLong(rs, "MILL_REPORT_ID"),
         submissionId,
-        SubmissionSource.fromEsfSubmissionId(submissionId),
+        SubmissionSource.fromSubmissionId(submissionId),
         rs.getString("ISP_SUBMISSION_STATUS_CODE"),
         reportMonth(rs),
         nullableLong(rs, "MILL_NUMBER"),
@@ -379,7 +382,7 @@ public class SubmissionListRepository {
         rs.getLong("MILL_REPORT_SUBMISSION_ID"),
         rs.getLong("MILL_REPORT_ID"),
         submissionId,
-        SubmissionSource.fromEsfSubmissionId(submissionId),
+        SubmissionSource.fromSubmissionId(submissionId),
         rs.getString("ISP_MILL_REPORT_STATUS_CODE"),
         reportMonth(rs),
         rs.getLong("MILL_NUMBER"),

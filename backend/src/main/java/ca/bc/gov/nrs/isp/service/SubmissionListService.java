@@ -42,7 +42,7 @@ public class SubmissionListService {
       List.of(
           "Submission Number",
           "Report Number",
-          "ESF Tracking Number",
+          "Tracking Number",
           "Source",
           "Zone",
           "Mill Number",
@@ -57,7 +57,7 @@ public class SubmissionListService {
       List.of(
           "Submission Number",
           "Report Number",
-          "ESF Tracking Number",
+          "Tracking Number",
           "Source",
           "Zone",
           "Mill Number",
@@ -180,7 +180,11 @@ public class SubmissionListService {
   }
 
   private static String sourceLabel(SubmissionSource source) {
-    return source == SubmissionSource.ELECTRONIC ? "Electronic" : "Manual";
+    return switch (source) {
+      case ESF -> "ESF";
+      case DIRECT_UPLOAD -> "Direct upload";
+      case STAFF_ENTRY -> "Staff entry";
+    };
   }
 
   /** Report months export as {@code YYYY-MM}, which spreadsheets sort correctly. */
@@ -201,7 +205,7 @@ public class SubmissionListService {
         && filters.fromReportMonth() == null
         && filters.toReportMonth() == null) {
       throw new ValidationConstraintViolationException(
-          "Choose at least one filter: mill, zone, status, ESF tracking number, or a From or To"
+          "Choose at least one filter: mill, zone, status, tracking number, or a From or To"
               + " month.");
     }
   }

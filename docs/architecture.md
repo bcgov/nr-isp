@@ -191,17 +191,19 @@ Done:
 - Staff Inbox (`/isp-inbox`) and Search (`/isp-search`): read-only lists of mill report
   submissions with filters, server-side paging and sorting, CSV/PDF export of every matching row,
   and a link to each submission's sales summary. `GET /api/isp-inbox` and `GET /api/isp-search`
-  take mill IDs or zones, a status, a report month range and, for the Inbox, an exact ESF tracking
+  take mill IDs or zones, a status, a report month range and, for the Inbox, an exact tracking
   number; at least one is required. `GET /api/isp-submission-status-codes` and
   `GET /api/mill-report-status-codes` list each page's status choices. The Inbox filters on the
   submission status and opens on `INB`. A rejected submission that staff rejection detached from
-  its report appears only when the Inbox filters on `REJ`, with no report, month or mill. Search
-  filters on the report status, never shows detached submissions, and its Modified By is the
-  report's last editor. Rows show the submission, report and ESF tracking numbers separately, and
-  the source: Electronic when ESF gave the submission a tracking number, otherwise Manual. The
-  Inbox lists one flag message for each flag on the submission and on its lumber and chip lines
-  that are not overridden. Both read only many-to-one joins, so a submission is one row however
-  many lines and flags it has, and the flags come from a second query for the rows shown. The page
+  its report appears only when the Inbox filters on `REJ`, with no report, month or mill, and
+  sorts after the rows that have them. Search filters on the report status, never shows detached
+  submissions, and its Modified By is the report's last editor. Rows show the submission, report
+  and tracking (`SUBMISSION_ID`) numbers separately, and the source the tracking number implies:
+  ESF below 5000000, a direct upload in ISP from 5000000 (`ISP_ELECTRONIC_SUBMISSION_SEQ`), and
+  staff entry when there is none. The Inbox lists one flag message for each flag on the submission
+  and on its lumber and chip lines that are not overridden. Both read only many-to-one joins, so a
+  submission is one row however many lines and flags it has, and each of several reports for one
+  mill and month is its own row. The flags come from a second query for the rows shown. The page
   keeps its last search, sort and page for the browser session, so returning from a sales summary
   shows the same rows. Changes from the CGI rebuild: detached rejections are listed, the tracking
   number must match exactly, a From or To month alone is a filter, Mill sorts by mill number,
@@ -214,9 +216,6 @@ Still to do:
 - Port the business pages, controllers, services and repositories: sales summary, the other
   maintenance tables, the range checks and the R10–R13 reports. `GET /api/mill-report-flag` was in
   the CGI rebuild's `MillsApiController` but serves the sales summary, so it moves with that page.
-- Show a direct upload's receipt number as its tracking number in the Inbox and Search, and label
-  its source, once direct uploads exist. Until then every submission without an ESF tracking number
-  is labelled Manual.
 - Reports: R13 renders in-process from JRXML in the CGI rebuild; R10–R12 call the JCRS Jasper
   server. Embedded JasperReports for all four is in scope; add it with the first ported report.
 - Mill submission ingestion from Oracle AQ (`MOF_QUEUES.ISP_Q`) and status messages to

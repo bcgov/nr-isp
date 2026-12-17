@@ -7,7 +7,7 @@ import java.time.YearMonth;
  *
  * @param millReportSubmissionId the ISP submission number
  * @param millReportId the report (mill and month) the submission belongs to
- * @param submissionId the ESF tracking number, null for staff entry
+ * @param submissionId the tracking number, from ESF or a direct upload; null for staff entry
  * @param millReportUpdateUserid who last changed the report
  */
 public record SearchSubmission(

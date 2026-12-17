@@ -22,9 +22,9 @@ INSERT INTO THE.MILL_REPORT VALUES (1100, 100, 'PRO', 2024, 3, 'BCEID\MILLC');
 INSERT INTO THE.MILL_REPORT VALUES (1150, 150, 'UAP', 2023, 12, 'IDIR\CLERKA');
 INSERT INTO THE.MILL_REPORT VALUES (1200, 100, 'PRO', 2024, 5, 'IDIR\CLERKA');
 
--- Electronic and in the Inbox, with several lines and flags.
+-- From ESF and in the Inbox, with several lines and flags.
 INSERT INTO THE.MILL_REPORT_SUBMISSION VALUES (5000, 1000, 777001, 'INB', 'Pat Example', '2505550100');
--- Staff entry, so no ESF tracking number, and approved.
+-- Staff entry, so no tracking number, and approved.
 INSERT INTO THE.MILL_REPORT_SUBMISSION VALUES (5050, 1050, NULL, 'COM', 'Sam Example', NULL);
 INSERT INTO THE.MILL_REPORT_SUBMISSION VALUES (5100, 1100, 777002, 'INB', 'Lee Example', '2505550101');
 INSERT INTO THE.MILL_REPORT_SUBMISSION VALUES (5150, 1150, 777003, 'INB', 'Kim Example', '2505550102');

@@ -1,5 +1,8 @@
-/** How a submission reached ISP: through ESF, with a tracking number, or entered by staff. */
-export type SubmissionSource = 'ELECTRONIC' | 'MANUAL'
+/**
+ * How a submission reached ISP: through ESF, uploaded directly in ISP, or entered by staff. Staff
+ * decide each submission in the application it came through.
+ */
+export type SubmissionSource = 'ESF' | 'DIRECT_UPLOAD' | 'STAFF_ENTRY'
 
 /** GET /api/isp-inbox. A rejected submission detached from its report has no report or mill. */
 export type InboxSubmission = {
@@ -7,7 +10,7 @@ export type InboxSubmission = {
   millReportSubmissionId: number
   /** The report (mill and month) number. */
   millReportId: number | null
-  /** The ESF tracking number; null for staff entry. */
+  /** The tracking number from ESF or a direct upload; null for staff entry. */
   submissionId: number | null
   submissionSource: SubmissionSource
   submissionStatusCode: string

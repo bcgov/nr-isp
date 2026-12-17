@@ -47,7 +47,7 @@ class SubmissionListServiceTest {
         5000,
         1000L,
         777001L,
-        SubmissionSource.ELECTRONIC,
+        SubmissionSource.ESF,
         "INB",
         YearMonth.of(2024, 3),
         1001L,
@@ -92,7 +92,7 @@ class SubmissionListServiceTest {
                     new InboxFilters(List.of(), List.of(), " ", null, null, null), 0, 10, null))
         .isInstanceOf(ValidationConstraintViolationException.class)
         .hasMessage(
-            "Choose at least one filter: mill, zone, status, ESF tracking number, or a From or To"
+            "Choose at least one filter: mill, zone, status, tracking number, or a From or To"
                 + " month.");
     assertThatThrownBy(
             () -> service.search(new SearchFilters(null, null, null, null, null), 0, 10, null))
@@ -151,8 +151,8 @@ class SubmissionListServiceTest {
                 new InboxSubmission(
                     5200,
                     null,
-                    777004L,
-                    SubmissionSource.ELECTRONIC,
+                    5000004L,
+                    SubmissionSource.DIRECT_UPLOAD,
                     "REJ",
                     null,
                     null,
@@ -166,13 +166,13 @@ class SubmissionListServiceTest {
 
     assertThat(csv)
         .isEqualTo(
-            "\"Submission Number\",\"Report Number\",\"ESF Tracking Number\",\"Source\",\"Zone\","
+            "\"Submission Number\",\"Report Number\",\"Tracking Number\",\"Source\",\"Zone\","
                 + "\"Mill Number\",\"Mill Name\",\"Status\",\"Report Month\",\"Contact Name\","
                 + "\"Contact Phone\",\"Flag Messages\"\n"
-                + "\"5000\",\"1000\",\"777001\",\"Electronic\",\"01\",\"1001\",\"Alpha, Sawmill\","
+                + "\"5000\",\"1000\",\"777001\",\"ESF\",\"01\",\"1001\",\"Alpha, Sawmill\","
                 + "\"INB\",\"2024-03\",\"'=HYPERLINK(\"\"x\"\")\",\"2505550100\","
                 + "\"Negative volume; Grade 1\"\n"
-                + "\"5200\",\"\",\"777004\",\"Electronic\",\"\",\"\",\"\",\"REJ\",\"\",\"\",\"\","
+                + "\"5200\",\"\",\"5000004\",\"Direct upload\",\"\",\"\",\"\",\"REJ\",\"\",\"\",\"\","
                 + "\"\"\n");
   }
 
@@ -183,7 +183,7 @@ class SubmissionListServiceTest {
             5050,
             1050,
             null,
-            SubmissionSource.MANUAL,
+            SubmissionSource.STAFF_ENTRY,
             "APP",
             YearMonth.of(2024, 4),
             1001,
@@ -202,7 +202,7 @@ class SubmissionListServiceTest {
     assertThat(csv)
         .endsWith(
             "\"Modified By\"\n"
-                + "\"5050\",\"1050\",\"\",\"Manual\",\"01\",\"1001\",\"Alpha Sawmill\",\"APP\","
+                + "\"5050\",\"1050\",\"\",\"Staff entry\",\"01\",\"1001\",\"Alpha Sawmill\",\"APP\","
                 + "\"2024-04\",\"Sam Example\",\"\",\"IDIR\\APPROVERB\"\n");
     assertThat(new String(pdf, 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
   }
