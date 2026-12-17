@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Test schema: imports by absolute URL, which the parser must refuse instead of fetching. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           targetNamespace="urn:x2-test:importer"
+           elementFormDefault="qualified">
+  <xs:import namespace="urn:x2-test:imported" schemaLocation="http://127.0.0.1:9/imported.xsd"/>
+</xs:schema>
