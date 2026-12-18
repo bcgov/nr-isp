@@ -44,7 +44,7 @@ export const updateMill = (millId: number, update: MillUpdate): Promise<MillMode
 
 /**
  * Deletes one mill version. Fails with an ApiError of status 409 when the version changed after
- * revisionCount was read.
+ * revisionCount was read, and of status 404 when it no longer exists.
  */
 export const deleteMill = async (millId: number, revisionCount: number): Promise<void> => {
   const response = await apiFetch(`/mills/${millId}?revisionCount=${revisionCount}`, {

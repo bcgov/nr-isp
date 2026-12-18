@@ -113,13 +113,15 @@ const toDateOnly = (value?: string): string | undefined => value?.split('T')[0]
 const dateOrNone = (dates: Date[]): string | undefined =>
   dates[0] ? toIsoLocalDate(dates[0]) : undefined
 
-const loadMills = async (): Promise<MillModel[]> =>
-  (await getMills()).map((mill) => ({
-    ...mill,
-    effectiveDate: toDateOnly(mill.effectiveDate),
-    expiryDate: toDateOnly(mill.expiryDate),
-    updateTimestamp: toDateOnly(mill.updateTimestamp),
-  }))
+/** A mill as the table shows it: its dates without a time. */
+const withDatesOnly = (mill: MillModel): MillModel => ({
+  ...mill,
+  effectiveDate: toDateOnly(mill.effectiveDate),
+  expiryDate: toDateOnly(mill.expiryDate),
+  updateTimestamp: toDateOnly(mill.updateTimestamp),
+})
+
+const loadMills = async (): Promise<MillModel[]> => (await getMills()).map(withDatesOnly)
 
 const RequiredLabel = ({ children }: { children: ReactNode }) => (
   <strong>
@@ -153,7 +155,7 @@ const MillsPage = () => {
   const [errors, setErrors] = useState<Record<string, string | null>>({})
   const { pinnedId: justAddedId, pinFromRows, clearPinned } = useNewlyAddedRowPin()
 
-  const { notifySuccess } = useNotifications()
+  const { notifySuccess, notifyWarning, notifyInfo } = useNotifications()
   const notificationsRef = useRef<HTMLDivElement>(null)
   // One call covers every failure path on this page — validation and API alike.
   useScrollToTopOnError(errors, notificationsRef)
@@ -250,6 +252,19 @@ const MillsPage = () => {
     return reloaded
   }
 
+  /**
+   * Reloads the mills after a change the API has already made. A failed reload is reported on its
+   * own: shown as a failed change, it would invite the user to make the same change twice.
+   */
+  const reloadMillsOrWarn = async (): Promise<MillModel[] | undefined> => {
+    try {
+      return await refreshMills()
+    } catch {
+      notifyWarning('Mill list not reloaded', 'Reload the page to see the current mills.')
+      return undefined
+    }
+  }
+
   const handleEditChange = (editingId: string, field: keyof MillRow, value: string | number) => {
     if (editingRowIds.has(editingId)) {
       setEditedValues((prev) => ({
@@ -287,21 +302,23 @@ const MillsPage = () => {
 
     setError(editingId, null)
 
+    let savedMill: MillModel
     try {
-      await updateMill(originalMill.millId, {
-        millName: currentData.millName ?? originalMill.millName,
-        ispSellPriceZoneCode: currentData.ispSellPriceZoneCode ?? originalMill.ispSellPriceZoneCode,
-        clientNumber: currentData.clientNumber ?? originalMill.clientNumber,
-        clientLocnCode: currentData.clientLocnCode ?? originalMill.clientLocnCode,
-        comments: currentData.comments ?? originalMill.comments,
-        effectiveDate,
-        expiryDate,
-        // The edit started from the row as it was when Edit was pressed, so send that revision:
-        // the API refuses the edit if the mill changed since.
-        revisionCount: currentData.revisionCount ?? originalMill.revisionCount,
-      })
-      await refreshMills()
-      notifySuccess('Mill saved')
+      savedMill = withDatesOnly(
+        await updateMill(originalMill.millId, {
+          millName: currentData.millName ?? originalMill.millName,
+          ispSellPriceZoneCode:
+            currentData.ispSellPriceZoneCode ?? originalMill.ispSellPriceZoneCode,
+          clientNumber: currentData.clientNumber ?? originalMill.clientNumber,
+          clientLocnCode: currentData.clientLocnCode ?? originalMill.clientLocnCode,
+          comments: currentData.comments ?? originalMill.comments,
+          effectiveDate,
+          expiryDate,
+          // The edit started from the row as it was when Edit was pressed, so send that revision:
+          // the API refuses the edit if the mill changed since.
+          revisionCount: currentData.revisionCount ?? originalMill.revisionCount,
+        }),
+      )
     } catch (err) {
       setError(editingId, err instanceof Error ? err.message : 'Failed to save mill.')
       if (err instanceof ApiError && err.status === 409) {
@@ -312,6 +329,14 @@ const MillsPage = () => {
       }
       throw err
     }
+    // Show the saved row at its new revision now, so the next edit starts from it even if the
+    // reload fails.
+    const withSavedMill = (rows: MillModel[]) =>
+      rows.map((mill) => (mill.millId === savedMill.millId ? savedMill : mill))
+    setMills(withSavedMill)
+    setFiltered(withSavedMill)
+    await reloadMillsOrWarn()
+    notifySuccess('Mill saved')
   }
 
   const clearNewRow = () => {
@@ -355,11 +380,13 @@ const MillsPage = () => {
     }
     try {
       const saved = await (isNewVersionOfExistingNumber ? addMillVersion : createMill)(payload)
-      const refreshed = await refreshMills()
-      pinFromRows(
-        refreshed.map((m) => ({ ...m, id: millRowId(m) })),
-        (m) => m.millId === saved.millId,
-      )
+      const reloaded = await reloadMillsOrWarn()
+      if (reloaded) {
+        pinFromRows(
+          reloaded.map((m) => ({ ...m, id: millRowId(m) })),
+          (m) => m.millId === saved.millId,
+        )
+      }
       setIsAddOpen(false)
       clearNewRow()
       notifySuccess(isNewVersionOfExistingNumber ? 'Mill version added' : 'Mill added')
@@ -413,19 +440,32 @@ const MillsPage = () => {
     onSave: (row) => handleSave(String(row.millId), editedValues[String(row.millId)] || {}),
     onDelete: async (row) => {
       if (row.millId === undefined) return
+      const withoutDeletedMill = (rows: MillModel[]) =>
+        rows.filter((mill) => mill.millId !== row.millId)
       try {
         await deleteMill(row.millId, row.revisionCount)
-        setFiltered((prev) => prev.filter((p) => p.millId !== row.millId))
-        await refreshMills()
-        notifySuccess('Mill deleted')
       } catch (err) {
+        if (err instanceof ApiError && err.status === 404) {
+          // Someone else deleted it first. It is gone, as the user asked, so drop the row rather
+          // than report a failure that every retry would repeat.
+          setMills(withoutDeletedMill)
+          setFiltered(withoutDeletedMill)
+          await reloadMillsOrWarn()
+          notifyInfo('Mill already deleted', 'Someone else deleted this mill version first.')
+          return
+        }
         setError(
           `delete-${row.millId}`,
           err instanceof Error ? err.message : 'Failed to delete mill.',
         )
         // Someone else changed the mill: show its current values for the user to review.
         if (err instanceof ApiError && err.status === 409) await refreshMills()
+        return
       }
+      setMills(withoutDeletedMill)
+      setFiltered(withoutDeletedMill)
+      await reloadMillsOrWarn()
+      notifySuccess('Mill deleted')
     },
     showEdit: canWrite,
     showDelete: canWrite,
