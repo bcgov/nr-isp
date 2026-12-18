@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { AuthContext } from '@/context/auth/AuthContext'
 import {
   announceSignOut,
+  forgetSessionSignedOutElsewhere,
+  haveOtherTabsReceivedTokensSince,
   onSignOutInAnotherTab,
   rememberSessionEnded,
   SESSION_EXPIRED_EVENT,
@@ -49,6 +51,20 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [])
 
+  // SSO refused this tab's tokens. That ends the session everywhere, unless another tab has received
+  // tokens since this one last did: the SSO session is then still in use there and only this tab's
+  // refresh token lapsed, so this tab forgets its own copy and leaves the other tab signed in.
+  const endRefusedSession = useCallback(async () => {
+    if (!haveOtherTabsReceivedTokensSince()) {
+      await signOut({ sessionEnded: true })
+      return
+    }
+    window.sessionStorage.clear()
+    rememberSessionEnded()
+    setUser(null)
+    setStatus('signed-out')
+  }, [signOut])
+
   const loadSession = useCallback(async () => {
     // Another tab signed out while this one was away, so its tokens belong to a user who has left,
     // even where they still work. Only forget them: renewing them would fail and sign out of SSO,
@@ -65,7 +81,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     } catch (error) {
       // SSO refusing the refresh token ends the session. Any other failure, such as SSO being
       // unreachable, may pass, so the user can try again with the session intact.
-      if (isSessionEnded(error)) await signOut({ sessionEnded: true })
+      if (isSessionEnded(error)) await endRefusedSession()
       else setStatus('error')
       return
     }
@@ -80,10 +96,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     } catch (error) {
       setUser(null)
       // The API rejected the token even after a refresh: the session is over.
-      if (error instanceof ApiError && error.status === 401) await signOut({ sessionEnded: true })
+      if (error instanceof ApiError && error.status === 401) await endRefusedSession()
       else setStatus('error')
     }
-  }, [signOut])
+  }, [endRefusedSession])
 
   useEffect(() => {
     // The callback page finishes the code exchange, then reloads the app.
@@ -91,17 +107,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, [isCallback, loadSession])
 
   useEffect(() => {
-    const onExpired = () => void signOut({ sessionEnded: true })
+    const onExpired = () => void endRefusedSession()
     window.addEventListener(SESSION_EXPIRED_EVENT, onExpired)
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired)
-  }, [signOut])
+  }, [endRefusedSession])
 
   // The tab that signed out ends the SSO sessions. This one only forgets its own copy, because a
   // second SSO sign-out could end the session of whoever signs in next.
   useEffect(
     () =>
       onSignOutInAnotherTab(() => {
-        window.sessionStorage.clear()
+        forgetSessionSignedOutElsewhere()
         window.location.reload()
       }),
     [],

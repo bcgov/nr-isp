@@ -5,7 +5,9 @@ import {
   announceSignOut,
   notifySessionExpired,
   rememberSignIn,
+  rememberTokensReceived,
   wasSessionEnded,
+  wasSignedOutSinceSignIn,
 } from '@/context/auth/session-events'
 import { useAuth } from '@/context/auth/useAuth'
 import { ApiError } from '@/service/api-service'
@@ -134,6 +136,49 @@ describe('AuthProvider', () => {
     expect(fetchSessionUser).not.toHaveBeenCalled()
   })
 
+  it('forgets only its own session when its tokens lapsed while another tab stayed signed in', async () => {
+    rememberTokensReceived()
+    window.localStorage.setItem('isp.latest-tokens', 'received-by-another-tab-since')
+    window.sessionStorage.setItem('oidc.user:issuer:client', '{"access_token":"lapsed"}')
+    vi.mocked(getOidcUser).mockRejectedValue(new Error('invalid_grant'))
+    vi.mocked(isSessionEnded).mockReturnValue(true)
+
+    renderProvider()
+
+    expect(await screen.findByText('status:signed-out')).toBeInTheDocument()
+    expect(window.sessionStorage.getItem('oidc.user:issuer:client')).toBeNull()
+    expect(wasSessionEnded()).toBe(true)
+    // The other tab's session is left alone: no SSO sign-out and nothing announced.
+    expect(endOidcSession).not.toHaveBeenCalled()
+    expect(assign).not.toHaveBeenCalled()
+    expect(window.localStorage.getItem('isp.latest-sign-out')).toBeNull()
+  })
+
+  it('ends the whole SSO session when its tokens lapse and no other tab has newer ones', async () => {
+    window.localStorage.setItem('isp.latest-tokens', 'received-by-another-tab-before')
+    rememberTokensReceived()
+    vi.mocked(getOidcUser).mockRejectedValue(new Error('invalid_grant'))
+    vi.mocked(isSessionEnded).mockReturnValue(true)
+
+    renderProvider()
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(SSO_LOGOUT_URL))
+    expect(window.localStorage.getItem('isp.latest-sign-out')).toBeTruthy()
+  })
+
+  it('forgets only its own session when a request finds it expired but another tab is signed in', async () => {
+    renderProvider()
+    expect(await screen.findByText('status:signed-in')).toBeInTheDocument()
+    window.localStorage.setItem('isp.latest-tokens', 'received-by-another-tab-since')
+
+    act(() => notifySessionExpired())
+
+    expect(await screen.findByText('status:signed-out')).toBeInTheDocument()
+    expect(screen.getByText('user:none')).toBeInTheDocument()
+    expect(wasSessionEnded()).toBe(true)
+    expect(endOidcSession).not.toHaveBeenCalled()
+  })
+
   it('keeps the session for a retry when SSO cannot be reached', async () => {
     vi.mocked(getOidcUser).mockRejectedValueOnce(new Error('network'))
     renderProvider()
@@ -235,6 +280,28 @@ describe('AuthProvider', () => {
     expect(reload).toHaveBeenCalledOnce()
     expect(window.sessionStorage.length).toBe(0)
     expect(endOidcSession).not.toHaveBeenCalled()
+  })
+
+  it('stays signed out after the reload even if a renewal stored tokens in between', async () => {
+    rememberSignIn()
+    const view = renderProvider()
+    expect(await screen.findByText('status:signed-in')).toBeInTheDocument()
+
+    announceSignOut()
+    window.dispatchEvent(new StorageEvent('storage', { key: 'isp.latest-sign-out' }))
+    expect(reload).toHaveBeenCalledOnce()
+    // A renewal that was already in flight stores its tokens before the page reloads.
+    window.sessionStorage.setItem('oidc.user:issuer:client', '{"access_token":"late"}')
+    expect(wasSignedOutSinceSignIn()).toBe(true)
+
+    // The reloaded page.
+    view.unmount()
+    vi.mocked(getOidcUser).mockClear()
+    renderProvider()
+
+    expect(await screen.findByText('status:signed-out')).toBeInTheDocument()
+    expect(window.sessionStorage.length).toBe(0)
+    expect(getOidcUser).not.toHaveBeenCalled()
   })
 
   it('hides a page before the browser keeps it for the back button', async () => {

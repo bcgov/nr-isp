@@ -39,7 +39,9 @@ on demand, sharing one refresh between concurrent callers. A signed-out link to 
 kept through sign-in when it is a path on the same origin.
 
 A session ends when the user logs out, when SSO refuses the refresh token, or when the API still
-answers 401 to a freshly refreshed token. Each of these clears the tab's `sessionStorage` and sends
+answers 401 to a freshly refreshed token. A refused refresh token ends only that tab's session when
+another tab has received tokens since: the SSO session is then still in use there, and the tab's
+token lapsed only because it sat unused. Otherwise each of these clears the tab's `sessionStorage` and sends
 the browser to the SiteMinder logoff for the SSO environment (`logon7` for the production realm,
 `logontest7` otherwise), which returns it to Keycloak's logout and then to the ISP origin. Ending
 only the Keycloak session would leave the SiteMinder session behind Business BCeID, and the next

@@ -164,6 +164,40 @@ test.describe('sign-in and sign-out with mocked SSO', () => {
     })
   }
 
+  test('a tab whose own session lapsed leaves the other tab signed in', async ({ context }) => {
+    await context.clock.install()
+    const sso = await MockSso.install(context, staffApprover)
+    const unusedTab = await context.newPage()
+    const activeTab = await context.newPage()
+    for (const tab of [unusedTab, activeTab]) {
+      await tab.goto('/')
+      await logIn(tab, 'IDIR')
+      await expect(tab.getByText('Available')).toBeVisible()
+    }
+    await unusedTab.getByRole('link', { name: 'Inbox', exact: true }).click()
+    await expect(unusedTab.getByRole('heading', { level: 1, name: 'Inbox' })).toBeVisible()
+
+    // The active tab signed in last. SSO now refuses the unused tab's refresh token.
+    sso.rejectRefresh = true
+    await context.clock.fastForward('05:00')
+    await unusedTab.getByRole('link', { name: /Interior Selling Price Application/ }).click()
+
+    await expect(unusedTab.getByText('Your session has ended')).toBeVisible()
+    await expectLanding(unusedTab)
+    expect(await tabStorage(unusedTab)).not.toContain(staffApprover.subject)
+    expect(sso.siteMinderLogoffUrls).toHaveLength(0)
+    expect(sso.keycloakLogoutUrls).toHaveLength(0)
+
+    // The active tab was not reloaded or signed out, and renews its own tokens as usual.
+    sso.rejectRefresh = false
+    await expect(activeTab.getByRole('heading', { name: 'Welcome, Smith, Jane' })).toBeVisible()
+    await activeTab.getByRole('link', { name: 'Inbox', exact: true }).click()
+    await expect(activeTab.getByRole('heading', { level: 1, name: 'Inbox' })).toBeVisible()
+    await activeTab.getByRole('link', { name: /Interior Selling Price Application/ }).click()
+    await expect(activeTab.getByText('Available')).toBeVisible()
+    expect(sso.personaFor(sso.apiRequests.at(-1)?.authorization)).toBe(staffApprover)
+  })
+
   test('an expiring token is refreshed before the next API request', async ({ page }) => {
     await page.clock.install()
     const sso = await MockSso.install(page, staffApprover)
