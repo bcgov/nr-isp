@@ -59,38 +59,72 @@ describe('oidc-service sessions', () => {
     await failure.catch((error) => expect(service.isSessionEnded(error)).toBe(true))
   })
 
-  it('discards a session whose refresh token SSO rejects', async () => {
+  it('reports a refresh token SSO rejects as an ended session', async () => {
     const { service, manager } = await loadService()
     vi.spyOn(manager, 'getUser').mockResolvedValue(storedUser({ expires_in: 0 }))
     vi.spyOn(manager, 'signinSilent').mockRejectedValue(
       new ErrorResponse({ error: 'invalid_grant' }),
     )
-    const removeUser = vi.spyOn(manager, 'removeUser').mockResolvedValue()
 
-    await expect(service.restoreOidcUser()).resolves.toBeNull()
-    expect(removeUser).toHaveBeenCalledOnce()
+    const failure = service.getOidcUser()
+
+    await expect(failure).rejects.toBeInstanceOf(ErrorResponse)
+    await failure.catch((error) => expect(service.isSessionEnded(error)).toBe(true))
   })
 
-  it('keeps a session after a temporary SSO failure', async () => {
+  it.each([
+    ['a network failure', new Error('network')],
+    ['a temporary SSO error', new ErrorResponse({ error: 'temporarily_unavailable' })],
+  ])('keeps the session after %s', async (_name, refreshError) => {
     const { service, manager } = await loadService()
     vi.spyOn(manager, 'getUser').mockResolvedValue(storedUser({ expires_in: 0 }))
-    vi.spyOn(manager, 'signinSilent').mockRejectedValue(new Error('network'))
+    vi.spyOn(manager, 'signinSilent').mockRejectedValue(refreshError)
     const removeUser = vi.spyOn(manager, 'removeUser').mockResolvedValue()
 
-    await expect(service.restoreOidcUser()).resolves.toBeNull()
+    const failure = service.getOidcUser()
+
+    await expect(failure).rejects.toBe(refreshError)
+    await failure.catch((error) => expect(service.isSessionEnded(error)).toBe(false))
     expect(removeUser).not.toHaveBeenCalled()
   })
 
-  it('signs in through IDIR', async () => {
+  it('discards a refresh that finishes after sign-out has started', async () => {
     const { service, manager } = await loadService()
-    const signinRedirect = vi.spyOn(manager, 'signinRedirect').mockResolvedValue()
+    vi.spyOn(manager, 'getUser').mockResolvedValue(storedUser({ expires_in: 0 }))
+    let finishRefresh: (user: never) => void = () => undefined
+    vi.spyOn(manager, 'signinSilent').mockReturnValue(
+      new Promise((resolve) => (finishRefresh = resolve)),
+    )
+    const removeUser = vi.spyOn(manager, 'removeUser').mockResolvedValue()
 
-    await service.startOidcLogin()
+    const refresh = service.getOidcUser()
+    await vi.waitFor(() => expect(manager.signinSilent).toHaveBeenCalled())
+    await service.endOidcSession(vi.fn())
+    finishRefresh(storedUser({ access_token: 'late' }))
 
-    expect(signinRedirect).toHaveBeenCalledWith({
-      extraQueryParams: { kc_idp_hint: 'azureidir' },
-    })
+    await expect(refresh).resolves.toBeNull()
+    expect(removeUser).toHaveBeenCalledTimes(2)
   })
+
+  it.each([
+    ['idir', undefined, 'azureidir'],
+    ['idir', 'idir', 'idir'],
+    ['business-bceid', undefined, 'bceidbusiness'],
+    ['business-bceid', 'idir', 'bceidbusiness'],
+  ] as const)(
+    'sends a %s sign-in (IDIR hint setting %s) to SSO with kc_idp_hint %s',
+    async (provider, idirHintSetting, expectedHint) => {
+      const { service, manager } = await loadService()
+      if (idirHintSetting) window.config.VITE_OIDC_IDIR_HINT = idirHintSetting
+      const signinRedirect = vi.spyOn(manager, 'signinRedirect').mockResolvedValue()
+
+      await service.startOidcLogin(provider)
+
+      expect(signinRedirect).toHaveBeenCalledWith({
+        extraQueryParams: { kc_idp_hint: expectedHint },
+      })
+    },
+  )
 
   it('exchanges the authorization code only once', async () => {
     const { service, manager } = await loadService()
@@ -105,5 +139,54 @@ describe('oidc-service sessions', () => {
 
     expect(first).toBe(second)
     expect(callback).toHaveBeenCalledOnce()
+  })
+
+  it('does not keep a signed-out user because the tab arrived at the callback', async () => {
+    const { service, manager } = await loadService()
+    const { announceSignOut, rememberSignIn } = await import('@/context/auth/session-events')
+    // This tab signed in, then another tab signed out while it was away.
+    rememberSignIn()
+    announceSignOut()
+    const removeUser = vi.spyOn(manager, 'removeUser').mockResolvedValue()
+    vi.spyOn(manager, 'signinRedirectCallback').mockRejectedValue(
+      new Error('No matching state found in storage'),
+    )
+
+    await expect(service.completeOidcLogin()).rejects.toThrow('No matching state found')
+    expect(removeUser).toHaveBeenCalledOnce()
+  })
+
+  it('tells the other tabs when it receives tokens, at sign-in and at each renewal', async () => {
+    const { service, manager } = await loadService()
+    const { haveOtherTabsReceivedTokensSince } = await import('@/context/auth/session-events')
+    vi.spyOn(manager, 'signinRedirectCallback').mockResolvedValue(storedUser())
+
+    await service.completeOidcLogin()
+    const afterSignIn = window.localStorage.getItem('isp.latest-tokens')
+    expect(afterSignIn).toBeTruthy()
+    expect(haveOtherTabsReceivedTokensSince()).toBe(false)
+
+    vi.spyOn(manager, 'getUser').mockResolvedValue(storedUser({ expires_in: 0 }))
+    vi.spyOn(manager, 'signinSilent').mockResolvedValue(storedUser({ access_token: 'renewed' }))
+    await service.getOidcUser()
+    expect(window.localStorage.getItem('isp.latest-tokens')).not.toBe(afterSignIn)
+    expect(haveOtherTabsReceivedTokensSince()).toBe(false)
+
+    window.localStorage.setItem('isp.latest-tokens', 'received-by-another-tab')
+    expect(haveOtherTabsReceivedTokensSince()).toBe(true)
+  })
+
+  it('ties a sign-in to this tab, so a later sign-out in another tab ends it', async () => {
+    const { service, manager } = await loadService()
+    const { announceSignOut, wasSignedOutSinceSignIn } =
+      await import('@/context/auth/session-events')
+    vi.spyOn(manager, 'signinRedirectCallback').mockResolvedValue(storedUser())
+    announceSignOut()
+
+    await service.completeOidcLogin()
+    expect(wasSignedOutSinceSignIn()).toBe(false)
+
+    announceSignOut()
+    expect(wasSignedOutSinceSignIn()).toBe(true)
   })
 })

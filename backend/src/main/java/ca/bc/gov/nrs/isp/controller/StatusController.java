@@ -4,7 +4,7 @@ import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Public liveness check used by the frontend's API status badge, as in the CGI rebuild. */
+/** Public liveness check used by the frontend's API status badge. */
 @RestController
 public class StatusController {
 
