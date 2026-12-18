@@ -1,11 +1,13 @@
 package ca.bc.gov.nrs.isp.controller;
 
+import ca.bc.gov.nrs.isp.exception.StaleRevisionException;
 import ca.bc.gov.nrs.isp.exception.ValidationConstraintViolationException;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -14,8 +16,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
- * Turns rejected input into a 400 with a plain-text message the page can show as-is. Other
- * failures keep Spring Boot's JSON error body, which never includes the exception message.
+ * Turns rejected input into a 400, and an edit of a record that changed since it was read into a
+ * 409, each with a plain-text message the page can show as-is. Other failures keep Spring Boot's
+ * JSON error body, which never includes the exception message.
  */
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -43,6 +46,14 @@ public class ApiExceptionHandler {
   public ResponseEntity<String> businessRule(ValidationConstraintViolationException exception) {
     log.warn("Validation constraint violation: {}", exception.getMessage());
     return badRequest(exception.getMessage());
+  }
+
+  @ExceptionHandler(StaleRevisionException.class)
+  public ResponseEntity<String> staleRevision(StaleRevisionException exception) {
+    log.warn("Stale edit refused: {}", exception.getMessage());
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .contentType(MediaType.TEXT_PLAIN)
+        .body(exception.getMessage());
   }
 
   /**
