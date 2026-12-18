@@ -187,7 +187,8 @@ Done:
   `POST /api/mills` adds a new mill number, `POST /api/mills/{millNumber}/versions` adds a version
   of an existing one, `PUT /api/mills/{millId}` edits one version and `DELETE /api/mills/{millId}`
   deletes one. Edits and deletes carry the `revisionCount` they read; a stale one gets a 409 and the
-  page reloads the current values. A new mill number must be from 0 to 9999, the numbers a report
+  page reloads the current values, and deleting a version that is already gone gets a 404 and the
+  page drops the row. A new mill number must be from 0 to 9999, the numbers a report
   file can name; mills already recorded under other numbers can still get new versions.
   Versions of one number may not share a day, counting both the effective and the expiry date and
   comparing dates only; this rule is provisional until the business owner confirms it. New
