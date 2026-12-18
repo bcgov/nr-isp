@@ -50,17 +50,42 @@ describe('api-service', () => {
     expect(requestHeaders(1).get('Authorization')).toBe('Bearer fresh')
   })
 
-  it('announces an ended session and sends the request without a token', async () => {
+  it('ends the session that a retried request is still refused with', async () => {
+    const onExpired = vi.fn()
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired)
+    fetchMock.mockResolvedValue(new Response('', { status: 401 }))
+
+    const response = await apiFetch('/session/me')
+
+    expect(response.status).toBe(401)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(onExpired).toHaveBeenCalledOnce()
+    window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired)
+  })
+
+  it('announces an ended session and sends nothing', async () => {
     const onExpired = vi.fn()
     window.addEventListener(SESSION_EXPIRED_EVENT, onExpired)
     vi.mocked(getOidcUser).mockRejectedValue(new Error('invalid_grant'))
     vi.mocked(isSessionEnded).mockReturnValue(true)
-    fetchMock.mockResolvedValue(new Response('{}', { status: 200 }))
 
-    await apiFetch('/status')
+    const failure = apiFetch('/status')
 
+    await expect(failure).rejects.toMatchObject({ name: 'ApiError', status: 401 })
     expect(onExpired).toHaveBeenCalledOnce()
-    expect(requestHeaders(0).has('Authorization')).toBe(false)
+    expect(fetchMock).not.toHaveBeenCalled()
+    window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired)
+  })
+
+  it('fails without a token and keeps the session when SSO cannot be reached', async () => {
+    const onExpired = vi.fn()
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired)
+    const unreachable = new Error('network')
+    vi.mocked(getOidcUser).mockRejectedValue(unreachable)
+
+    await expect(apiFetch('/status')).rejects.toBe(unreachable)
+    expect(onExpired).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
     window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired)
   })
 
