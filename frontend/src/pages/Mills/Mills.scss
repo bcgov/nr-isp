@@ -1,28 +1,43 @@
-.isp-mills__active-filter {
-  margin-top: 1rem;
+.isp-mills {
+  .isp-page-notifications:not(:empty) {
+    margin-block-end: 1.5rem;
+  }
+}
+
+.isp-mills__title {
+  display: grid;
+  gap: 0.5rem;
+  margin-block-end: 1.5rem;
+}
+
+.isp-mills__filters {
+  row-gap: 1rem;
 }
 
 .isp-mills__search-actions {
   display: flex;
-  gap: 0.5rem;
-  align-items: flex-end;
-  margin-top: 1rem;
-}
-
-.isp-mills__results {
-  margin-top: 1.5rem;
-}
-
-.isp-mills__export {
-  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
   justify-content: flex-end;
-  margin-bottom: 0.75rem;
+  margin-block: 1rem 1.5rem;
 }
 
-.isp-mills__table {
-  margin-top: 1.5rem;
-}
+// The table scrolls sideways where the page is too narrow for its columns.
+.isp-mills__table .reusable-table-container {
+  overflow-x: auto;
 
-.isp-mills__new-version {
-  margin-bottom: 0.75rem;
+  .cds--data-table {
+    min-inline-size: 66rem;
+  }
+
+  // The zone and client location are two characters, so the mill name gets their spare width.
+  th:nth-child(3),
+  th:nth-child(5) {
+    inline-size: 4.5rem;
+  }
+
+  // Fits the labelled Edit and Delete buttons.
+  th:nth-child(11) {
+    inline-size: 11rem;
+  }
 }

@@ -1,5 +1,4 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { approver, authValue, renderWithProviders } from '@/__tests__/test-utils'
 import type { MillModel } from '@/interfaces/Mill'
@@ -15,6 +14,7 @@ import {
   updateMill,
 } from '@/service/mills-service'
 import { toIsoLocalDate } from '@/utils/dateFormatter'
+import { GENERAL_FAILURE_MESSAGE } from '@/utils/notificationMessages'
 
 vi.mock('@/service/mills-service', () => ({
   getMills: vi.fn(),
@@ -28,14 +28,7 @@ vi.mock('@/service/mills-service', () => ({
 
 const notifySuccess = vi.fn()
 vi.mock('@/context/notification/useNotifications', () => ({
-  useNotifications: () => ({
-    toasts: [],
-    notifySuccess,
-    notifyError: vi.fn(),
-    notifyWarning: vi.fn(),
-    notifyInfo: vi.fn(),
-    dismissToast: vi.fn(),
-  }),
+  useNotifications: () => ({ notifySuccess }),
 }))
 
 // Simplified stand-ins for the shared select widgets so tests can interact through plain buttons
@@ -96,31 +89,6 @@ vi.mock('@/components/common/MultiSelectWithTags/MultiSelectWithTags', () => ({
       ))}
     </div>
   ),
-}))
-
-// Replace Carbon's flatpickr-based DatePicker with a plain input so dates can be typed.
-vi.mock('@carbon/react', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  DatePicker: ({
-    value,
-    onChange,
-    children,
-  }: {
-    value?: unknown
-    onChange?: (dates: Date[]) => void
-    children?: ReactNode
-  }) => (
-    <div>
-      <input
-        data-testid="mock-datepicker"
-        value={typeof value === 'string' ? value : ''}
-        // As flatpickr does, clearing the field reports no dates.
-        onChange={(e) => onChange?.(e.target.value ? [new Date(`${e.target.value}T12:00:00`)] : [])}
-      />
-      {children}
-    </div>
-  ),
-  DatePickerInput: () => <span />,
 }))
 
 const millA: MillModel = {
@@ -197,14 +165,25 @@ const rowFor = (text: string): HTMLElement => {
   return row
 }
 
-const input = (id: string) => document.getElementById(id) as HTMLInputElement
+const panel = (name: string) => screen.getByRole('complementary', { name })
 
-const openAddRow = async () => {
-  fireEvent.click(screen.getByRole('button', { name: 'Add New Row' }))
-  await screen.findByLabelText(/Mill Number/)
+const field = (name: string) => screen.getByRole<HTMLInputElement>('textbox', { name })
+
+const type = (name: string, value: string) => fireEvent.change(field(name), { target: { value } })
+
+const typeDate = (name: string, value: string) => {
+  type(name, value)
+  fireEvent.blur(field(name))
 }
 
-const fillAddRow = (overrides: Partial<Record<string, string>> = {}) => {
+const chooseZone = (name: string) =>
+  fireEvent.click(within(screen.getByTestId('mill-ispSellPriceZoneCode')).getByText(name))
+
+const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save mill' }))
+
+const openAddPanel = () => fireEvent.click(screen.getByRole('button', { name: 'Add mill' }))
+
+const fillNewMill = (overrides: Partial<Record<string, string>> = {}) => {
   const values = {
     millNumber: '300',
     millName: 'Gamma Mill',
@@ -215,23 +194,46 @@ const fillAddRow = (overrides: Partial<Record<string, string>> = {}) => {
     expiryDate: '',
     ...overrides,
   }
-  fireEvent.change(input('new-mill-number'), { target: { value: values.millNumber } })
-  fireEvent.change(input('new-mill-name'), { target: { value: values.millName } })
-  fireEvent.change(input('new-client-number'), { target: { value: values.clientNumber } })
-  fireEvent.change(input('new-client-loc'), { target: { value: values.clientLocnCode } })
-  fireEvent.change(input('new-comments'), { target: { value: values.comments } })
-  fireEvent.click(within(screen.getByTestId('new-zone-select')).getByText('Z1'))
-  const box = document.querySelector('.add-line-item-box') as HTMLElement
-  const [effectiveDate, expiryDate] = within(box).getAllByTestId('mock-datepicker')
-  fireEvent.change(effectiveDate, { target: { value: values.effectiveDate } })
-  if (values.expiryDate) fireEvent.change(expiryDate, { target: { value: values.expiryDate } })
+  type('Mill number', values.millNumber)
+  type('Mill name', values.millName)
+  chooseZone('Z1 - Zone One')
+  type('Client number', values.clientNumber)
+  type('Client location', values.clientLocnCode)
+  type('Comments', values.comments)
+  typeDate('Effective date', values.effectiveDate)
+  if (values.expiryDate) typeDate('Expiry date', values.expiryDate)
 }
 
-const editMill = async (millName: string, millId: number) => {
-  fireEvent.click(within(rowFor(millName)).getByRole('button', { name: 'Edit' }))
-  await waitFor(() => expect(input(`edit-millName-${millId}`)).toBeInTheDocument())
-  return input(`edit-millName-${millId}`).closest('tr') as HTMLElement
+const openEditPanel = (millName: string) => {
+  const editButton = within(rowFor(millName)).getByRole('button', { name: /^Edit/ })
+  // A click moves focus in a browser, but not here.
+  editButton.focus()
+  fireEvent.click(editButton)
 }
+
+/** The message in the panel or dialog that says why the API refused an action. */
+const findRefusal = async (title: string): Promise<HTMLElement> => {
+  const refusal = (await screen.findByText(title)).closest<HTMLElement>('[role="alert"]')
+  if (!refusal) throw new Error(`"${title}" is not announced`)
+  return refusal
+}
+
+const openDeleteDialog = (millName: string) =>
+  fireEvent.click(within(rowFor(millName)).getByRole('button', { name: /^Delete/ }))
+
+const confirmDelete = () =>
+  fireEvent.click(
+    within(screen.getByRole('dialog', { name: /delete this mill/ })).getByRole('button', {
+      name: 'Delete',
+    }),
+  )
+
+const exportAs = (formatName: string) => {
+  fireEvent.click(screen.getByRole('button', { name: 'Export table' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: `Export as ${formatName}` }))
+}
+
+const changedElsewhere: MillModel = { ...millA, millName: 'Changed Elsewhere', revisionCount: 2 }
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -330,43 +332,60 @@ describe('MillsPage', () => {
     expect(within(table()).queryByText('Alpha Mill')).not.toBeInTheDocument()
   })
 
-  it('adds a mill with an open expiry date', async () => {
+  it('adds a mill with an open expiry date and says so', async () => {
     await renderPage()
-    await openAddRow()
-    const saveButton = screen.getByRole('button', { name: 'Save New Row' })
-    expect(saveButton).toBeDisabled()
+    openAddPanel()
+    expect(within(panel('Add mill')).getByText('Required fields')).toBeInTheDocument()
+    fillNewMill()
+    save()
 
-    fillAddRow()
-    expect(saveButton).toBeEnabled()
-    fireEvent.click(saveButton)
-
-    await waitFor(() =>
-      expect(createMill).toHaveBeenCalledWith({
-        millNumber: 300,
-        millName: 'Gamma Mill',
-        ispSellPriceZoneCode: 'Z1',
-        clientNumber: 'C300',
-        clientLocnCode: '03',
-        effectiveDate: '2024-05-01',
-        expiryDate: '9999-12-31',
-        comments: 'new mill',
-      }),
-    )
+    expect(await screen.findByText('Mill 300 added.')).toBeInTheDocument()
+    expect(createMill).toHaveBeenCalledExactlyOnceWith({
+      millNumber: 300,
+      millName: 'Gamma Mill',
+      ispSellPriceZoneCode: 'Z1',
+      clientNumber: 'C300',
+      clientLocnCode: '03',
+      effectiveDate: '2024-05-01',
+      expiryDate: '9999-12-31',
+      comments: 'new mill',
+    })
     expect(addMillVersion).not.toHaveBeenCalled()
-    expect(notifySuccess).toHaveBeenCalledWith('Mill added')
-    await waitFor(() => expect(screen.queryByLabelText(/Mill Number/)).not.toBeInTheDocument())
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
+  })
+
+  it('names every empty required field and goes to the first', async () => {
+    await renderPage()
+    openAddPanel()
+    save()
+
+    for (const name of [
+      'Mill number',
+      'Mill name',
+      'Client number',
+      'Client location',
+      'Effective date',
+      'Comments',
+    ]) {
+      expect(field(name)).toBeRequired()
+      expect(field(name)).toBeInvalid()
+      expect(screen.getByText(`${name} is required.`)).toBeInTheDocument()
+    }
+    expect(field('Expiry date')).not.toBeRequired()
+    expect(field('Expiry date')).toBeValid()
+    expect(field('Mill number')).toHaveFocus()
+    expect(createMill).not.toHaveBeenCalled()
   })
 
   it('accepts only digits in the new mill number', async () => {
     await renderPage()
-    await openAddRow()
+    openAddPanel()
 
-    fireEvent.change(input('new-mill-number'), { target: { value: '12a3' } })
-    expect(input('new-mill-number').value).toBe('123')
-    fireEvent.change(input('new-mill-number'), { target: { value: '12345678901' } })
-    expect(input('new-mill-number').value).toBe('123')
-    fireEvent.change(input('new-mill-number'), { target: { value: '' } })
-    expect(input('new-mill-number').value).toBe('')
+    type('Mill number', '12a3')
+    expect(field('Mill number')).toHaveValue('123')
+    expect(field('Mill number')).toHaveAttribute('maxlength', '10')
+    expect(field('Mill name')).toHaveAttribute('maxlength', '100')
+    expect(field('Client location')).toHaveAttribute('maxlength', '2')
   })
 
   it('shows and pins an added mill while a search is active', async () => {
@@ -378,12 +397,14 @@ describe('MillsPage', () => {
       { ...millA, millId: 3, millNumber: 300, millName: 'Gamma Mill' },
     ])
 
-    await openAddRow()
-    fillAddRow()
-    fireEvent.click(screen.getByRole('button', { name: 'Save New Row' }))
+    openAddPanel()
+    fillNewMill()
+    save()
 
     await within(table()).findByText('Gamma Mill')
-    expect(within(table()).getAllByRole('row')[1]).toHaveTextContent('Gamma Mill')
+    await waitFor(() =>
+      expect(within(table()).getAllByRole('row')[1]).toHaveTextContent('Gamma Mill'),
+    )
     // sorting afterwards unpins the new row
     fireEvent.click(within(table()).getByRole('button', { name: /Mill Name/ }))
     await waitFor(() =>
@@ -395,30 +416,29 @@ describe('MillsPage', () => {
     // Someone else added mill 300 after this page loaded.
     vi.mocked(createMill).mockRejectedValue(new ApiError(400, 'Mill number 300 already exists.'))
     await renderPage()
-    await openAddRow()
-    fillAddRow({ millNumber: '300' })
-    fireEvent.click(screen.getByRole('button', { name: 'Save New Row' }))
+    openAddPanel()
+    fillNewMill()
+    save()
 
-    expect(await screen.findByText('Mill number 300 already exists.')).toBeInTheDocument()
-    expect(screen.getByText('Unable to add mill')).toBeInTheDocument()
+    const refusal = await findRefusal('Mill not saved')
+    expect(refusal).toHaveTextContent('Mill number 300 already exists.')
+    expect(field('Mill name')).toHaveValue('Gamma Mill')
 
     fireEvent.click(screen.getByLabelText('New version of an existing mill number'))
-    fireEvent.click(screen.getByRole('button', { name: 'Save New Row' }))
+    save()
 
-    await waitFor(() =>
-      expect(addMillVersion).toHaveBeenCalledWith(
-        expect.objectContaining({ millNumber: 300, millName: 'Gamma Mill' }),
-      ),
+    expect(await screen.findByText('New version of mill 300 added.')).toBeInTheDocument()
+    expect(addMillVersion).toHaveBeenCalledWith(
+      expect.objectContaining({ millNumber: 300, millName: 'Gamma Mill' }),
     )
   })
 
-  it('adds a mill with no expiry after the picked one is cleared', async () => {
+  it('adds a mill with no expiry after the entered one is cleared', async () => {
     await renderPage()
-    await openAddRow()
-    fillAddRow({ expiryDate: '2035-12-31' })
-    const box = document.querySelector('.add-line-item-box') as HTMLElement
-    fireEvent.change(within(box).getAllByTestId('mock-datepicker')[1], { target: { value: '' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save New Row' }))
+    openAddPanel()
+    fillNewMill({ expiryDate: '2035-12-31' })
+    typeDate('Expiry date', '')
+    save()
 
     await waitFor(() =>
       expect(createMill).toHaveBeenCalledWith(
@@ -435,273 +455,324 @@ describe('MillsPage', () => {
       millB,
       { ...millA, millId: 4, clientNumber: 'C999', effectiveDate: '2030-01-01' },
     ])
-    await openAddRow()
+    openAddPanel()
     fireEvent.click(screen.getByLabelText('New version of an existing mill number'))
-    fillAddRow({
+    fillNewMill({
       millNumber: '100',
       millName: 'Alpha Mill',
       clientNumber: 'C999',
       effectiveDate: '2030-01-01',
       expiryDate: '2035-12-31',
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Save New Row' }))
+    save()
 
-    await waitFor(() =>
-      expect(addMillVersion).toHaveBeenCalledWith(
-        expect.objectContaining({
-          millNumber: 100,
-          millName: 'Alpha Mill',
-          clientNumber: 'C999',
-          effectiveDate: '2030-01-01',
-          expiryDate: '2035-12-31',
-        }),
-      ),
+    expect(await screen.findByText('New version of mill 100 added.')).toBeInTheDocument()
+    expect(addMillVersion).toHaveBeenCalledWith(
+      expect.objectContaining({
+        millNumber: 100,
+        millName: 'Alpha Mill',
+        clientNumber: 'C999',
+        effectiveDate: '2030-01-01',
+        expiryDate: '2035-12-31',
+      }),
     )
     expect(createMill).not.toHaveBeenCalled()
-    expect(notifySuccess).toHaveBeenCalledWith('Mill version added')
     // the new version is pinned by its own ID, not by the number it shares
     await waitFor(() => expect(within(table()).getAllByRole('row')[1]).toHaveTextContent('C999'))
   })
 
-  it('refuses a new mill that expires before it takes effect', async () => {
+  it('refuses a duplicate name and dates out of order beside their fields', async () => {
     await renderPage()
-    await openAddRow()
-    fillAddRow({ effectiveDate: '2024-05-01', expiryDate: '2024-04-30' })
-    fireEvent.click(screen.getByRole('button', { name: 'Save New Row' }))
+    openAddPanel()
+    fillNewMill({
+      millName: 'beta mill',
+      effectiveDate: '2024-05-01',
+      expiryDate: '2024-04-30',
+    })
+    save()
 
-    expect(
-      await screen.findByText('Effective date cannot be after expiry date.'),
-    ).toBeInTheDocument()
+    expect(field('Mill name')).toHaveAccessibleDescription(
+      'A record with this mill name already exists.',
+    )
+    expect(field('Mill name')).toHaveFocus()
+    expect(field('Effective date')).toBeInvalid()
+    expect(screen.getByText('Effective date cannot be after expiry date.')).toBeInTheDocument()
     expect(createMill).not.toHaveBeenCalled()
   })
 
-  it('refuses a duplicate mill name, and Clear empties the new row', async () => {
+  it('hides technical text when saving fails, and keeps what was entered', async () => {
+    vi.mocked(createMill).mockRejectedValue(new ApiError(500, 'Failed to save mill. (HTTP 500)'))
     await renderPage()
-    await openAddRow()
-    fillAddRow({ millName: 'beta mill' })
-    fireEvent.click(screen.getByRole('button', { name: 'Save New Row' }))
+    openAddPanel()
+    fillNewMill()
+    save()
 
-    expect(
-      await screen.findByText('A record with this mill name already exists.'),
-    ).toBeInTheDocument()
-    expect(createMill).not.toHaveBeenCalled()
+    expect(await findRefusal('Mill not saved')).toHaveTextContent(GENERAL_FAILURE_MESSAGE)
+    expect(screen.queryByText(/HTTP 500/)).not.toBeInTheDocument()
+    expect(field('Mill name')).toHaveValue('Gamma Mill')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
-    await waitFor(() =>
-      expect(
-        screen.queryByText('A record with this mill name already exists.'),
-      ).not.toBeInTheDocument(),
-    )
-    expect(input('new-mill-name').value).toBe('')
+    // the next attempt replaces the message
+    vi.mocked(createMill).mockResolvedValue({ ...millA, millId: 3, millNumber: 300 })
+    save()
+    expect(await screen.findByText('Mill 300 added.')).toBeInTheDocument()
+    expect(screen.queryByText(GENERAL_FAILURE_MESSAGE)).not.toBeInTheDocument()
   })
 
-  it('shows the API reason when adding fails', async () => {
-    vi.mocked(createMill).mockRejectedValue(new Error('Invalid Client Location Code: 03'))
+  it('reports an added mill as added even when the table cannot be reloaded', async () => {
     await renderPage()
-    await openAddRow()
-    fillAddRow()
-    fireEvent.click(screen.getByRole('button', { name: 'Save New Row' }))
+    vi.mocked(getMills).mockRejectedValue(new Error('offline'))
+    openAddPanel()
+    fillNewMill()
+    save()
 
-    expect(await screen.findByText('Invalid Client Location Code: 03')).toBeInTheDocument()
-    expect(screen.getByText('Unable to add mill')).toBeInTheDocument()
+    expect(await screen.findByText('Mill 300 added.')).toBeInTheDocument()
+    expect(screen.getByText(/table may be out of date/)).toBeInTheDocument()
   })
 
-  it('edits a mill and saves the changes', async () => {
+  it('edits a mill and says so', async () => {
     await renderPage()
     await searchAll()
-    const row = await editMill('Alpha Mill', 1)
+    openEditPanel('Alpha Mill')
 
-    fireEvent.change(input('edit-millName-1'), { target: { value: 'Zed Mill' } })
-    fireEvent.change(input('edit-comments-1'), { target: { value: 'updated comment' } })
-    fireEvent.click(within(screen.getByTestId('edit-zone-1')).getByText('Z2'))
-    fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
+    expect(panel('Edit mill 100')).toBeInTheDocument()
+    expect(field('Mill number')).toHaveAttribute('readonly')
+    expect(field('Mill name')).toHaveFocus()
+    expect(field('Comments')).not.toBeRequired()
+    type('Mill name', 'Zed Mill')
+    type('Comments', 'updated comment')
+    chooseZone('Z2 - Zone Two')
+    save()
 
+    expect(await screen.findByText('Mill 100 saved.')).toBeInTheDocument()
+    expect(updateMill).toHaveBeenCalledExactlyOnceWith(1, {
+      millName: 'Zed Mill',
+      ispSellPriceZoneCode: 'Z2',
+      clientNumber: 'C100',
+      clientLocnCode: '01',
+      comments: 'updated comment',
+      effectiveDate: '2020-01-01',
+      expiryDate: '9999-12-31',
+      revisionCount: 1,
+    })
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
     await waitFor(() =>
-      expect(updateMill).toHaveBeenCalledWith(1, {
-        millName: 'Zed Mill',
-        ispSellPriceZoneCode: 'Z2',
-        clientNumber: 'C100',
-        clientLocnCode: '01',
-        comments: 'updated comment',
-        effectiveDate: '2020-01-01',
-        expiryDate: '9999-12-31',
-        revisionCount: 1,
-      }),
-    )
-    expect(notifySuccess).toHaveBeenCalledWith('Mill saved')
-    await waitFor(() => expect(input('edit-millName-1')).toBeNull())
-  })
-
-  it('sends the revision from when Edit was pressed, even after the mills reload', async () => {
-    await renderPage()
-    await searchAll()
-    const alphaRow = await editMill('Alpha Mill', 1)
-    const betaRow = await editMill('Beta Mill', 2)
-
-    // Saving Beta reloads the mills, and Alpha has meanwhile been changed by someone else.
-    vi.mocked(getMills).mockResolvedValue([{ ...millA, revisionCount: 2 }, millB])
-    fireEvent.click(within(betaRow).getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(getMills).toHaveBeenCalledTimes(2))
-    await waitFor(() => expect(input('edit-millName-2')).toBeNull())
-
-    fireEvent.click(within(alphaRow).getByRole('button', { name: 'Save' }))
-    await waitFor(() =>
-      expect(updateMill).toHaveBeenLastCalledWith(1, expect.objectContaining({ revisionCount: 1 })),
+      expect(within(rowFor('Alpha Mill')).getByRole('button', { name: /^Edit/ })).toHaveFocus(),
     )
   })
 
-  it('edits a mill without comments', async () => {
+  it('sends a mill without comments back without any', async () => {
     await renderPage()
     await searchAll()
-    await editMill('Beta Mill', 2)
+    openEditPanel('Beta Mill')
+    expect(field('Comments')).toHaveValue('')
+    save()
 
-    expect(input('edit-comments-2').value).toBe('')
-    expect(input('edit-millName-2')).toHaveAttribute('maxlength', '100')
-    expect(input('edit-clientLocnCode-2')).toHaveAttribute('maxlength', '2')
+    await waitFor(() =>
+      expect(updateMill).toHaveBeenCalledWith(2, expect.objectContaining({ comments: null })),
+    )
   })
 
-  it('refuses to rename a mill to an existing name', async () => {
+  it('refuses to empty a date or to take the name of another mill', async () => {
     await renderPage()
     await searchAll()
-    const row = await editMill('Alpha Mill', 1)
+    openEditPanel('Alpha Mill')
+    type('Mill name', 'Beta Mill')
+    typeDate('Expiry date', '')
+    save()
 
-    fireEvent.change(input('edit-millName-1'), { target: { value: 'Beta Mill' } })
-    fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
-
-    expect(
-      await screen.findByText('A record with this mill name already exists.'),
-    ).toBeInTheDocument()
-    expect(screen.getByText('Unable to save changes (Mill 100)')).toBeInTheDocument()
+    expect(screen.getByText('A record with this mill name already exists.')).toBeInTheDocument()
+    expect(screen.getByText('Expiry date is required.')).toBeInTheDocument()
     expect(updateMill).not.toHaveBeenCalled()
-    // the row stays in edit mode with what was typed
-    expect(input('edit-millName-1').value).toBe('Beta Mill')
+    expect(field('Mill name')).toHaveValue('Beta Mill')
   })
 
-  it('refuses an effective date after the expiry date', async () => {
-    await renderPage()
-    await searchAll()
-    const row = await editMill('Alpha Mill', 1)
-
-    const [effective, expiry] = within(row).getAllByTestId('mock-datepicker')
-    fireEvent.change(effective, { target: { value: '2030-05-01' } })
-    fireEvent.change(expiry, { target: { value: '2020-01-01' } })
-    fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
-
-    expect(
-      await screen.findByText('Effective date cannot be after expiry date.'),
-    ).toBeInTheDocument()
-    expect(updateMill).not.toHaveBeenCalled()
-  })
-
-  it('shows the API reason when saving an edit fails, and the banner can be dismissed', async () => {
-    vi.mocked(updateMill).mockRejectedValue(new Error('Failed to save mill. (HTTP 500)'))
-    await renderPage()
-    await searchAll()
-    const row = await editMill('Alpha Mill', 1)
-
-    fireEvent.change(input('edit-millName-1'), { target: { value: 'Renamed Mill' } })
-    fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
-
-    expect(await screen.findByText('Failed to save mill. (HTTP 500)')).toBeInTheDocument()
-    const banner = screen
-      .getByText('Unable to save changes (Mill 100)')
-      .closest('.cds--inline-notification') as HTMLElement
-    fireEvent.click(within(banner).getByRole('button', { name: /close/i }))
-    await waitFor(() =>
-      expect(screen.queryByText('Unable to save changes (Mill 100)')).not.toBeInTheDocument(),
-    )
-  })
-
-  it('ends a stale edit and shows the current values with the reason', async () => {
-    vi.mocked(updateMill).mockRejectedValue(
+  it('tells the user to reload a mill someone else changed, then edits its current values', async () => {
+    vi.mocked(updateMill).mockRejectedValueOnce(
       new ApiError(409, 'Mill 100 was changed by BJONES after you opened it.'),
     )
     await renderPage()
     await searchAll()
-    const row = await editMill('Alpha Mill', 1)
-    vi.mocked(getMills).mockResolvedValue([
-      { ...millA, millName: 'Changed Elsewhere', revisionCount: 2 },
-      millB,
-    ])
+    openEditPanel('Alpha Mill')
+    vi.mocked(getMills).mockResolvedValue([changedElsewhere, millB])
+    type('Mill name', 'My Edit')
+    save()
 
-    fireEvent.change(input('edit-millName-1'), { target: { value: 'My Edit' } })
-    fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
+    const refusal = await findRefusal('This mill has changed')
+    expect(refusal).toHaveTextContent('Mill 100 was changed by BJONES after you opened it.')
+    expect(refusal).toHaveTextContent(/Reload the mill/)
+    // what was entered stays in view to copy from, and the table shows the current values
+    expect(field('Mill name')).toHaveValue('My Edit')
+    expect(await within(table()).findByText('Changed Elsewhere')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save mill' })).not.toBeInTheDocument()
 
-    expect(
-      await screen.findByText('Mill 100 was changed by BJONES after you opened it.'),
-    ).toBeInTheDocument()
-    await within(table()).findByText('Changed Elsewhere')
-    expect(input('edit-millName-1')).toBeNull()
-    expect(notifySuccess).not.toHaveBeenCalledWith('Mill saved')
+    fireEvent.click(screen.getByRole('button', { name: 'Reload mill' }))
+    expect(field('Mill name')).toHaveValue('Changed Elsewhere')
+    expect(field('Mill name')).toHaveFocus()
+    expect(screen.queryByText('This mill has changed')).not.toBeInTheDocument()
+
+    type('Mill name', 'My Edit')
+    save()
+    await waitFor(() =>
+      expect(updateMill).toHaveBeenLastCalledWith(
+        1,
+        expect.objectContaining({ millName: 'My Edit', revisionCount: 2 }),
+      ),
+    )
   })
 
-  it('deletes a mill after confirmation', async () => {
+  it('closes the edit of a mill someone else deleted, and says why', async () => {
+    vi.mocked(updateMill).mockRejectedValue(
+      new ApiError(409, 'The mill you edited (ID 1) no longer exists.'),
+    )
     await renderPage()
     await searchAll()
+    openEditPanel('Alpha Mill')
     vi.mocked(getMills).mockResolvedValue([millB])
+    save()
 
-    fireEvent.click(within(rowFor('Alpha Mill')).getByRole('button', { name: 'Delete' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Yes' }))
-
-    await waitFor(() => expect(deleteMill).toHaveBeenCalledWith(1, 1))
-    expect(notifySuccess).toHaveBeenCalledWith('Mill deleted')
+    expect(await screen.findByText('Unable to save mill 100')).toBeInTheDocument()
+    expect(screen.getByText('The mill you edited (ID 1) no longer exists.')).toBeInTheDocument()
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
     await waitFor(() => expect(within(table()).queryByText('Alpha Mill')).not.toBeInTheDocument())
   })
 
-  it('shows why a delete failed', async () => {
-    vi.mocked(deleteMill).mockRejectedValue(new Error('ORA-02292: child record found'))
+  it('keeps the edit open when a refused edit cannot reload the mills', async () => {
+    vi.mocked(updateMill).mockRejectedValue(new ApiError(409, 'Mill 100 was changed.'))
     await renderPage()
     await searchAll()
+    openEditPanel('Alpha Mill')
+    vi.mocked(getMills).mockRejectedValue(new Error('offline'))
+    save()
 
-    fireEvent.click(within(rowFor('Alpha Mill')).getByRole('button', { name: 'Delete' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Yes' }))
-
-    expect(await screen.findByText('ORA-02292: child record found')).toBeInTheDocument()
-    expect(screen.getByText('Unable to delete mill (Mill 100)')).toBeInTheDocument()
+    expect(await findRefusal('Mill not saved')).toHaveTextContent('Mill 100 was changed.')
+    expect(screen.getByRole('button', { name: 'Save mill' })).toBeInTheDocument()
   })
 
-  it('shows the current values when the mill changed before the delete', async () => {
-    vi.mocked(deleteMill).mockRejectedValue(
-      new ApiError(409, 'Mill 100 was changed by BJONES after you opened it.'),
-    )
+  it('asks before closing an editor with changes, and not without', async () => {
     await renderPage()
     await searchAll()
-    vi.mocked(getMills).mockResolvedValue([
-      { ...millA, millName: 'Changed Elsewhere', revisionCount: 2 },
-      millB,
-    ])
+    openEditPanel('Alpha Mill')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
 
-    fireEvent.click(within(rowFor('Alpha Mill')).getByRole('button', { name: 'Delete' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Yes' }))
+    openEditPanel('Alpha Mill')
+    type('Mill name', 'Half typed')
+    fireEvent.click(within(panel('Edit mill 100')).getByRole('button', { name: 'Close' }))
+    const prompt = screen.getByRole('dialog', { name: 'Discard changes?' })
+    fireEvent.click(within(prompt).getByRole('button', { name: 'Keep editing' }))
+    expect(field('Mill name')).toHaveValue('Half typed')
 
-    expect(
-      await screen.findByText('Mill 100 was changed by BJONES after you opened it.'),
-    ).toBeInTheDocument()
-    await within(table()).findByText('Changed Elsewhere')
-    expect(notifySuccess).not.toHaveBeenCalledWith('Mill deleted')
+    fireEvent.keyDown(field('Mill name'), { key: 'Escape' })
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
+    expect(updateMill).not.toHaveBeenCalled()
+    // the next edit starts from the saved values
+    openEditPanel('Alpha Mill')
+    expect(field('Mill name')).toHaveValue('Alpha Mill')
   })
 
-  it('exports the table', async () => {
+  it('counts the choice of a new version as a change', async () => {
+    await renderPage()
+    openAddPanel()
+    fireEvent.click(screen.getByLabelText('New version of an existing mill number'))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(screen.getByRole('dialog', { name: 'Discard changes?' })).toBeInTheDocument()
+  })
+
+  it('names the mill before deleting it, and cancelling leaves it alone', async () => {
+    await renderPage()
+    await searchAll()
+    openDeleteDialog('Alpha Mill')
+
+    const dialog = screen.getByRole('dialog', {
+      name: 'Are you sure you want to delete this mill?',
+    })
+    expect(dialog).toHaveTextContent('Mill 100 (Alpha Mill), in effect from Jan 1, 2020')
+    expect(dialog).toHaveTextContent('This action cannot be undone.')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+
+    expect(screen.queryByRole('dialog', { name: /delete this mill/ })).not.toBeInTheDocument()
+    expect(deleteMill).not.toHaveBeenCalled()
+    expect(within(table()).getByText('Alpha Mill')).toBeInTheDocument()
+  })
+
+  it('deletes a mill after confirmation and moves focus to the result', async () => {
+    await renderPage()
+    await searchAll()
+    vi.mocked(getMills).mockResolvedValue([millB])
+    within(rowFor('Alpha Mill'))
+      .getByRole('button', { name: /^Delete/ })
+      .focus()
+    openDeleteDialog('Alpha Mill')
+    confirmDelete()
+
+    expect(await screen.findByText('Mill 100 deleted.')).toBeInTheDocument()
+    expect(deleteMill).toHaveBeenCalledExactlyOnceWith(1, 1)
+    await waitFor(() => expect(within(table()).queryByText('Alpha Mill')).not.toBeInTheDocument())
+    await waitFor(() => expect(document.querySelector('.isp-page-notifications')).toHaveFocus())
+  })
+
+  it.each([
+    [
+      'a mill with reports',
+      new ApiError(400, 'ORA-02292: integrity constraint (THE.MREP_MILL_FK) violated'),
+      'This mill has sales summary reports, so it cannot be deleted.',
+    ],
+    ['a server error', new ApiError(500, 'Failed (HTTP 500)'), GENERAL_FAILURE_MESSAGE],
+  ])('keeps the dialog open with the reason for %s', async (_case, error, message) => {
+    vi.mocked(deleteMill).mockRejectedValue(error)
+    await renderPage()
+    await searchAll()
+    openDeleteDialog('Alpha Mill')
+    confirmDelete()
+
+    const refusal = await findRefusal('Mill not deleted')
+    expect(refusal).toHaveTextContent(message)
+    expect(screen.getByRole('dialog', { name: /delete this mill/ })).toContainElement(refusal)
+  })
+
+  it.each([
+    [409, 'Mill 100 was changed by BJONES after you opened it.'],
+    [404, 'It no longer exists.'],
+  ])('shows the current mills when a delete answers %i', async (status, reason) => {
+    vi.mocked(deleteMill).mockRejectedValue(new ApiError(status, reason))
+    await renderPage()
+    await searchAll()
+    vi.mocked(getMills).mockResolvedValue([changedElsewhere, millB])
+    openDeleteDialog('Alpha Mill')
+    confirmDelete()
+
+    expect(await screen.findByText('Unable to delete mill 100')).toBeInTheDocument()
+    expect(screen.getByText(reason)).toBeInTheDocument()
+    expect(await within(table()).findByText('Changed Elsewhere')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: /delete this mill/ })).not.toBeInTheDocument()
+  })
+
+  it('exports the table, and starting another action clears a failure', async () => {
     await renderPage()
     await searchAll()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Export to CSV' }))
-    await waitFor(() => expect(exportMills).toHaveBeenCalledWith('csv'))
+    exportAs('CSV')
     await waitFor(() => expect(notifySuccess).toHaveBeenCalledWith('Mill table exported to CSV'))
+    expect(exportMills).toHaveBeenCalledWith('csv')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Export to PDF' }))
-    await waitFor(() => expect(exportMills).toHaveBeenCalledWith('pdf'))
+    vi.mocked(exportMills).mockRejectedValue(new ApiError(500, 'failed with HTTP 500'))
+    exportAs('PDF')
+    expect(await screen.findByText('Unable to export the mills to PDF')).toBeInTheDocument()
+
+    openAddPanel()
+    expect(screen.queryByText('Unable to export the mills to PDF')).not.toBeInTheDocument()
   })
 
-  it('reports a failed export', async () => {
-    vi.mocked(exportMills).mockRejectedValue(new Error('boom'))
-    await renderPage()
-    await searchAll()
+  it('lets the user dismiss a result', async () => {
+    vi.mocked(getMills).mockRejectedValue(new Error('nope'))
+    renderWithProviders(<MillsPage />, { auth: admin })
+    await screen.findByText('Unable to load mills')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Export to PDF' }))
+    fireEvent.click(screen.getByRole('button', { name: 'close notification' }))
 
-    expect(await screen.findByText('Failed to export the mill table as PDF.')).toBeInTheDocument()
-    expect(screen.getByText('Unable to export')).toBeInTheDocument()
+    expect(screen.queryByText('Unable to load mills')).not.toBeInTheDocument()
   })
 
   it('offers no changes to approvers', async () => {
@@ -709,13 +780,10 @@ describe('MillsPage', () => {
       authValue({ status: 'signed-in', user: approver, hasAnyRole: true, isAdmin: false }),
     )
 
-    expect(screen.queryByRole('button', { name: 'Add New Row' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add mill' })).not.toBeInTheDocument()
     await searchAll()
     expect(
-      within(rowFor('Alpha Mill')).queryByRole('button', { name: 'Edit' }),
-    ).not.toBeInTheDocument()
-    expect(
-      within(rowFor('Alpha Mill')).queryByRole('button', { name: 'Delete' }),
+      within(table()).queryByRole('button', { name: /^(Edit|Delete)/ }),
     ).not.toBeInTheDocument()
   })
 })

@@ -60,9 +60,9 @@ because deployments already refuse an issuer from another environment.
 | `src/pages/` | One folder per page; `NotPorted` stands in for pages still to port |
 | `src/components/Layout.tsx` | Carbon header, side navigation, theme toggle, logout and action toasts |
 | `src/components/common/` | Components shared by the maintenance pages (`ReusableDataTable`, `MultiSelectWithTags`, `PageNotifications`...) |
-| `src/context/notification/` | Toasts confirming completed actions (`useNotifications().notifySuccess`) |
+| `src/context/notification/` | Toasts for actions that leave the page as it was, such as exports (`useNotifications().notifySuccess`) |
 | `src/hooks/`, `src/utils/` | Shared hooks and helpers |
-| `src/scss/` | Global styles; `_forms.scss` holds the shared "Add New Row" layout |
+| `src/scss/` | Global styles; `_forms.scss` holds the styles of the forms in side panels |
 
 To port a page, add it under `src/pages/` and register it in `PAGES` in `src/routes/AppRoutes.tsx`
 under its navigation path, imported with `lazy()` so it loads as its own chunk; it then replaces
@@ -70,3 +70,13 @@ the `NotPorted` placeholder. `src/pages/Mills` is the
 worked example: its API client calls `apiFetch`, `useAuth().isAdmin` replaces the CGI rebuild's
 `canWrite`, and styles use Carbon tokens so both themes work. Port a shared component from the CGI
 rebuild's `src/components/common` with its tests when the first page needs it.
+
+Maintenance pages share one way of working, which `src/pages/Mills` shows:
+
+- `DetailSidePanel` holds the form to add or edit a record, with `RequiredFieldsLegend` above its
+  fields and `RequiredLabel` on each required one. A refused field shows its message and takes focus.
+- `PageNotifications`, under the page title, says what was saved or deleted. A refused save is
+  explained in the panel and a refused delete in its dialog, both with `AppNotification`.
+  `failureMessageFor` keeps technical text out of these messages.
+- `ConfirmationModal` names the record before it is deleted.
+- `useDiscardChangesPrompt` asks before unsaved changes are lost.
