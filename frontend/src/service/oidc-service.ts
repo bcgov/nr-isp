@@ -1,4 +1,6 @@
 import { ErrorResponse, UserManager, WebStorageStateStore, type User } from 'oidc-client-ts'
+import { rememberSignIn } from '@/context/auth/session-events'
+import type { LoginProvider } from '@/context/auth/types'
 import { env } from '@/env'
 
 export const AUTH_CALLBACK_PATH = '/authCallback'
@@ -80,29 +82,18 @@ export const getOidcUser = async ({
   }
 }
 
-// Startup discards a session whose refresh token is missing or rejected. Other failures keep it so
-// a reload can still recover the session.
-export const restoreOidcUser = async (): Promise<User | null> => {
-  try {
-    return await getOidcUser()
-  } catch (error) {
-    if (isSessionEnded(error)) {
-      await getUserManager()
-        .removeUser()
-        .catch(() => undefined)
-    }
-    return null
-  }
-}
+// The hint sends the user straight to the chosen provider instead of SSO's own provider list. The
+// API accepts Business BCeID only as bceidbusiness, so that hint is fixed.
+const identityProviderHint = (provider: LoginProvider): string =>
+  provider === 'business-bceid' ? 'bceidbusiness' : env.VITE_OIDC_IDIR_HINT?.trim() || 'azureidir'
 
-/** ISP is a staff application: sign-in goes straight to IDIR. */
-export const startOidcLogin = async (): Promise<void> => {
+export const startOidcLogin = async (provider: LoginProvider): Promise<void> => {
   if (!isOidcConfigured()) throw new Error('ISP login is not configured.')
   await renewal?.catch(() => null)
   signedOut = false
   logout = undefined
   await getUserManager().signinRedirect({
-    extraQueryParams: { kc_idp_hint: env.VITE_OIDC_IDIR_HINT?.trim() || 'azureidir' },
+    extraQueryParams: { kc_idp_hint: identityProviderHint(provider) },
   })
 }
 
@@ -111,6 +102,8 @@ export const completeOidcLogin = (): Promise<User> => {
   if (!callback) {
     const started = generation
     callback = (async () => {
+      // Before the tokens are stored, so they are never kept without it.
+      rememberSignIn()
       const user = await getUserManager().signinRedirectCallback()
       if (started !== generation || signedOut) {
         await getUserManager().removeUser()
@@ -122,8 +115,19 @@ export const completeOidcLogin = (): Promise<User> => {
   return callback
 }
 
+// Production SSO signs Business BCeID (and SiteMinder IDIR) users in through the production
+// SiteMinder; the dev and test realms use the test SiteMinder. Deployments refuse an issuer outside
+// their own environment's realm, so the issuer identifies which one this is.
+const siteMinderLogoffUrl = (issuer: string): string =>
+  issuer.startsWith('https://loginproxy.gov.bc.ca/')
+    ? 'https://logon7.gov.bc.ca/clp-cgi/logoff.cgi'
+    : 'https://logontest7.gov.bc.ca/clp-cgi/logoff.cgi'
+
 // Built from the configured realm rather than discovered, so sign-out never waits on a network
-// request that can fail.
+// request that can fail. Ending the Keycloak session leaves the SiteMinder session behind it, which
+// would sign the next person to choose that provider in as this user without a password. So the
+// browser logs off at SiteMinder first, and retnow=1 has SiteMinder send it straight on to Keycloak's
+// logout, whether or not the user had a SiteMinder session (Azure IDIR users have none).
 export const buildEndSessionUrl = (idTokenHint?: string): string => {
   const issuer = env.VITE_OIDC_ISSUER_URI?.trim().replace(/\/+$/, '') ?? ''
   const params = new URLSearchParams({
@@ -131,11 +135,15 @@ export const buildEndSessionUrl = (idTokenHint?: string): string => {
     post_logout_redirect_uri: window.location.origin,
   })
   if (idTokenHint) params.set('id_token_hint', idTokenHint)
-  return `${issuer}/protocol/openid-connect/logout?${params}`
+  const keycloakLogoutUrl = `${issuer}/protocol/openid-connect/logout?${params}`
+  const siteMinderParams = new URLSearchParams({ retnow: '1', returl: keycloakLogoutUrl })
+  return `${siteMinderLogoffUrl(issuer)}?${siteMinderParams}`
 }
 
 // Resolves once the browser is navigating away, so a renewal that finishes during sign-out can
-// still discard what it stored before the page unloads.
+// still discard what it stored before the page unloads. Unreadable or unremovable tokens don't stop
+// it: staying would leave the SiteMinder session open for the next person at this browser. Without
+// the hint Keycloak asks the user to confirm.
 export const endOidcSession = (
   navigate: (url: string) => void = (url) => window.location.assign(url),
 ): Promise<void> => {
@@ -143,15 +151,15 @@ export const endOidcSession = (
   signedOut = true
   generation += 1
   logout = (async () => {
+    const user = await getUserManager()
+      .getUser()
+      .catch(() => null)
+    await getUserManager()
+      .removeUser()
+      .catch(() => undefined)
     try {
-      const user = await getUserManager().getUser()
-      const endSessionUrl = buildEndSessionUrl(user?.id_token)
-      await getUserManager().removeUser()
-      navigate(endSessionUrl)
+      navigate(buildEndSessionUrl(user?.id_token))
     } catch (error) {
-      await getUserManager()
-        .removeUser()
-        .catch(() => undefined)
       logout = undefined
       throw error
     }
