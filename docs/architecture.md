@@ -109,7 +109,7 @@ Mill names (`/mills`) is the first ported page and the pattern for the rest.
 | DTOs | Hand-written records in `dto`, with Jakarta validation matching the CGI rebuild's OpenAPI schemas and the column lengths. JSON field names and date formats are unchanged. |
 | Service | `@Service @Profile("oracle")` holding the business rules, `@Transactional`. Rejected input throws `ValidationConstraintViolationException`. |
 | Repository | `@Repository @Profile("oracle")`, `NamedParameterJdbcTemplate`, SQL and row mapping in one class that returns the DTO records; no entities or mappers. |
-| Errors | `ApiExceptionHandler` returns validation failures, business rules and database constraint violations as a 400 with a plain-text message, which the page shows as-is. Anything else keeps Spring Boot's JSON error body. |
+| Errors | `ApiExceptionHandler` returns validation failures, business rules and database constraint violations as a 400, and an edit refused because the record changed since it was read (`StaleRevisionException`) as a 409, each with a plain-text message the page shows as-is. Anything else keeps Spring Boot's JSON error body. |
 | Tests | Repositories run their SQL against H2 in Oracle mode (`db/isp-schema.sql`); services use Mockito; controllers use MockMvc with a mocked service; `MillsEndToEndTest` runs the `oracle` wiring against H2. `SecurityConfigurationTest` owns the role rules. |
 | Frontend | A page under `src/pages`, lazy-loaded from `PAGES` in `AppRoutes.tsx`; an API client in `src/service` built on `apiFetch`; and the CGI rebuild's shared components under `src/components/common`. |
 
@@ -182,7 +182,19 @@ Done:
   CGI rebuild's navigation, with each page a placeholder until ported.
 - Images, OpenShift templates, PR preview, TEST and PROD workflows.
 - Mill names (`/mills`): list, filter, add, edit, delete and CSV/PDF export, with
-  `GET /api/isp-sell-price-zone-codes` for its zone choices. Ported with it: `ReusableDataTable`,
+  `GET /api/isp-sell-price-zone-codes` for its zone choices. A mill number can have several
+  versions, each a `MILL` row with its own `MILL_ID`, owner and effective period.
+  `POST /api/mills` adds a new mill number, `POST /api/mills/{millNumber}/versions` adds a version
+  of an existing one, `PUT /api/mills/{millId}` edits one version and `DELETE /api/mills/{millId}`
+  deletes one. Edits and deletes carry the `revisionCount` they read; a stale one gets a 409 and the
+  page reloads the current values. A new mill number must be from 0 to 9999, the numbers a report
+  file can name; mills already recorded under other numbers can still get new versions.
+  Versions of one number may not share a day, counting both the effective and the expiry date and
+  comparing dates only; this rule is provisional until the business owner confirms it. New
+  `MILL_ID`s are `MILL_SEQ.NEXTVAL * 50`, outside the blocks of 50 that other writers of the table
+  allocate. A delete writes a `DELETE` row to `MILL_AUDIT` in the same transaction, because the
+  `MILL_B_I_U` trigger audits only inserts and updates; a mill with sales summary reports cannot be
+  deleted (`MREP_MILL_FK`). Mills SQL names the `THE` schema. Ported with it: `ReusableDataTable`,
   `MultiSelectWithTags`, `Dropdown`, `PageNotifications`, the toast region and their hooks and
   helpers. Changes from the CGI rebuild: CSV exports quote every text field (a comma in a mill
   name or comment no longer shifts the columns), exports send `Content-Disposition: attachment`
@@ -222,8 +234,9 @@ Still to do:
   `MOF_QUEUES.ESF_STATUS_Q` ("ESF lift and shift"). This needs a second, raw Oracle connection and
   a decision on how one replica consumes the queue.
 - Reference-data caching (Caffeine in the CGI rebuild), starting with the sell price zone codes.
-- Optimistic locking: the CGI rebuild's saves ignore `REVISION_COUNT`, so the last of two
-  concurrent edits wins. The mill names port keeps that behaviour.
+- Optimistic locking on the other maintenance pages: Mills edits and deletes send the
+  `REVISION_COUNT` they read and are refused with a 409 when it is stale; each page ported next needs
+  the same.
 - Session idle timeout, as nr-lexis has.
 - FAM and CSS setup: the ISP client in each SSO environment with IDIR and Business BCeID, the
   staff roles and the forest-client `ISP_SUBMITTER` role in FAM, and redirect URIs for the preview

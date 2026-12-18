@@ -223,7 +223,7 @@ class SecurityConfigurationTest {
                      "clientLocnCode": "01", "effectiveDate": "2020-01-01"}
                     """))
         .andExpect(status().isForbidden());
-    mvc.perform(delete("/api/mills/1").with(adminWithLongUsername))
+    mvc.perform(delete("/api/mills/1?revisionCount=1").with(adminWithLongUsername))
         .andExpect(status().isForbidden());
   }
 
@@ -240,14 +240,14 @@ class SecurityConfigurationTest {
     mvc.perform(post("/api/mills").with(approver())).andExpect(status().isForbidden());
     mvc.perform(put("/api/mills/1").with(approver())).andExpect(status().isForbidden());
     mvc.perform(patch("/api/sales-summary/other").with(approver())).andExpect(status().isForbidden());
-    mvc.perform(delete("/api/mills/1").with(approver())).andExpect(status().isForbidden());
+    mvc.perform(delete("/api/mills/1?revisionCount=1").with(approver())).andExpect(status().isForbidden());
   }
 
   @Test
   void administratorsMaintainReferenceData() throws Exception {
     mvc.perform(post("/api/mills").with(admin())).andExpect(passesSecurity());
     mvc.perform(put("/api/mills/1").with(admin())).andExpect(passesSecurity());
-    mvc.perform(delete("/api/mills/1").with(admin())).andExpect(passesSecurity());
+    mvc.perform(delete("/api/mills/1?revisionCount=1").with(admin())).andExpect(passesSecurity());
   }
 
   @Test
