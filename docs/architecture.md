@@ -50,9 +50,11 @@ that was on another site compares it on return with the value it signed in under
 session from before the sign-out. A page kept for the browser's back button is hidden and reloads
 when restored, so nothing of the previous user stays on screen. API responses are `no-store`.
 
-The frontend shows pages by kind of user: staff (any staff role) get the side navigation, a
-submitter (forest clients and no staff role) gets a home page listing its clients, and anyone else
-gets the no-access page with a log-out button. The API stays the boundary.
+The frontend shows pages by kind of user: staff (any staff role) get the staff pages, a submitter
+(forest clients and no staff role) gets a home page listing its clients and the mill report upload
+page, and anyone else gets the no-access page with a log-out button. Each kind of user has its own
+side navigation, and a link to the other kind's page leads to the user's own home. The API stays the
+boundary.
 
 The backend accepts a token only when all of these hold:
 
@@ -142,6 +144,13 @@ for and whether the user may report for it:
 - A missing or empty file is a 400. The server stops reading an upload at
   `isp.mill-report-xml.max-file-size` (a 413 naming the limit); the proxy allows that plus 64 KiB
   for the multipart framing. Without a schema bundle or the database the preview answers 503.
+
+The upload page (`/upload-mill-reports`) sends the chosen files to that endpoint one at a time, one
+file per request, and shows each result as it returns. It refuses a file that is not `.xml`, is
+empty or is over 1 MiB without sending it; keep its limit (`MAX_FILE_BYTES` in
+`pages/UploadMillReports/uploads.ts`) equal to the backend's. Blocking errors and staff-review flags
+are listed apart. Files and results are held in memory only: removing or replacing a file, leaving
+the page or a change of account cancels the request and drops the result.
 
 The month-end, date-only and location rules are provisional until the business owner confirms them.
 
@@ -251,6 +260,7 @@ Done:
 - React frontend scaffold: IDIR and Business BCeID sign-in, session loading, refresh and expiry,
   sign-out through SiteMinder and SSO, no-access and error pages, a submitter home page, layout and
   the CGI rebuild's navigation for staff, with each staff page a placeholder until ported.
+- Mill report upload page for submitters, which checks files through the preview endpoint.
 - Images, OpenShift templates, PR preview, TEST and PROD workflows.
 - Mill names (`/mills`): list, filter, add, edit, delete and CSV/PDF export, with
   `GET /api/isp-sell-price-zone-codes` for its zone choices. A mill number can have several
@@ -291,6 +301,6 @@ Still to do:
 - FAM and CSS setup: the ISP client in each SSO environment with IDIR and Business BCeID, the
   staff roles and the forest-client `ISP_SUBMITTER` role in FAM, and redirect URIs for the preview
   slots, TEST and the PROD vanity host.
-- Submitting a previewed mill report, submission history, and the upload page in the frontend.
+- Submitting a previewed mill report, and submission history.
 - OpenShift namespace and the GitHub Environment settings listed in the [README](../README.md).
 - Functional parity review against the original ISP application.
