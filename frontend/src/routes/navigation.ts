@@ -10,8 +10,8 @@ export type NavigationSection = {
 }
 
 /**
- * The side navigation from the CGI rebuild (bcgov-c/nr-isp). Paths and labels are kept so each page
- * is ported behind its existing path; confirm them against the original ISP during parity review.
+ * The side navigation. Each page is built behind the path listed here; confirm paths and labels
+ * against the original ISP during parity review.
  */
 export const NAVIGATION: NavigationSection[] = [
   {

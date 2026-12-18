@@ -77,7 +77,7 @@ public class SecurityConfiguration {
                 // can learn what access they have.
                 .requestMatchers(HttpMethod.GET, API + "/session/**")
                 .authenticated()
-                // The CGI rebuild meant this rule to be admin-only but never matched its /api prefix.
+                // Admin-only. Without the /api prefix this rule would match nothing.
                 .requestMatchers(API + "/internal/**")
                 .hasAuthority(ISP_ADMIN)
                 .requestMatchers(HttpMethod.GET, API + "/**")
