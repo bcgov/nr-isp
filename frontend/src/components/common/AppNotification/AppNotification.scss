@@ -1,0 +1,15 @@
+.app-notification {
+  // Clears the fixed application header when the page scrolls to the notification.
+  scroll-margin-block-start: 4rem;
+
+  .cds--inline-notification {
+    inline-size: 100%;
+    min-inline-size: 0;
+    max-inline-size: none;
+    margin-block: 0;
+  }
+
+  .cds--inline-notification__subtitle {
+    overflow-wrap: anywhere;
+  }
+}

@@ -68,10 +68,8 @@ describe('PageNotifications', () => {
     expect(onDismiss).toHaveBeenCalledWith('row9')
   })
 
-  it('does not crash when closed without an onDismiss handler', () => {
-    const { container } = render(<PageNotifications errors={{ row1: 'No handler' }} />)
-    fireEvent.click(screen.getByRole('button', { name: /close/i }))
-    // Carbon's InlineNotification removes itself; the stable container remains
-    expect(container.querySelector('.isp-page-notifications')).toBeInTheDocument()
+  it('offers no close button without an onDismiss handler', () => {
+    render(<PageNotifications errors={{ row1: 'No handler' }} />)
+    expect(screen.queryByRole('button', { name: /close/i })).not.toBeInTheDocument()
   })
 })
