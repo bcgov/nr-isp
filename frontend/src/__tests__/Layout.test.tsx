@@ -30,12 +30,16 @@ describe('Layout', () => {
 
   it('toggles between light and dark themes', async () => {
     renderLayout()
+    await userEvent.click(screen.getByRole('button', { name: 'My profile' }))
+    const darkTheme = screen.getByRole('switch', { name: 'Dark theme' })
+    expect(darkTheme).not.toBeChecked()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Switch to dark theme' }))
+    await userEvent.click(darkTheme)
+    expect(darkTheme).toBeChecked()
     expect(document.documentElement).toHaveAttribute('data-carbon-theme', 'g100')
     expect(window.localStorage.getItem('isp.ui.theme')).toBe('g100')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Switch to light theme' }))
+    await userEvent.click(darkTheme)
     expect(document.documentElement).toHaveAttribute('data-carbon-theme', 'white')
   })
 

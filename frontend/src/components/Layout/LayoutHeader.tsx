@@ -1,4 +1,4 @@
-import { Asleep, Light, Logout } from '@carbon/icons-react'
+import { Logout } from '@carbon/icons-react'
 import {
   Header,
   HeaderGlobalAction,
@@ -8,10 +8,10 @@ import {
   SkipToContent,
 } from '@carbon/react'
 import { Link } from 'react-router-dom'
+import HeaderProfile from '@/components/Layout/HeaderProfile'
 import { NAVIGATION_ID, NAVIGATION_MENU_BUTTON_ID } from '@/components/Layout/elementIds'
 import type { NavigationMenu } from '@/components/Layout/useNavigationMenu'
 import { useAuth } from '@/context/auth/useAuth'
-import { useTheme } from '@/context/theme/useTheme'
 
 type LayoutHeaderProps = {
   /** Omitted for a user with no side navigation. */
@@ -20,8 +20,6 @@ type LayoutHeaderProps = {
 
 const LayoutHeader = ({ navigationMenu }: LayoutHeaderProps) => {
   const { user, logout } = useAuth()
-  const { theme, toggleTheme } = useTheme()
-  const isDark = theme === 'g100'
 
   return (
     <Header aria-label="Interior Selling Price Application (ISP)" className="isp-header">
@@ -49,15 +47,10 @@ const LayoutHeader = ({ navigationMenu }: LayoutHeaderProps) => {
       </HeaderName>
       <HeaderGlobalBar>
         <span className="isp-header__user">{user?.displayName ?? user?.username}</span>
-        <HeaderGlobalAction
-          aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-          onClick={toggleTheme}
-        >
-          {isDark ? <Light size={20} /> : <Asleep size={20} />}
-        </HeaderGlobalAction>
         <HeaderGlobalAction aria-label="Log out" onClick={() => void logout()}>
           <Logout size={20} />
         </HeaderGlobalAction>
+        <HeaderProfile />
       </HeaderGlobalBar>
     </Header>
   )
