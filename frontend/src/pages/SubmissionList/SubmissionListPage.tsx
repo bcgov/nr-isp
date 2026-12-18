@@ -307,6 +307,7 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
           }
         : null),
   )
+  const [openingQuery] = useState(query)
   const [values, setValues] = useState<FormValues>(() => toFormValues(query?.filters ?? NO_FILTERS))
   // Set by a search the filters did not pass, so each message goes as soon as its field is corrected.
   const [isShowingFieldErrors, setIsShowingFieldErrors] = useState(false)
@@ -325,7 +326,17 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
 
   const { notifySuccess } = useNotifications()
   const notificationsRef = useRef<HTMLDivElement>(null)
-  useScrollToTopOnError(errors, notificationsRef, 'element')
+  // Only a failure of something the user did moves the page and the focus to its message. What fails
+  // as the page opens is shown without moving anyone who has just arrived.
+  const errorsToReveal = useMemo(
+    () => ({
+      form: errors.form,
+      export: errors.export,
+      list: query === openingQuery ? null : errors.list,
+    }),
+    [errors, query, openingQuery],
+  )
+  useScrollToTopOnError(errorsToReveal, notificationsRef, 'element')
 
   const setError = (key: string, message: string | null) =>
     setErrors((previous) => ({ ...previous, [key]: message }))

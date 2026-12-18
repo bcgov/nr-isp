@@ -246,7 +246,9 @@ test.describe('staff lists with a mocked API', () => {
       test('fits a phone, with the link to each submission in view', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 })
         await openList(page, list)
-        await page.getByRole('button', { name: 'Close menu' }).click()
+        // The side navigation covers a narrow page while it is open.
+        const closeMenu = page.getByRole('button', { name: 'Close menu' })
+        if (await closeMenu.isVisible()) await closeMenu.click()
         await chooseOption(page, list.statusLabel, list.statusOption)
         await searchButton(page).click()
 
@@ -272,6 +274,20 @@ test.describe('staff lists with a mocked API', () => {
     await expect(dataRows(page).nth(0)).toContainText('ESF')
     await expect(dataRows(page).nth(1)).toContainText('Direct upload')
     await expect(dataRows(page).nth(2)).toContainText('Staff entry')
+  })
+
+  test('the Inbox stays at the top of the page when it fails to load on opening', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await signInAsApprover(page)
+    const lists = await MockSubmissionLists.install(page)
+    lists.listFailure = { status: 500 }
+    await page.goto(INBOX.path)
+
+    await expect(page.getByText('The list could not be loaded. (HTTP 500)')).toBeAttached()
+    await expect(page.getByRole('heading', { level: 1, name: INBOX.heading })).toBeInViewport()
+    await expect(page.locator('.isp-page-notifications')).not.toBeFocused()
   })
 
   test('the Inbox finds a rejection detached from its report by tracking number', async ({

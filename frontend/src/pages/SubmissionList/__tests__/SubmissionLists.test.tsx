@@ -490,6 +490,18 @@ describe('Inbox and Search', () => {
     expect(screen.getByText('Something went wrong')).toBeInTheDocument()
   })
 
+  it('moves to the message of a failed search, but not when the page opens on a failure', async () => {
+    vi.mocked(getSubmissionListPage).mockRejectedValue(new Error('The list could not be loaded.'))
+    await renderInbox()
+    expect(await screen.findByText('Search failed')).toBeInTheDocument()
+    const notifications = document.querySelector('.isp-page-notifications')
+    expect(notifications).not.toHaveFocus()
+
+    search()
+
+    await waitFor(() => expect(notifications).toHaveFocus())
+  })
+
   it('removes the last failure as soon as another search starts', async () => {
     vi.mocked(getSubmissionListPage)
       .mockRejectedValueOnce(new Error('The list could not be loaded. (HTTP 500)'))
