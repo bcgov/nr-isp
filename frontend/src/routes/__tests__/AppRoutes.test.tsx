@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { approver, authValue, renderWithProviders, submitter } from '@/__tests__/test-utils'
@@ -76,17 +76,23 @@ describe('AppRoutes', () => {
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
   })
 
-  it('shows a submitter their forest clients and no staff navigation', () => {
+  it('shows a submitter their forest clients, the upload page and no staff navigation', async () => {
     renderWithProviders(<AppRoutes />, { auth: signedInSubmitter })
 
     expect(screen.getByRole('heading', { name: 'Welcome, Clerk, One' })).toBeInTheDocument()
     expect(screen.getByText('CLERK1')).toBeInTheDocument()
     expect(screen.getByText('00012345')).toBeInTheDocument()
     expect(screen.getByText('00067890')).toBeInTheDocument()
-    expect(screen.queryByRole('navigation', { name: 'Side navigation' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Inbox' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Mill names' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument()
+
+    const main = screen.getByRole('main')
+    await userEvent.click(within(main).getByRole('link', { name: 'Upload mill reports' }))
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Upload mill reports' }),
+    ).toBeInTheDocument()
   })
 
   it.each(['/mills', '/isp-inbox', '/sales-summary/42?tab=lumber', '/r13-report'])(
@@ -99,6 +105,24 @@ describe('AppRoutes', () => {
       expect(getMills).not.toHaveBeenCalled()
     },
   )
+
+  it('sends staff who open the upload page to their home page', async () => {
+    renderWithProviders(<AppRoutes />, { auth: signedIn, path: '/upload-mill-reports' })
+
+    expect(screen.getByRole('heading', { name: 'Welcome, Smith, Jane' })).toBeInTheDocument()
+    expect(screen.queryByText(/Drag and drop/)).not.toBeInTheDocument()
+    expect(await screen.findByText('Available')).toBeInTheDocument()
+  })
+
+  it('asks a signed-out visitor to log in before the upload page and returns there', async () => {
+    const auth = authValue()
+    renderWithProviders(<AppRoutes />, { auth, path: '/upload-mill-reports' })
+
+    expect(screen.queryByText(/Drag and drop/)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /log in with business bceid/i }))
+
+    expect(window.sessionStorage.getItem('isp.login-destination')).toBe('/upload-mill-reports')
+  })
 
   it('shows not found inside the layout for unknown submitter paths', () => {
     renderWithProviders(<AppRoutes />, { auth: signedInSubmitter, path: '/nope' })

@@ -1,6 +1,6 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Route, Routes } from 'react-router-dom'
 import Layout from '@/components/Layout'
 import { approver, authValue, renderWithProviders, submitter } from '@/__tests__/test-utils'
@@ -18,6 +18,8 @@ const renderLayout = (
   )
 
 describe('Layout', () => {
+  afterEach(() => vi.restoreAllMocks())
+
   it('shows the signed-in user and logs out', async () => {
     const auth = authValue({ status: 'signed-in', user: approver, hasAnyRole: true })
     renderLayout(auth)
@@ -47,19 +49,33 @@ describe('Layout', () => {
     expect(screen.getByRole('button', { name: 'Open menu' })).toBeInTheDocument()
   })
 
+  it('starts with the side navigation closed where it would cover the page', () => {
+    const matchMedia = window.matchMedia
+    vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+      ...matchMedia(query),
+      matches: query.includes('max-width'),
+    }))
+    renderLayout()
+
+    expect(screen.getByRole('button', { name: 'Open menu' })).toBeInTheDocument()
+  })
+
   it('shows staff the side navigation', () => {
     renderLayout()
 
     expect(screen.getByRole('navigation', { name: 'Side navigation' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Mill names' })).toHaveAttribute('href', '/mills')
+    expect(screen.queryByRole('link', { name: 'Upload mill reports' })).not.toBeInTheDocument()
   })
 
-  it('offers a submitter no navigation to staff pages', async () => {
+  it('offers a submitter the upload page and no staff pages', async () => {
     const auth = authValue({ status: 'signed-in', user: submitter, isSubmitter: true })
     renderLayout(auth)
 
-    expect(screen.queryByRole('navigation', { name: 'Side navigation' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /menu/ })).not.toBeInTheDocument()
+    const navigation = screen.getByRole('navigation', { name: 'Side navigation' })
+    const links = within(navigation).getAllByRole('link')
+    expect(links.map((link) => link.textContent)).toEqual(['Upload mill reports'])
+    expect(links[0]).toHaveAttribute('href', '/upload-mill-reports')
     expect(screen.getByText('Clerk, One')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Interior Selling Price/ })).toHaveAttribute(
       'href',

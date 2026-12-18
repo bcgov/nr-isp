@@ -12,8 +12,9 @@ import NotPorted from '@/pages/NotPorted'
 import SessionError from '@/pages/SessionError'
 import SubmitterHome from '@/pages/SubmitterHome'
 import { AUTH_CALLBACK_PATH } from '@/service/oidc-service'
-import { NAVIGATION_ITEMS, isKnownAppPath } from '@/routes/navigation'
+import { NAVIGATION_ITEMS, UPLOAD_MILL_REPORTS_PATH, isKnownAppPath } from '@/routes/navigation'
 
+const UploadMillReportsPage = lazy(() => import('@/pages/UploadMillReports'))
 const MillsPage = lazy(() => import('@/pages/Mills'))
 
 /**
@@ -32,9 +33,9 @@ const SignedOutRoute = () => {
   return <NotFound />
 }
 
-// Staff pages exist but are not a submitter's: a deep link to one, kept through sign-in, lands on the
-// submitter's home rather than claiming the page does not exist.
-const SubmitterOtherPath = () => {
+// Staff pages exist but are not a submitter's, and the other way round: a deep link to one, kept
+// through sign-in, lands on the user's own home rather than claiming the page does not exist.
+const OtherPath = () => {
   const { pathname } = useLocation()
   return isKnownAppPath(pathname) ? <Navigate to="/" replace /> : <NotFound inLayout />
 }
@@ -60,7 +61,15 @@ const AppRoutes = () => {
       {status === 'signed-in' && isSubmitter && (
         <Route element={<Layout />}>
           <Route index element={<SubmitterHome />} />
-          <Route path="*" element={<SubmitterOtherPath />} />
+          <Route
+            path={UPLOAD_MILL_REPORTS_PATH}
+            element={
+              <Suspense fallback={<Loading withOverlay={false} description="Loading page…" />}>
+                <UploadMillReportsPage />
+              </Suspense>
+            }
+          />
+          <Route path="*" element={<OtherPath />} />
         </Route>
       )}
       {status === 'signed-in' && hasAnyRole && (
@@ -86,7 +95,7 @@ const AppRoutes = () => {
               />
             )
           })}
-          <Route path="*" element={<NotFound inLayout />} />
+          <Route path="*" element={<OtherPath />} />
         </Route>
       )}
     </Routes>
