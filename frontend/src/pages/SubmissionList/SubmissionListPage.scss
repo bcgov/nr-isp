@@ -41,6 +41,11 @@
   legend {
     grid-column: 1 / -1;
   }
+
+  // The placeholder is all that shows which box takes the year, so it is as dark as a label.
+  .cds--text-input::placeholder {
+    color: var(--cds-text-secondary);
+  }
 }
 
 .isp-submission-list__actions {
