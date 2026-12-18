@@ -1,6 +1,5 @@
-import { Button } from '@carbon/react'
 import { Component, type ReactNode } from 'react'
-import TitledPage from '@/routes/TitledPage'
+import PageError from '@/components/Layout/PageError'
 
 type PageErrorBoundaryProps = {
   /** A change of page clears the error. */
@@ -23,20 +22,7 @@ class PageErrorBoundary extends Component<PageErrorBoundaryProps, { hasFailed: b
   }
 
   render() {
-    if (!this.state.hasFailed) return this.props.children
-    return (
-      <TitledPage title="Page unavailable">
-        <section className="isp-page" role="alert">
-          <h1>This page could not be shown</h1>
-          <p className="isp-page__lead">
-            Reload to try again. If that does not help, contact the system administrator.
-          </p>
-          <Button kind="primary" onClick={() => window.location.reload()}>
-            Reload
-          </Button>
-        </section>
-      </TitledPage>
-    )
+    return this.state.hasFailed ? <PageError /> : this.props.children
   }
 }
 
