@@ -1,9 +1,9 @@
-import { Column, Form, Grid, InlineLoading, TableCell, TextInput } from '@carbon/react'
+import { Form, TableCell, TextInput } from '@carbon/react'
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import ClearButton from '@/components/common/ClearButton/ClearButton'
 import Dropdown from '@/components/common/Dropdown/Dropdown'
-import ExportButtons from '@/components/common/ExportButtons/ExportButtons'
+import ExportMenu from '@/components/common/ExportMenu/ExportMenu'
 import MultiSelectWithTags from '@/components/common/MultiSelectWithTags/MultiSelectWithTags'
 import PageNotifications from '@/components/common/PageNotifications/PageNotifications'
 import ReusableDataTable, {
@@ -11,6 +11,7 @@ import ReusableDataTable, {
   type TypedDataTableRow,
 } from '@/components/common/ReusableDataTable/ReusableDataTable'
 import SearchButton from '@/components/common/SearchButton/SearchButton'
+import TableResultsToolbar from '@/components/common/TableResultsToolbar/TableResultsToolbar'
 import { useNotifications } from '@/context/notification/useNotifications'
 import { useScrollToTopOnError } from '@/hooks/useScrollToTopOnError'
 import type { ResultPage, StatusCode, SubmissionSource } from '@/interfaces/SubmissionList'
@@ -46,7 +47,8 @@ export type SubmissionListColumn<Row> = {
   key: string
   header: string
   isSortable?: boolean
-  render: (row: Row) => ReactNode
+  /** An empty value is shown as a dash. */
+  render: (row: Row, statusDescriptions: Map<string, string>) => ReactNode
 }
 
 /** The search that produced the rows on screen, kept so returning to the page restores it. */
@@ -100,7 +102,7 @@ const MONTH_NAMES = [
 ]
 
 const MONTH_OPTIONS = [
-  { value: '', label: 'Select...' },
+  { value: '', label: 'No month' },
   ...MONTH_NAMES.map((name, index) => ({ value: String(index + 1).padStart(2, '0'), label: name })),
 ]
 
@@ -116,6 +118,8 @@ const MONTH_RANGE_ENDS = [
   { end: 'from', legend: 'Report month from', monthKey: 'fromMonth', yearKey: 'fromYear' },
   { end: 'to', legend: 'Report month to', monthKey: 'toMonth', yearKey: 'toYear' },
 ] as const
+
+const NO_VALUE = '—'
 
 const SOURCE_LABEL: Record<SubmissionSource, string> = {
   ESF: 'ESF',
@@ -158,7 +162,7 @@ export const leadingColumns = <Row extends SubmissionListRow>(): SubmissionListC
     key: 'millNumber',
     header: 'Mill',
     isSortable: true,
-    render: (row) => (row.millNumber === null ? '' : `${row.millNumber} - ${row.millName}`),
+    render: (row) => (row.millNumber === null ? null : `${row.millNumber} - ${row.millName}`),
   },
 ]
 
@@ -172,13 +176,13 @@ export const trailingColumns = <Row extends SubmissionListRow>(): SubmissionList
   },
   {
     key: 'contactName',
-    header: 'Contact Name',
+    header: 'Contact name',
     isSortable: true,
     render: (row) => row.contactName,
   },
   {
     key: 'contactPhoneNumber',
-    header: 'Contact Phone',
+    header: 'Contact phone',
     isSortable: true,
     render: (row) => row.contactPhoneNumber,
   },
@@ -211,9 +215,26 @@ const toFilters = (values: FormValues): SubmissionListFilters => ({
   toReportMonth: toReportMonth(values.toYear, values.toMonth),
 })
 
-/** The same rules the API applies, so most mistakes are caught before a request. */
-const validate = (values: FormValues, kind: SubmissionListKind): Record<string, string> => {
-  const errors: Record<string, string> = {}
+/** The fields a search can refuse, and each one's element id after the list's own prefix. */
+const CHECKED_FIELD_IDS = {
+  millIds: 'mill-select',
+  fromMonth: 'from-month',
+  fromYear: 'from-year',
+  toMonth: 'to-month',
+  toYear: 'to-year',
+}
+
+type CheckedField = keyof typeof CHECKED_FIELD_IDS
+
+/**
+ * The same rules the API applies, so most mistakes are caught before a request. Messages are in the
+ * order of their fields on the page.
+ */
+const validate = (values: FormValues): Partial<Record<CheckedField, string>> => {
+  const errors: Partial<Record<CheckedField, string>> = {}
+  if (values.millIds.length > 0 && values.sellPriceZoneCodes.length > 0) {
+    errors.millIds = 'Filter by mill or by zone, not both.'
+  }
   for (const { monthKey, yearKey } of MONTH_RANGE_ENDS) {
     const month = values[monthKey]
     const year = values[yearKey]
@@ -223,34 +244,21 @@ const validate = (values: FormValues, kind: SubmissionListKind): Record<string, 
       errors[yearKey] = `Enter a four-digit year from ${EARLIEST_REPORT_YEAR}.`
     }
   }
-  const filters = toFilters(values)
+  const { fromReportMonth, toReportMonth } = toFilters(values)
   if (
-    filters.fromReportMonth &&
-    filters.toReportMonth &&
-    filters.fromReportMonth > filters.toReportMonth &&
+    fromReportMonth &&
+    toReportMonth &&
+    fromReportMonth > toReportMonth &&
     !errors.fromYear &&
     !errors.toYear
   ) {
     errors.toMonth = 'The To month cannot be before the From month.'
   }
-  if (values.millIds.length > 0 && values.sellPriceZoneCodes.length > 0) {
-    errors.millIds = 'Filter by mill or by zone, not both.'
-  }
-  const hasFilter =
-    values.millIds.length > 0 ||
-    values.sellPriceZoneCodes.length > 0 ||
-    !!values.statusCode ||
-    (kind === 'inbox' && !!values.submissionId) ||
-    !!filters.fromReportMonth ||
-    !!filters.toReportMonth
-  if (!hasFilter && Object.keys(errors).length === 0) {
-    errors.form =
-      kind === 'inbox'
-        ? 'Choose at least one filter: mill, zone, status, tracking number, or a From or To month.'
-        : 'Choose at least one filter: mill, zone, status, or a From or To month.'
-  }
   return errors
 }
+
+const hasAnyFilter = (filters: SubmissionListFilters): boolean =>
+  Object.values(filters).some((value) => value.length > 0)
 
 const restoreQuery = (storageKey: string): ListQuery | null => {
   try {
@@ -266,6 +274,7 @@ const restoreQuery = (storageKey: string): ListQuery | null => {
 type SubmissionListPageProps<Row extends SubmissionListRow> = {
   kind: SubmissionListKind
   title: string
+  subtitle: string
   statusLabel: string
   columns: SubmissionListColumn<Row>[]
   /** Searched when the page opens with nothing to restore. Without it the page waits for Search. */
@@ -280,6 +289,7 @@ type SubmissionListPageProps<Row extends SubmissionListRow> = {
 const SubmissionListPage = <Row extends SubmissionListRow>({
   kind,
   title,
+  subtitle,
   statusLabel,
   columns,
   openingFilters,
@@ -298,9 +308,11 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
         : null),
   )
   const [values, setValues] = useState<FormValues>(() => toFormValues(query?.filters ?? NO_FILTERS))
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  // Set by a search the filters did not pass, so each message goes as soon as its field is corrected.
+  const [isShowingFieldErrors, setIsShowingFieldErrors] = useState(false)
+  const fieldErrors = isShowingFieldErrors ? validate(values) : {}
   const [errors, setErrors] = useState<Record<string, string | null>>({})
-  // The query whose response is on screen. The previous rows stay visible while the next loads.
+  // The query whose response is on screen. Its count stays in the toolbar while the next one loads.
   const [loaded, setLoaded] = useState<{ query: ListQuery; page: ResultPage<Row> | null } | null>(
     null,
   )
@@ -313,7 +325,7 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
 
   const { notifySuccess } = useNotifications()
   const notificationsRef = useRef<HTMLDivElement>(null)
-  useScrollToTopOnError(errors, notificationsRef)
+  useScrollToTopOnError(errors, notificationsRef, 'element')
 
   const setError = (key: string, message: string | null) =>
     setErrors((previous) => ({ ...previous, [key]: message }))
@@ -371,7 +383,6 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
           return
         }
         setLoaded({ query, page })
-        setError('list', null)
       })
       .catch((error: unknown) => {
         if (cancelled) return
@@ -383,17 +394,42 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
     }
   }, [kind, query, storageKey])
 
-  const setValue = <K extends keyof FormValues>(key: K, value: FormValues[K]) =>
-    setValues((previous) => ({ ...previous, [key]: value }))
+  /** Runs a search, sort or page change. Whatever went wrong with the last one no longer applies. */
+  const load = (nextQuery: ListQuery) => {
+    setErrors((previous) => ({ ...previous, form: null, list: null }))
+    setQuery(nextQuery)
+  }
 
-  const handleSearch = (event: FormEvent) => {
+  const setValue = <K extends keyof FormValues>(key: K, value: FormValues[K]) => {
+    setValues((previous) => ({ ...previous, [key]: value }))
+    if (errors.form) setError('form', null)
+  }
+
+  const handleSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const formErrors = validate(values, kind)
-    setFieldErrors(formErrors)
-    setError('form', formErrors.form ?? null)
-    if (Object.keys(formErrors).length > 0) return
-    setQuery({
-      filters: toFilters(values),
+    const [firstInvalidField] = Object.keys(validate(values)) as CheckedField[]
+    setIsShowingFieldErrors(!!firstInvalidField)
+    if (firstInvalidField) {
+      setError('form', null)
+      // Carbon puts a text field's id on its input, and a menu's on the element around its control.
+      const fieldId = `${kind}-${CHECKED_FIELD_IDS[firstInvalidField]}`
+      document
+        .querySelector<HTMLElement>(`input#${fieldId}, #${fieldId} input, #${fieldId} button`)
+        ?.focus()
+      return
+    }
+    const filters = toFilters(values)
+    if (!hasAnyFilter(filters)) {
+      setError(
+        'form',
+        kind === 'inbox'
+          ? 'Choose at least one filter: mill, zone, status, tracking number, or a From or To month.'
+          : 'Choose at least one filter: mill, zone, status, or a From or To month.',
+      )
+      return
+    }
+    load({
+      filters,
       sort: query?.sort ?? null,
       page: 1,
       pageSize: query?.pageSize ?? DEFAULT_PAGE_SIZE,
@@ -403,31 +439,25 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
   const handleClear = () => {
     sessionStorage.removeItem(storageKey)
     setValues(toFormValues(NO_FILTERS))
-    setFieldErrors({})
+    setIsShowingFieldErrors(false)
     setErrors({})
     setQuery(null)
     setLoaded(null)
   }
 
-  const handleSortChange = (key: string | null, direction: 'ASC' | 'DESC' | 'NONE') =>
-    setQuery(
-      (previous) =>
-        previous && {
-          ...previous,
-          sort: key && direction !== 'NONE' ? { field: key, direction } : null,
-          page: 1,
-        },
-    )
+  const handleSortChange = (key: string | null, direction: 'ASC' | 'DESC' | 'NONE') => {
+    if (!query) return
+    load({
+      ...query,
+      sort: key && direction !== 'NONE' ? { field: key, direction } : null,
+      page: 1,
+    })
+  }
 
-  const handlePaginationChange = (page: number, pageSize: number) =>
-    setQuery(
-      (previous) =>
-        previous && {
-          ...previous,
-          page: pageSize === previous.pageSize ? page : 1,
-          pageSize,
-        },
-    )
+  const handlePaginationChange = (page: number, pageSize: number) => {
+    if (!query) return
+    load({ ...query, page: pageSize === query.pageSize ? page : 1, pageSize })
+  }
 
   const handleExport = (format: 'csv' | 'pdf') => {
     if (!query) return
@@ -444,9 +474,13 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
       ...columns,
       {
         key: 'salesSummary',
-        header: 'Sales Summary',
+        header: 'Sales summary',
         render: (row) => (
-          <Link className="cds--link" to={`/sales-summary/${row.millReportSubmissionId}`}>
+          <Link
+            className="cds--link"
+            to={`/sales-summary/${row.millReportSubmissionId}`}
+            aria-label={`Details of submission ${row.millReportSubmissionId}`}
+          >
             Details
           </Link>
         ),
@@ -466,176 +500,167 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
     [result],
   )
 
-  const tableState = !query
-    ? 'initial'
-    : errors.list
-      ? 'error'
-      : result?.content.length === 0
-        ? 'no-results'
-        : undefined
+  const hasFailed = query !== null && !isLoading && result === null
+  const tableState = !query ? 'initial' : hasFailed ? 'error' : 'no-results'
 
   const rowsById = useMemo(
     () => new Map((result?.content ?? []).map((row) => [String(row.millReportSubmissionId), row])),
     [result],
   )
 
+  const statusDescriptions = useMemo(
+    () => new Map(statusCodes.map(({ code, description }) => [code, description])),
+    [statusCodes],
+  )
+
   const renderCell = (tableRow: TypedDataTableRow, cell: DataTableCell): ReactNode => {
     const row = rowsById.get(tableRow.id)
     const column = allColumns.find((c) => c.key === cell.info.header)
-    return <TableCell key={cell.id}>{row && column ? column.render(row) : null}</TableCell>
+    return (
+      <TableCell key={cell.id} className={`isp-submission-list__cell--${cell.info.header}`}>
+        {(row && column?.render(row, statusDescriptions)) || NO_VALUE}
+      </TableCell>
+    )
   }
 
   const errorTitle = (key: string): string =>
     ({
       load: 'Unable to load the filters',
       form: 'Choose a filter',
-      list: 'Unable to search',
+      list: 'Search failed',
       export: 'Unable to export',
     })[key] ?? 'Error'
 
-  const statusOptions = [{ code: '', description: 'Select...' }, ...statusCodes]
+  const statusOptions = [{ code: '', description: 'All' }, ...statusCodes]
 
   return (
-    <section className="isp-page isp-page--wide">
-      <Grid>
-        <Column lg={16} md={8} sm={4}>
-          <PageNotifications
-            ref={notificationsRef}
-            errors={errors}
-            titleFor={errorTitle}
-            onDismiss={(key) => setError(key, null)}
+    <div className="isp-page isp-page--wide isp-submission-list">
+      <header>
+        <h1>{title}</h1>
+        <p className="isp-page__lead">{subtitle}</p>
+      </header>
+
+      <Form
+        role="search"
+        aria-label={title}
+        className="isp-submission-list__form"
+        onSubmit={handleSearch}
+        noValidate
+      >
+        <div className="isp-submission-list__filters">
+          <div className="isp-submission-list__wide-filter">
+            <MultiSelectWithTags
+              id={`${kind}-mill-select`}
+              titleText="Mill"
+              items={millOptions}
+              selectedIds={values.millIds}
+              onChange={(ids) => setValue('millIds', ids)}
+              dropdownLabel="Filter by mill"
+              invalidText={fieldErrors.millIds}
+              tagsLayout="inline"
+              showClearButton={false}
+            />
+          </div>
+          <MultiSelectWithTags
+            id={`${kind}-zone-select`}
+            titleText="Zone"
+            items={zoneOptions}
+            selectedIds={values.sellPriceZoneCodes}
+            onChange={(ids) => setValue('sellPriceZoneCodes', ids)}
+            dropdownLabel="Filter by zone"
+            tagsLayout="inline"
+            showClearButton={false}
           />
-        </Column>
-        <Column lg={16} md={8} sm={4}>
-          <h1>{title}</h1>
-        </Column>
-
-        <Column lg={16} md={8} sm={4}>
-          <Form onSubmit={handleSearch} noValidate>
-            <Grid>
-              <Column md={8} lg={8}>
-                <MultiSelectWithTags
-                  id={`${kind}-mill-select`}
-                  titleText="Mill"
-                  items={millOptions}
-                  selectedIds={values.millIds}
-                  onChange={(ids) => setValue('millIds', ids)}
-                  dropdownLabel="Filter by mill"
-                  invalidText={fieldErrors.millIds}
-                  showClearButton={true}
-                />
-              </Column>
-              <Column md={4} lg={4}>
-                <MultiSelectWithTags
-                  id={`${kind}-zone-select`}
-                  titleText="Zone"
-                  items={zoneOptions}
-                  selectedIds={values.sellPriceZoneCodes}
-                  onChange={(ids) => setValue('sellPriceZoneCodes', ids)}
-                  dropdownLabel="Filter by zone"
-                  showClearButton={true}
-                />
-              </Column>
-            </Grid>
-            <Grid className="isp-submission-list__row">
-              <Column md={4} lg={4}>
-                <Dropdown
-                  id={`${kind}-status-select`}
-                  titleText={statusLabel}
-                  label="Select..."
-                  items={statusOptions}
-                  itemToString={(item) =>
-                    item
-                      ? item.code
-                        ? `${item.code} - ${item.description}`
-                        : item.description
-                      : ''
-                  }
-                  selectedItem={statusOptions.find((o) => o.code === values.statusCode) ?? null}
-                  onChange={({ selectedItem }) => setValue('statusCode', selectedItem?.code ?? '')}
-                />
-              </Column>
-              {kind === 'inbox' && (
-                <Column md={4} lg={4}>
-                  <TextInput
-                    id="inbox-tracking-number"
-                    labelText="Tracking No."
-                    value={values.submissionId}
-                    onChange={(event) =>
-                      setValue('submissionId', filterIntegerInput(event.target.value))
-                    }
-                    maxLength={10}
-                    inputMode="numeric"
-                  />
-                </Column>
-              )}
-            </Grid>
-            <Grid className="isp-submission-list__row">
-              {MONTH_RANGE_ENDS.map(({ end, legend, monthKey, yearKey }) => (
-                <Column md={4} lg={4} key={end}>
-                  <fieldset className="isp-submission-list__month">
-                    <legend className="cds--label">{legend}</legend>
-                    <Dropdown
-                      id={`${kind}-${end}-month`}
-                      titleText="Month"
-                      label="Select..."
-                      items={MONTH_OPTIONS}
-                      itemToString={(item) => (item ? item.label : '')}
-                      selectedItem={MONTH_OPTIONS.find((o) => o.value === values[monthKey]) ?? null}
-                      onChange={({ selectedItem }) => setValue(monthKey, selectedItem?.value ?? '')}
-                      invalid={!!fieldErrors[monthKey]}
-                      invalidText={fieldErrors[monthKey]}
-                    />
-                    <TextInput
-                      id={`${kind}-${end}-year`}
-                      labelText="Year"
-                      value={values[yearKey]}
-                      onChange={(event) =>
-                        setValue(yearKey, filterIntegerInput(event.target.value))
-                      }
-                      maxLength={4}
-                      inputMode="numeric"
-                      invalid={!!fieldErrors[yearKey]}
-                      invalidText={fieldErrors[yearKey]}
-                    />
-                  </fieldset>
-                </Column>
-              ))}
-            </Grid>
-            <Grid>
-              <Column md={8} lg={8} className="isp-submission-list__actions">
-                <SearchButton isLoading={isLoading} />
-                <ClearButton onClick={handleClear} kind="ghost" label="Clear filters" />
-              </Column>
-            </Grid>
-          </Form>
-        </Column>
-
-        <Column lg={16} md={8} sm={4} className="isp-submission-list__results">
-          {isLoading && <InlineLoading description="Loading results…" />}
-          {query && result && result.content.length > 0 && (
-            <div className="isp-submission-list__export">
-              <ExportButtons onExport={handleExport} size="md" />
-            </div>
+          <Dropdown
+            id={`${kind}-status-select`}
+            titleText={statusLabel}
+            items={statusOptions}
+            itemToString={(item) =>
+              item ? (item.code ? `${item.code} - ${item.description}` : item.description) : ''
+            }
+            selectedItem={statusOptions.find((o) => o.code === values.statusCode) ?? null}
+            onChange={({ selectedItem }) => setValue('statusCode', selectedItem?.code ?? '')}
+          />
+          {MONTH_RANGE_ENDS.map(({ end, legend, monthKey, yearKey }) => (
+            <fieldset className="isp-submission-list__month" key={end}>
+              <legend className="cds--label">{legend}</legend>
+              <Dropdown
+                id={`${kind}-${end}-month`}
+                titleText="Month"
+                hideLabel
+                label="Month"
+                items={MONTH_OPTIONS}
+                itemToString={(item) => (item ? item.label : '')}
+                selectedItem={MONTH_OPTIONS.find((o) => o.value && o.value === values[monthKey])}
+                onChange={({ selectedItem }) => setValue(monthKey, selectedItem?.value ?? '')}
+                invalidText={fieldErrors[monthKey]}
+              />
+              <TextInput
+                id={`${kind}-${end}-year`}
+                labelText="Year"
+                hideLabel
+                placeholder="Year"
+                value={values[yearKey]}
+                onChange={(event) => setValue(yearKey, filterIntegerInput(event.target.value))}
+                maxLength={4}
+                inputMode="numeric"
+                invalid={!!fieldErrors[yearKey]}
+                invalidText={fieldErrors[yearKey]}
+              />
+            </fieldset>
+          ))}
+          {kind === 'inbox' && (
+            <TextInput
+              id="inbox-tracking-number"
+              labelText="Tracking No."
+              placeholder="Tracking number"
+              value={values.submissionId}
+              onChange={(event) => setValue('submissionId', filterIntegerInput(event.target.value))}
+              maxLength={10}
+              inputMode="numeric"
+            />
           )}
-          <ReusableDataTable
-            headers={headers}
-            rows={rows}
-            isSortable
-            renderCell={renderCell}
-            paginationMode="server"
-            serverPage={query?.page ?? 1}
-            serverPageSize={query?.pageSize ?? DEFAULT_PAGE_SIZE}
-            serverTotalItems={result?.totalElements ?? 0}
-            onPaginationChange={handlePaginationChange}
-            serverSortKey={query?.sort?.field ?? null}
-            serverSortDirection={query?.sort?.direction ?? 'NONE'}
-            onSortChange={handleSortChange}
-            tableState={tableState}
-          />
-        </Column>
-      </Grid>
-    </section>
+        </div>
+        <div className="isp-submission-list__actions">
+          <ClearButton onClick={handleClear} kind="tertiary" label="Clear filters" />
+          <SearchButton />
+        </div>
+      </Form>
+
+      <PageNotifications
+        ref={notificationsRef}
+        errors={errors}
+        titleFor={errorTitle}
+        onDismiss={(key) => setError(key, null)}
+      />
+
+      <section aria-label={`${title} results`}>
+        {query && !hasFailed && (
+          <TableResultsToolbar totalItems={result?.totalElements} isLoading={isLoading}>
+            {rows.length > 0 && <ExportMenu onExport={handleExport} />}
+          </TableResultsToolbar>
+        )}
+        <ReusableDataTable
+          headers={headers}
+          rows={rows}
+          isSortable
+          isLoading={isLoading}
+          size="md"
+          renderCell={renderCell}
+          paginationMode="server"
+          paginationPlacement="bottom"
+          paginationItemName="submissions"
+          serverPage={query?.page ?? 1}
+          serverPageSize={query?.pageSize ?? DEFAULT_PAGE_SIZE}
+          serverTotalItems={result?.totalElements ?? 0}
+          onPaginationChange={handlePaginationChange}
+          serverSortKey={query?.sort?.field ?? null}
+          serverSortDirection={query?.sort?.direction ?? 'NONE'}
+          onSortChange={handleSortChange}
+          tableState={tableState}
+        />
+      </section>
+    </div>
   )
 }
 
