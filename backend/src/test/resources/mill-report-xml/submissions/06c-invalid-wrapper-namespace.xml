@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- X1 synthetic fixture 06c-invalid-wrapper-namespace. Invented data; not a real mill or person. -->
+<esf:ESFSubmission
+    xmlns:esf="http://www.for.gov.bc.ca/schema/esf"
+    xmlns:isp="http://www.for.gov.bc.ca/schema/isp"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.for.gov.bc.ca/schema/esf http://www.for.gov.bc.ca/schema/esf/1/xsd/MOF/esf-submission.xsd http://www.for.gov.bc.ca/schema/isp http://www.for.gov.bc.ca/schema/isp/4/xsd/mof-isp.xsd">
+  <esf:submissionMetadata>
+    <esf:emailAddress>x1.submitter@example.com</esf:emailAddress>
+    <esf:telephoneNumber>2505550123</esf:telephoneNumber>
+  </esf:submissionMetadata>
+  <esf:submissionContent>
+    <ISPSubmission xmlns="">
+      <note>payload without the ISP namespace</note>
+    </ISPSubmission>
+  </esf:submissionContent>
+</esf:ESFSubmission>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Test schema: an ESF wrapper that checks what comes before the content, so a file can reach the
+     error limit before its payload. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           targetNamespace="http://www.for.gov.bc.ca/schema/esf"
+           elementFormDefault="qualified">
+  <xs:element name="ESFSubmission">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="number" type="xs:int" minOccurs="0" maxOccurs="unbounded"/>
+        <xs:element name="submissionMetadata" type="xs:anyType"/>
+        <xs:element name="submissionContent" type="xs:anyType"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>
