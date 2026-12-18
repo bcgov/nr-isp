@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react'
 import type { ReactElement } from 'react'
-import { MemoryRouter } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { vi } from 'vitest'
 import { AuthContext } from '@/context/auth/AuthContext'
 import type { AuthContextType } from '@/context/auth/types'
@@ -41,11 +41,13 @@ export const authValue = (overrides: Partial<AuthContextType> = {}): AuthContext
 export const renderWithProviders = (
   ui: ReactElement,
   { auth = authValue(), path = '/' }: { auth?: AuthContextType; path?: string } = {},
-) =>
-  render(
+) => {
+  const router = createMemoryRouter([{ path: '*', element: ui }], { initialEntries: [path] })
+  return render(
     <AuthContext value={auth}>
       <ThemeProvider>
-        <MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter>
+        <RouterProvider router={router} />
       </ThemeProvider>
     </AuthContext>,
   )
+}
