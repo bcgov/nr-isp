@@ -13,6 +13,16 @@ export const approver: SessionUser = {
   email: 'jane.smith@gov.bc.ca',
   identityProvider: 'idir',
   roles: ['ISP_APPROVER'],
+  clientNumbers: [],
+}
+
+export const submitter: SessionUser = {
+  username: 'CLERK1',
+  displayName: 'Clerk, One',
+  email: 'clerk@example.com',
+  identityProvider: 'bceidbusiness',
+  roles: [],
+  clientNumbers: ['00012345', '00067890'],
 }
 
 export const authValue = (overrides: Partial<AuthContextType> = {}): AuthContextType => ({
@@ -21,6 +31,7 @@ export const authValue = (overrides: Partial<AuthContextType> = {}): AuthContext
   isConfigured: true,
   hasAnyRole: false,
   isAdmin: false,
+  isSubmitter: false,
   login: vi.fn().mockResolvedValue(undefined),
   logout: vi.fn().mockResolvedValue(undefined),
   refresh: vi.fn().mockResolvedValue(undefined),

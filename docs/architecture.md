@@ -33,8 +33,28 @@ namespace.
 ## Identity and authorization
 
 Ministry staff sign in with IDIR and industry users with Business BCeID, both through BC Gov SSO.
-The browser uses the public ISP client with authorization code and PKCE, keeps tokens in
-`sessionStorage`, and refreshes them on demand, sharing one refresh between concurrent callers.
+The landing page offers both; the choice becomes SSO's `kc_idp_hint`. The browser uses the public
+ISP client with authorization code and PKCE, keeps tokens in `sessionStorage`, and refreshes them
+on demand, sharing one refresh between concurrent callers. A signed-out link to an ISP page is
+kept through sign-in when it is a path on the same origin.
+
+A session ends when the user logs out, when SSO refuses the refresh token, or when the API still
+answers 401 to a freshly refreshed token. A refused refresh token ends only that tab's session when
+another tab has received tokens since: the SSO session is then still in use there, and the tab's
+token lapsed only because it sat unused. Otherwise each of these clears the tab's `sessionStorage` and sends
+the browser to the SiteMinder logoff for the SSO environment (`logon7` for the production realm,
+`logontest7` otherwise), which returns it to Keycloak's logout and then to the ISP origin. Ending
+only the Keycloak session would leave the SiteMinder session behind Business BCeID, and the next
+person to choose that provider would be signed in as the previous user. The page reload that ends
+the chain discards everything held in memory. Each sign-out also leaves a new value, not a secret,
+in `localStorage`. Other open ISP tabs hear it change and forget their own copy of the session; a tab
+that was on another site compares it on return with the value it signed in under, and forgets a
+session from before the sign-out. A page kept for the browser's back button is hidden and reloads
+when restored, so nothing of the previous user stays on screen. API responses are `no-store`.
+
+The frontend shows pages by kind of user: staff (any staff role) get the side navigation, a
+submitter (forest clients and no staff role) gets a home page listing its clients, and anyone else
+gets the no-access page with a log-out button. The API stays the boundary.
 
 The backend accepts a token only when all of these hold:
 
@@ -75,9 +95,8 @@ Submitters match none of the staff rules, so every staff resource (Mills, the zo
 `/api/internal/**`, R10–R13, both approval routes and every write) answers 403 to them, as it does
 to users without a role. Each submitter endpoint needs its own rule ahead of the staff rules.
 
-These rules carry forward the CGI rebuild's `SecurityConfig`, with one correction: its
-`/internal/**` admin rule never matched the `/api/internal/...` paths its controllers used, so a
-future internal `GET` would have been open to Approvers. Here the rule matches `/api/internal/**`.
+The admin rule matches `/api/internal/**`, the paths the controllers use, so an internal `GET` is
+never open to Approvers.
 
 The API is stateless: no HTTP session, no cookies, and therefore no CSRF token. CORS is closed by
 default because the SPA calls the API through the same-origin Caddy proxy.
@@ -86,7 +105,7 @@ default because the SPA calls the API through the same-origin Caddy proxy.
 
 Oracle remains the system of record. The `oracle` Spring profile enables a Hikari pool over TCPS;
 an init container builds the truststore for `DATABASE_HOST` on every pod. Repositories use
-`NamedParameterJdbcTemplate` with hand-written SQL, as the CGI rebuild does; there is no JPA. Audit
+`NamedParameterJdbcTemplate` with hand-written SQL; there is no JPA. Audit
 columns (`entry_userid`, `update_userid`) take the user's `AuditUserId` from
 `IspUser.requiredAuditUserId()`: `IDIR\` or `BCEID\` and the upper-cased username, for example
 `IDIR\JSMITH`. The columns hold 30 bytes, so an id that is longer, or whose username has anything but visible
@@ -105,23 +124,20 @@ Mill names (`/mills`) is the first ported page and the pattern for the rest.
 
 | Layer | Pattern |
 |---|---|
-| Controller | `@RestController` mapped without `/api`, keeping the CGI rebuild's paths. It takes an `ObjectProvider` for each service and calls `OracleServices.require`, so without the `oracle` profile the API still starts and the endpoint answers 503. Every write, deletes included, takes `IspUser.from(authentication).requiredAuditUserId()` and passes it to the service. |
-| DTOs | Hand-written records in `dto`, with Jakarta validation matching the CGI rebuild's OpenAPI schemas and the column lengths. JSON field names and date formats are unchanged. |
+| Controller | `@RestController` mapped without `/api`; `ApiPathConfiguration` adds the prefix. It takes an `ObjectProvider` for each service and calls `OracleServices.require`, so without the `oracle` profile the API still starts and the endpoint answers 503. Every write, deletes included, takes `IspUser.from(authentication).requiredAuditUserId()` and passes it to the service. |
+| DTOs | Hand-written records in `dto`, with Jakarta validation matching the column lengths. |
 | Service | `@Service @Profile("oracle")` holding the business rules, `@Transactional`. Rejected input throws `ValidationConstraintViolationException`. |
 | Repository | `@Repository @Profile("oracle")`, `NamedParameterJdbcTemplate`, SQL and row mapping in one class that returns the DTO records; no entities or mappers. |
-| Errors | `ApiExceptionHandler` returns validation failures, business rules and database constraint violations as a 400 with a plain-text message, which the page shows as-is. Anything else keeps Spring Boot's JSON error body. |
+| Errors | `ApiExceptionHandler` returns validation failures, business rules and database constraint violations as a 400, and an edit refused because the record changed since it was read (`StaleRevisionException`) as a 409, each with a plain-text message the page shows as-is. Anything else keeps Spring Boot's JSON error body. |
 | Tests | Repositories run their SQL against H2 in Oracle mode (`db/isp-schema.sql`); services use Mockito; controllers use MockMvc with a mocked service; `MillsEndToEndTest` runs the `oracle` wiring against H2. `SecurityConfigurationTest` owns the role rules. |
-| Frontend | A page under `src/pages`, lazy-loaded from `PAGES` in `AppRoutes.tsx`; an API client in `src/service` built on `apiFetch`; and the CGI rebuild's shared components under `src/components/common`. |
+| Frontend | A page under `src/pages`, lazy-loaded from `PAGES` in `AppRoutes.tsx`; an API client in `src/service` built on `apiFetch`; and shared components under `src/components/common`. |
 
-The CGI rebuild generated Spring interfaces and DTOs from an OpenAPI spec. They are not carried
-over: hand-written records are shorter than the generated models, need no build-time generation
-step, and match nr-lexis. The CGI rebuild's spec (`backend/src/main/resources/openapi`) remains the
-reference for each endpoint's contract when porting; publishing a spec from the code (springdoc)
-can follow if a consumer needs one.
+Controllers and DTOs are written by hand rather than generated from an OpenAPI spec: records are
+shorter than generated models, need no build-time generation step, and match nr-lexis. Publishing
+a spec from the code (springdoc) can follow if a consumer needs one.
 
-The frontend uses plain Carbon rather than the CGI rebuild's `@bcgov-nr/nr-theme`, as nr-lexis
-does. That package only supplied design tokens and component colour overrides; ported styles use
-Carbon tokens (`var(--cds-...)`) instead of fixed colours, so the white and g100 themes both work
+The frontend uses plain Carbon, as nr-lexis does, without the `@bcgov-nr/nr-theme` package. Styles
+use Carbon tokens (`var(--cds-...)`) instead of fixed colours, so the white and g100 themes both work
 without per-theme rules.
 
 ## Deployment and operations
@@ -155,59 +171,55 @@ Backend replicas scale on CPU with an HPA, roll one pod at a time, and drain gra
 shutdown. Readiness does not depend on the Oracle pool, so a slow database cannot take every replica
 out of the Service at once; startup still fails fast without Oracle.
 
-## Changes from the CGI rebuild
-
-| Concern | CGI rebuild (`bcgov-c/nr-isp`) | This repository |
-|---|---|---|
-| Delivery | One WAR with the SPA inside, on Tomcat 10 at `/pub/isp` | Separate Caddy and Spring Boot images on OpenShift, served at `/` |
-| Framework | Spring Framework 7 wired by hand (no Boot) | Spring Boot 3.5 on Undertow |
-| Sign-in | AWS Amplify with FAM's Cognito user pool, ID token | BC Gov SSO (Keycloak) with FAM roles, access token, `oidc-client-ts` |
-| Roles | `cognito:groups` starting with `ISP_ADMIN` / `ISP_APPROVER` | FAM client roles matching `ISP_ADMIN` / `ISP_APPROVER` exactly for IDIR, and forest-client `ISP_SUBMITTER` grants for Business BCeID |
-| Audit user id | Bare username | `IDIR\USER` or `BCEID\USER`, upper case |
-| Database connection | Tomcat JNDI datasources from Ansible templates | Hikari pool configured from OpenShift Secrets |
-| Configuration | Ansible templates and Vault | OpenShift template parameters from GitHub Environments |
-| Pipeline | Polaris workflows, Jenkins and Ansible | GitHub Actions and OpenShift templates |
-| Local auth | Mock login with fake roles | Real SSO; no mock users in the backend |
-| API models | Generated from OpenAPI, plus Lombok entities and MapStruct mappers | Hand-written records |
-| PDF exports | iText 7 (AGPL) | OpenPDF (LGPL/MPL) |
-| Theme | `@bcgov-nr/nr-theme` tokens and overrides | Carbon tokens |
-
 ## Porting status
 
 Done:
 
 - Spring Boot backend scaffold: `/api` prefix for every REST controller, so ported controllers keep
   their mappings; Oracle profile; SSO token validation; access rules; health and metrics.
-- React frontend scaffold: IDIR sign-in, session loading, no-access and error pages, layout and the
-  CGI rebuild's navigation, with each page a placeholder until ported.
+- React frontend scaffold: IDIR and Business BCeID sign-in, session loading, refresh and expiry,
+  sign-out through SiteMinder and SSO, no-access and error pages, a submitter home page, layout and
+  the staff navigation, with each staff page a placeholder until ported.
 - Images, OpenShift templates, PR preview, TEST and PROD workflows.
 - Mill names (`/mills`): list, filter, add, edit, delete and CSV/PDF export, with
-  `GET /api/isp-sell-price-zone-codes` for its zone choices. Ported with it: `ReusableDataTable`,
+  `GET /api/isp-sell-price-zone-codes` for its zone choices. A mill number can have several
+  versions, each a `MILL` row with its own `MILL_ID`, owner and effective period.
+  `POST /api/mills` adds a new mill number, `POST /api/mills/{millNumber}/versions` adds a version
+  of an existing one, `PUT /api/mills/{millId}` edits one version and `DELETE /api/mills/{millId}`
+  deletes one. Edits and deletes carry the `revisionCount` they read; a stale one gets a 409 and the
+  page reloads the current values, and deleting a version that is already gone gets a 404 and the
+  page drops the row. A new mill number must be from 0 to 9999, the numbers a report
+  file can name; mills already recorded under other numbers can still get new versions.
+  Versions of one number may not share a day, counting both the effective and the expiry date and
+  comparing dates only; this rule is provisional until the business owner confirms it. New
+  `MILL_ID`s are `MILL_SEQ.NEXTVAL * 50`, outside the blocks of 50 that other writers of the table
+  allocate. A delete writes a `DELETE` row to `MILL_AUDIT` in the same transaction, because the
+  `MILL_B_I_U` trigger audits only inserts and updates; a mill with sales summary reports cannot be
+  deleted (`MREP_MILL_FK`). Mills SQL names the `THE` schema. Built with it: `ReusableDataTable`,
   `MultiSelectWithTags`, `Dropdown`, `PageNotifications`, the toast region and their hooks and
-  helpers. Changes from the CGI rebuild: CSV exports quote every text field (a comma in a mill
-  name or comment no longer shifts the columns), exports send `Content-Disposition: attachment`
-  rather than `form-data`, a failed initial load shows an error instead of an empty page, and new
-  effective dates use the browser's local date rather than UTC.
+  helpers. CSV exports quote every text field, so a comma in a mill name or comment does not shift
+  the columns; exports send `Content-Disposition: attachment`; a failed initial load shows an error
+  rather than an empty page; and new effective dates use the browser's local date rather than UTC.
 
 Still to do:
 
 - Port the business pages, controllers, services and repositories: inbox, search, sales summary,
   the other maintenance tables, the range checks and the R10–R13 reports. `GET
-  /api/mill-report-status-codes` and `GET /api/mill-report-flag` were in the CGI rebuild's
-  `MillsApiController` but serve the inbox and sales summary, so they move with those pages.
-- Reports: R13 renders in-process from JRXML in the CGI rebuild; R10–R12 call the JCRS Jasper
-  server. Embedded JasperReports for all four is in scope; add it with the first ported report.
+  /api/mill-report-status-codes` and `GET /api/mill-report-flag` serve the inbox and sales summary,
+  so they come with those pages.
+- Reports: embedded JasperReports for R10–R13 is in scope, in place of calls to the JCRS Jasper
+  server; add it with the first report.
 - Mill submission ingestion from Oracle AQ (`MOF_QUEUES.ISP_Q`) and status messages to
   `MOF_QUEUES.ESF_STATUS_Q` ("ESF lift and shift"). This needs a second, raw Oracle connection and
   a decision on how one replica consumes the queue.
-- Reference-data caching (Caffeine in the CGI rebuild), starting with the sell price zone codes.
-- Optimistic locking: the CGI rebuild's saves ignore `REVISION_COUNT`, so the last of two
-  concurrent edits wins. The mill names port keeps that behaviour.
+- Reference-data caching, starting with the sell price zone codes.
+- Optimistic locking on the other maintenance pages: Mills edits and deletes send the
+  `REVISION_COUNT` they read and are refused with a 409 when it is stale; each page ported next needs
+  the same.
 - Session idle timeout, as nr-lexis has.
 - FAM and CSS setup: the ISP client in each SSO environment with IDIR and Business BCeID, the
   staff roles and the forest-client `ISP_SUBMITTER` role in FAM, and redirect URIs for the preview
   slots, TEST and the PROD vanity host.
-- Submitter endpoints, Business BCeID sign-in in the frontend and mill resolution within a
-  submitter's clients.
+- Submitter endpoints and pages, and mill resolution within a submitter's clients.
 - OpenShift namespace and the GitHub Environment settings listed in the [README](../README.md).
 - Functional parity review against the original ISP application.

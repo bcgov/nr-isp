@@ -6,8 +6,9 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 
 /**
- * Body of {@code POST /mills}, which creates a mill or updates the one with the same mill number.
- * Limits match the {@code MILL} columns.
+ * Body of {@code POST /mills}, which adds a new mill number, and of {@code POST
+ * /mills/{millNumber}/versions}, which adds a version of an existing one. A missing expiry date
+ * leaves the version open-ended. Limits match the {@code MILL} columns.
  */
 public record NewMill(
     @NotNull Long millNumber,

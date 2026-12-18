@@ -155,5 +155,6 @@ body {
 
 .isp-landing__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 1rem;
 }

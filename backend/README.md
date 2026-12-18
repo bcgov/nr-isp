@@ -62,7 +62,7 @@ The API refuses to start without the SSO issuer and client ID, so it never runs 
 | `repository` | `NamedParameterJdbcTemplate` and SQL, `@Profile("oracle")` |
 | `exception` | `ValidationConstraintViolationException` for business-rule failures |
 
-Port business code into these packages, keeping the CGI rebuild's endpoint paths; the mill names
+Put business code into these packages; the mill names
 classes (`MillController`, `MillService`, `MillRepository` and their tests) are the worked example,
 described under "Porting pattern" in [docs/architecture.md](../docs/architecture.md).
 `SecurityConfiguration` already holds its access rules; a new endpoint needs a rule change only
