@@ -46,8 +46,7 @@ test.describe('sign-in and sign-out with mocked SSO', () => {
     await expect(page).toHaveURL(/\/$/)
     await expect(page.getByText('00012345')).toBeVisible()
     await expect(page.getByText('00067890')).toBeVisible()
-    await expect(sideNavigation(page)).toHaveCount(0)
-    await expect(page.getByRole('button', { name: /menu/i })).toHaveCount(0)
+    await expect(sideNavigation(page).getByRole('link')).toHaveText(['Upload mill reports'])
     for (const staffLink of ['Search', 'Inbox', 'Sales summary', 'Mill names', 'R13 - Ad hoc']) {
       await expect(page.getByRole('link', { name: staffLink })).toHaveCount(0)
     }
@@ -119,7 +118,7 @@ test.describe('sign-in and sign-out with mocked SSO', () => {
     await expect(page.getByRole('heading', { name: 'Welcome, Clerk, One' })).toBeVisible()
     await expect(page.getByText('00012345')).toBeVisible()
     await expect(page.getByText('Smith, Jane')).toHaveCount(0)
-    await expect(sideNavigation(page)).toHaveCount(0)
+    await expect(sideNavigation(page).getByRole('link')).toHaveText(['Upload mill reports'])
     expect(await tabStorage(page)).not.toContain(staffApprover.subject)
     const lastSessionRequest = sso.apiRequests.findLast(
       (request) => request.path === '/api/session/me',
