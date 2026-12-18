@@ -360,6 +360,44 @@ describe('ReusableDataTable', () => {
     })
   })
 
+  describe('loading', () => {
+    it('replaces the rows with placeholders and keeps the headers and page controls', () => {
+      const { container } = render(
+        <ReusableDataTable headers={basicHeaders} rows={basicRows} isSortable isLoading />,
+      )
+
+      expect(screen.getByRole('table')).toHaveAttribute('aria-busy', 'true')
+      expect(screen.getByRole('button', { name: /^Name/ })).toBeEnabled()
+      expect(screen.queryByText('Charlie')).not.toBeInTheDocument()
+      const placeholders = container.querySelectorAll('tbody tr')
+      expect(placeholders).toHaveLength(10)
+      placeholders.forEach((row) => expect(row).toHaveAttribute('aria-hidden', 'true'))
+      expect(screen.getAllByText('1–3 of 3 items')).toHaveLength(2)
+    })
+
+    it('shows placeholders rather than an empty state while the first rows load', () => {
+      render(
+        <ReusableDataTable headers={basicHeaders} rows={[]} tableState="no-results" isLoading />,
+      )
+      expect(screen.queryByText('No results found')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('page controls', () => {
+    it('can sit below the table only and name what they count', () => {
+      render(
+        <ReusableDataTable
+          headers={basicHeaders}
+          rows={makeRows(12)}
+          paginationPlacement="bottom"
+          paginationItemName="submissions"
+        />,
+      )
+      expect(screen.getByText('Submissions per page:')).toBeInTheDocument()
+      expect(screen.getByText('1 – 10 of 12 submissions')).toBeInTheDocument()
+    })
+  })
+
   describe('server mode', () => {
     const serverProps = {
       paginationMode: 'server' as const,
