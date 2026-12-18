@@ -1,0 +1,84 @@
+// The header is fixed. Carbon moves the page down from under it, and aside for the menu.
+.isp-content {
+  min-height: calc(100vh - 3rem);
+  padding: 2rem;
+
+  // It takes the focus only so that the next Tab continues from the page.
+  &:focus {
+    outline: none;
+  }
+}
+
+.isp-side-navigation {
+  border-inline-end: 1px solid var(--cds-border-subtle);
+
+  &[hidden] {
+    display: none;
+  }
+
+  &[hidden] ~ .isp-content {
+    margin-inline-start: 0;
+  }
+}
+
+// Too narrow for the menu beside the page: the open menu takes a full row above it.
+@media (max-width: 41.98rem) {
+  .isp-content {
+    padding-inline: 1rem;
+  }
+
+  .isp-side-navigation:not([hidden]) {
+    position: static;
+    inline-size: 100%;
+    max-inline-size: none;
+    block-size: auto;
+    margin-block-start: 3rem;
+    scroll-margin-block-start: 3rem;
+    padding-block-end: 1rem;
+    border-block-end: 1px solid var(--cds-border-subtle);
+    border-inline-end: none;
+
+    & ~ .isp-content {
+      margin: 0;
+    }
+  }
+}
+
+.isp-header {
+  .cds--header__name {
+    min-inline-size: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .cds--header__name > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .cds--header__global {
+    flex: 0 0 auto;
+    margin-inline-start: auto;
+  }
+}
+
+.isp-header__user {
+  align-self: center;
+  margin-inline: 1rem;
+  color: var(--cds-text-primary);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+// Too narrow for the name beside the header's buttons.
+@media (max-width: 41.98rem) {
+  .isp-header__user {
+    display: none;
+  }
+}
+
+@media (max-width: 30rem) {
+  .isp-header .cds--header__name > span:last-child {
+    display: none;
+  }
+}
