@@ -1,10 +1,8 @@
-import { BrowserRouter } from 'react-router-dom'
+import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import AppRoutes from '@/routes/AppRoutes'
 
-const App = () => (
-  <BrowserRouter>
-    <AppRoutes />
-  </BrowserRouter>
-)
+const router = createBrowserRouter([{ path: '*', element: <AppRoutes /> }])
+
+const App = () => <RouterProvider router={router} />
 
 export default App
