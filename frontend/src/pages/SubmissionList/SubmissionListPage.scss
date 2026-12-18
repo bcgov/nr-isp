@@ -1,0 +1,30 @@
+.isp-submission-list__row {
+  margin-top: 1rem;
+}
+
+.isp-submission-list__month {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.isp-submission-list__actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-end;
+  margin-top: 1rem;
+}
+
+.isp-submission-list__results {
+  margin-top: 1.5rem;
+}
+
+.isp-submission-list__export {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.75rem;
+}
+
+.isp-submission-list__flags {
+  white-space: pre-line;
+}
