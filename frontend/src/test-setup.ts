@@ -31,6 +31,7 @@ if (!window.matchMedia) {
 
 // jsdom does not scroll; pages scroll to their error banners (scrollToNotification).
 Object.defineProperty(window, 'scrollTo', { configurable: true, writable: true, value: () => {} })
+Element.prototype.scrollIntoView = () => {}
 
 afterEach(() => {
   cleanup()

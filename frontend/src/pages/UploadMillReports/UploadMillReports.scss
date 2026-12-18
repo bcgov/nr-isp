@@ -1,0 +1,269 @@
+.isp-upload {
+  // Carbon limits a notification's width; here each one spans its panel.
+  .cds--inline-notification {
+    max-width: none;
+    width: 100%;
+  }
+}
+
+.isp-upload__panel,
+.isp-upload__card {
+  border: 1px solid var(--cds-border-subtle-01);
+  border-radius: 0.5rem;
+  background: var(--cds-layer-01);
+}
+
+.isp-upload__panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: clamp(1rem, 2.5vw, 2rem);
+
+  h2 {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  > .isp-file-drop-zone,
+  > .isp-upload__files,
+  > .cds--inline-notification {
+    width: 100%;
+    max-width: 52rem;
+  }
+}
+
+.isp-upload__help {
+  color: var(--cds-text-secondary);
+  font-size: 0.875rem;
+}
+
+.isp-upload__files {
+  display: grid;
+  gap: 0.5rem;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    min-height: 3rem;
+    padding: 0.5rem 1rem;
+    background: var(--cds-background);
+  }
+
+  .cds--inline-loading {
+    width: auto;
+    min-height: 0;
+  }
+}
+
+.isp-upload__files .isp-upload__file--selected {
+  box-shadow: inset 3px 0 var(--cds-border-interactive);
+}
+
+.isp-upload__link,
+.isp-upload__remove {
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--cds-focus);
+  }
+}
+
+.isp-upload__link {
+  padding: 0;
+  line-height: 1.4;
+  color: var(--cds-link-primary);
+  text-align: start;
+  overflow-wrap: anywhere;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.isp-upload__file-name {
+  flex: 1 1 12rem;
+}
+
+.isp-upload__remove {
+  display: inline-flex;
+  margin-inline-start: auto;
+  padding: 0.25rem;
+  color: var(--cds-icon-primary);
+
+  &:hover {
+    background: var(--cds-layer-hover-01);
+  }
+}
+
+.isp-upload__statuses {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+.isp-upload__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-weight: 600;
+
+  svg {
+    flex-shrink: 0;
+  }
+}
+
+.isp-upload__status--error {
+  color: var(--cds-text-error);
+}
+
+// Carbon's amber and green are too light for text on a light background.
+.isp-upload__status--flag {
+  color: #865500;
+}
+
+.isp-upload__status--clear {
+  color: #007236;
+}
+
+:root[data-carbon-theme='g100'] {
+  .isp-upload__status--flag {
+    color: var(--cds-support-warning);
+  }
+
+  .isp-upload__status--clear {
+    color: var(--cds-support-success);
+  }
+}
+
+.isp-upload__result {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-top: 1rem;
+
+  > .isp-upload__card {
+    width: 100%;
+  }
+}
+
+.isp-upload__result-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+
+  h2 {
+    font-size: 1.25rem;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+    // Keeps the heading clear of the fixed header when a file is selected.
+    scroll-margin-top: 4rem;
+  }
+}
+
+.isp-upload__card {
+  overflow: hidden;
+}
+
+.isp-upload__card--error {
+  border-inline-start: 0.25rem solid var(--cds-support-error);
+}
+
+.isp-upload__card--flag {
+  border-inline-start: 0.25rem solid var(--cds-support-warning);
+}
+
+.isp-upload__card-header {
+  padding: 1rem;
+
+  h3 {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  p {
+    margin-top: 0.25rem;
+    color: var(--cds-text-secondary);
+    font-size: 0.875rem;
+  }
+}
+
+.isp-upload__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 1rem;
+  padding: 0 1rem 1rem;
+
+  dt {
+    margin-bottom: 0.25rem;
+    color: var(--cds-text-secondary);
+    font-size: 0.75rem;
+  }
+}
+
+.isp-upload__table {
+  width: 100%;
+  font-size: 0.875rem;
+
+  th,
+  td {
+    padding: 0.75rem 1rem;
+    text-align: start;
+    border-block-start: 1px solid var(--cds-border-subtle-01);
+    overflow-wrap: anywhere;
+    vertical-align: top;
+  }
+
+  thead th {
+    background: var(--cds-layer-accent-01);
+    font-weight: 600;
+  }
+
+  tbody th {
+    font-weight: 400;
+  }
+}
+
+.isp-upload__table--amounts td,
+.isp-upload__table--amounts th:not(:first-child) {
+  text-align: end;
+}
+
+// The line tables have many columns. Each is as wide as its content, so no number breaks across two
+// lines, and a table wider than the page scrolls.
+.isp-upload__lines .reusable-table-container {
+  overflow-x: auto;
+
+  .cds--data-table {
+    min-width: 100%;
+    table-layout: auto;
+  }
+
+  .cds--data-table td {
+    max-width: none;
+  }
+
+  .isp-upload__number,
+  .isp-upload__status {
+    white-space: nowrap;
+  }
+
+  .isp-upload__number {
+    text-align: end;
+  }
+}
+
+.isp-upload__line--error > td:first-child {
+  box-shadow: inset 0.25rem 0 var(--cds-support-error);
+}
+
+.isp-upload__line--flag > td:first-child {
+  box-shadow: inset 0.25rem 0 var(--cds-support-warning);
+}
