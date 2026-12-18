@@ -50,6 +50,15 @@ describe('Landing', () => {
     expect(screen.queryByText('Your session has ended')).not.toBeInTheDocument()
   })
 
+  it('lets the user dismiss the notice that the session ended', async () => {
+    rememberSessionEnded()
+    renderWithProviders(<Landing />)
+
+    await userEvent.click(screen.getByRole('button', { name: 'close notification' }))
+
+    expect(screen.queryByText('Your session has ended')).not.toBeInTheDocument()
+  })
+
   it('says nothing about the session after a deliberate logout', () => {
     renderWithProviders(<Landing />)
     expect(screen.queryByText('Your session has ended')).not.toBeInTheDocument()

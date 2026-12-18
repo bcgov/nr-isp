@@ -1,5 +1,6 @@
 import { Tag } from '@carbon/react'
 import { useEffect, useState } from 'react'
+import DetailSection from '@/components/common/DetailSection/DetailSection'
 import { useAuth } from '@/context/auth/useAuth'
 import { fetchApiStatus } from '@/service/session-service'
 
@@ -28,22 +29,30 @@ const Home = () => {
     <section className="isp-page">
       <h1>Welcome{user?.displayName ? `, ${user.displayName}` : ''}</h1>
       <p className="isp-page__lead">Choose a page from the side navigation.</p>
-      <dl className="isp-summary">
-        <dt>Roles</dt>
-        <dd>
-          {user?.roles.map((role) => (
-            <Tag key={role} type="blue">
-              {ROLE_LABELS[role] ?? role}
-            </Tag>
-          ))}
-        </dd>
-        <dt>API</dt>
-        <dd>
-          {apiStatus === 'checking' && <Tag type="gray">Checking</Tag>}
-          {apiStatus === 'up' && <Tag type="green">Available</Tag>}
-          {apiStatus === 'down' && <Tag type="red">Unavailable</Tag>}
-        </dd>
-      </dl>
+      <DetailSection
+        title="Your session"
+        details={[
+          {
+            label: 'Roles',
+            value: user?.roles.map((role) => (
+              <Tag key={role} type="blue">
+                {ROLE_LABELS[role] ?? role}
+              </Tag>
+            )),
+          },
+          {
+            label: 'API',
+            // Announces the answer when it replaces Checking.
+            value: (
+              <span role="status">
+                {apiStatus === 'checking' && <Tag type="gray">Checking</Tag>}
+                {apiStatus === 'up' && <Tag type="green">Available</Tag>}
+                {apiStatus === 'down' && <Tag type="red">Unavailable</Tag>}
+              </span>
+            ),
+          },
+        ]}
+      />
     </section>
   )
 }

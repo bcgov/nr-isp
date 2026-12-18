@@ -1,0 +1,21 @@
+.detail-section {
+  padding: 1.5rem;
+}
+
+.detail-section__title {
+  margin-block-end: 1rem;
+  font-size: 1.25rem;
+  line-height: 1.4;
+}
+
+.detail-section__details {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 1rem 2rem;
+}
+
+.detail-section__label {
+  margin-block-end: 0.25rem;
+  color: var(--cds-text-secondary);
+  font-size: 0.875rem;
+}

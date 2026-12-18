@@ -1,23 +1,24 @@
+import { Logout, Renew } from '@carbon/icons-react'
 import { Button } from '@carbon/react'
+import PhotoPage from '@/components/common/PhotoPage/PhotoPage'
 import { useAuth } from '@/context/auth/useAuth'
 
 const SessionError = () => {
   const { refresh, logout } = useAuth()
   return (
-    <main className="isp-landing" id="main-content" role="alert">
-      <h1 className="isp-landing__title">ISP is unavailable</h1>
-      <p className="isp-landing__description">
+    <PhotoPage title="ISP is unavailable">
+      <p className="photo-page__description" role="alert">
         Your session could not be loaded. Try again in a moment.
       </p>
-      <div className="isp-landing__actions">
-        <Button kind="primary" onClick={() => void refresh()}>
+      <div className="photo-page__actions">
+        <Button size="lg" renderIcon={Renew} onClick={() => void refresh()}>
           Try again
         </Button>
-        <Button kind="ghost" onClick={() => void logout()}>
+        <Button kind="tertiary" size="lg" renderIcon={Logout} onClick={() => void logout()}>
           Log out
         </Button>
       </div>
-    </main>
+    </PhotoPage>
   )
 }
 
