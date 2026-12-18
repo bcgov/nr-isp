@@ -1,0 +1,9 @@
+.table-row-actions {
+  display: flex;
+  white-space: nowrap;
+
+  // Narrower than Carbon's, so that both labels fit in a table with many columns.
+  .cds--btn {
+    padding-inline: 0.5rem;
+  }
+}
