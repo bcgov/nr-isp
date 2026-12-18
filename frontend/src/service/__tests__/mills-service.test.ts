@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/service/api-service'
 import {
+  addMillVersion,
+  createMill,
   deleteMill,
   exportMills,
   getIspSellPriceZoneCodes,
   getMills,
-  saveMill,
+  updateMill,
 } from '@/service/mills-service'
 import { getOidcUser } from '@/service/oidc-service'
 
@@ -21,6 +23,14 @@ const json = (body: unknown, status = 200) =>
     status,
     headers: { 'Content-Type': 'application/json' },
   })
+
+const newMill = {
+  millNumber: 100,
+  millName: 'Alpha',
+  clientNumber: '00012345',
+  clientLocnCode: '01',
+  effectiveDate: '2020-01-01',
+}
 
 const text = (body: string, status: number) =>
   new Response(body, { status, headers: { 'Content-Type': 'text/plain;charset=UTF-8' } })
@@ -50,18 +60,40 @@ describe('mills-service', () => {
     ])
   })
 
-  it('posts a mill as JSON and returns the saved row', async () => {
-    fetchMock.mockResolvedValueOnce(json({ millId: 1, millNumber: 100, millName: 'Alpha' }, 201))
+  it('creates a mill number with a JSON POST and returns the saved row', async () => {
+    fetchMock.mockResolvedValueOnce(json({ millId: 5000, millNumber: 100, millName: 'Alpha' }, 201))
 
-    await expect(saveMill({ millNumber: 100, millName: 'Alpha' })).resolves.toMatchObject({
-      millId: 1,
-    })
+    await expect(createMill(newMill)).resolves.toMatchObject({ millId: 5000 })
 
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('/api/mills')
     expect(init?.method).toBe('POST')
     expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json')
-    expect(JSON.parse(init?.body as string)).toEqual({ millNumber: 100, millName: 'Alpha' })
+    expect(JSON.parse(init?.body as string)).toEqual(newMill)
+  })
+
+  it('adds a version under its mill number', async () => {
+    fetchMock.mockResolvedValueOnce(json({ millId: 5050, millNumber: 100 }, 201))
+
+    await expect(addMillVersion(newMill)).resolves.toMatchObject({ millId: 5050 })
+
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('/api/mills/100/versions')
+    expect(init?.method).toBe('POST')
+    expect(JSON.parse(init?.body as string)).toEqual(newMill)
+  })
+
+  it('edits a version by ID with the revision it was read at', async () => {
+    fetchMock.mockResolvedValueOnce(json({ millId: 7, revisionCount: 4 }))
+    const update = { millName: 'Renamed', expiryDate: '2030-06-30', revisionCount: 3 }
+
+    await expect(updateMill(7, update)).resolves.toMatchObject({ revisionCount: 4 })
+
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('/api/mills/7')
+    expect(init?.method).toBe('PUT')
+    expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json')
+    expect(JSON.parse(init?.body as string)).toEqual(update)
   })
 
   it('reports why the API rejected a mill', async () => {
@@ -69,7 +101,7 @@ describe('mills-service', () => {
       text('Invalid Client Location Code: 99 for Client Number 00012345 does not exist.', 400),
     )
 
-    const failure = saveMill({ millNumber: 100, millName: 'Alpha' })
+    const failure = createMill(newMill)
 
     await expect(failure).rejects.toBeInstanceOf(ApiError)
     await expect(failure).rejects.toMatchObject({
@@ -78,10 +110,21 @@ describe('mills-service', () => {
     })
   })
 
+  it('reports a stale edit as a conflict with its reason', async () => {
+    fetchMock.mockResolvedValueOnce(
+      text('Mill 100 was changed by BJONES after you opened it.', 409),
+    )
+
+    await expect(updateMill(7, { millName: 'Renamed', revisionCount: 3 })).rejects.toMatchObject({
+      status: 409,
+      message: 'Mill 100 was changed by BJONES after you opened it.',
+    })
+  })
+
   it('falls back to a generic message for server errors', async () => {
     fetchMock.mockResolvedValueOnce(json({ status: 500, error: 'Internal Server Error' }, 500))
 
-    await expect(saveMill({ millNumber: 100, millName: 'Alpha' })).rejects.toMatchObject({
+    await expect(addMillVersion(newMill)).rejects.toMatchObject({
       message: 'Failed to save mill. (HTTP 500)',
     })
   })
@@ -91,11 +134,13 @@ describe('mills-service', () => {
     fetchMock.mockResolvedValueOnce(text('ORA-02292: child record found', 400))
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 404 }))
 
-    await expect(deleteMill(7)).resolves.toBeUndefined()
-    expect(fetchMock.mock.calls[0][0]).toBe('/api/mills/7')
+    await expect(deleteMill(7, 3)).resolves.toBeUndefined()
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/mills/7?revisionCount=3')
     expect(fetchMock.mock.calls[0][1]?.method).toBe('DELETE')
-    await expect(deleteMill(7)).rejects.toMatchObject({ message: 'ORA-02292: child record found' })
-    await expect(deleteMill(8)).rejects.toMatchObject({
+    await expect(deleteMill(7, 3)).rejects.toMatchObject({
+      message: 'ORA-02292: child record found',
+    })
+    await expect(deleteMill(8, 1)).rejects.toMatchObject({
       message: 'Failed to delete mill. (HTTP 404)',
     })
   })
