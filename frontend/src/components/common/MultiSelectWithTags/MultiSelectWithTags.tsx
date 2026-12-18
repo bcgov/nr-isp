@@ -45,6 +45,11 @@ interface MultiSelectWithTagsProps {
   clearButtonWidth?: string
   /** Height of the scrollable tag container. Defaults to "8rem". */
   tagContainerHeight?: string
+  /**
+   * 'box' (default) reserves a scrolling box below the field for the tags. 'inline' puts them
+   * directly below the field and takes no room until something is selected.
+   */
+  tagsLayout?: 'box' | 'inline'
   /** When true, disables the MultiSelect and the Clear button. */
   disabled?: boolean
 }
@@ -66,8 +71,10 @@ const MultiSelectWithTags: React.FC<MultiSelectWithTagsProps> = ({
   clearButtonSize = 'sm',
   clearButtonWidth = '160px',
   tagContainerHeight = '8rem',
+  tagsLayout = 'box',
   disabled = false,
 }) => {
+  const hasTagBox = tagsLayout === 'box'
   const wrapperRef = useMenuWidth()
 
   const allRealIds = items.map((i) => i.id)
@@ -116,6 +123,16 @@ const MultiSelectWithTags: React.FC<MultiSelectWithTagsProps> = ({
 
   const wrapperId = `multi-select-wrapper-${id}`
 
+  const tags = selectedItems.map((item) => (
+    <DismissibleTag
+      key={item.id}
+      type={hasTagBox ? 'gray' : 'blue'}
+      text={item.name}
+      onClose={() => handleRemove(item.id)}
+      style={{ maxWidth: '100%' }}
+    />
+  ))
+
   return (
     <div>
       <style>{`
@@ -139,7 +156,7 @@ const MultiSelectWithTags: React.FC<MultiSelectWithTagsProps> = ({
       >
         <FilterableMultiSelect
           id={id}
-          titleText={<strong>{titleText}</strong>}
+          titleText={hasTagBox ? <strong>{titleText}</strong> : titleText}
           items={itemsWithSelectAll}
           itemToString={(item) => (item ? item.name : '')}
           onChange={handleMultiSelectChange}
@@ -160,45 +177,41 @@ const MultiSelectWithTags: React.FC<MultiSelectWithTagsProps> = ({
           }}
         />
       </div>
-      <div
-        className="multiselect-tags-container"
-        style={{
-          marginTop: '0.5rem',
-          padding: '0.5rem',
-          border: '1px solid var(--cds-border-subtle)',
-          borderRadius: 0,
-          height: tagContainerHeight,
-          overflowY: 'auto',
-          overflowX: 'hidden',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'flex-start',
-          gap: '0.5rem',
-        }}
-      >
-        {selectedItems.length === 0 ? (
-          <p
-            style={{
-              color: 'var(--cds-text-placeholder)',
-              textAlign: 'center',
-              width: '100%',
-              marginTop: '0.75rem',
-            }}
-          >
-            Nothing Selected
-          </p>
-        ) : (
-          selectedItems.map((item) => (
-            <DismissibleTag
-              key={item.id}
-              type="gray"
-              text={item.name}
-              onClose={() => handleRemove(item.id)}
-              style={{ maxWidth: '100%' }}
-            />
-          ))
-        )}
-      </div>
+      {hasTagBox ? (
+        <div
+          className="multiselect-tags-container"
+          style={{
+            marginTop: '0.5rem',
+            padding: '0.5rem',
+            border: '1px solid var(--cds-border-subtle)',
+            borderRadius: 0,
+            height: tagContainerHeight,
+            overflowY: 'auto',
+            overflowX: 'hidden',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'flex-start',
+            gap: '0.5rem',
+          }}
+        >
+          {selectedItems.length === 0 ? (
+            <p
+              style={{
+                color: 'var(--cds-text-placeholder)',
+                textAlign: 'center',
+                width: '100%',
+                marginTop: '0.75rem',
+              }}
+            >
+              Nothing Selected
+            </p>
+          ) : (
+            tags
+          )}
+        </div>
+      ) : (
+        selectedItems.length > 0 && <div className="multiselect-tags-inline">{tags}</div>
+      )}
       {showClearButton && (
         <Button
           kind={clearButtonKind}

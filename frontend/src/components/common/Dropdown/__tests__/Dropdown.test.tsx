@@ -37,6 +37,12 @@ describe('Dropdown', () => {
     expect(screen.getByText('Select...')).toBeInTheDocument()
   })
 
+  it('keeps a hidden label as the accessible name', () => {
+    renderDropdown({ hideLabel: true })
+    expect(screen.getByText('Pick one')).toHaveClass('cds--visually-hidden')
+    expect(screen.getByRole('combobox', { name: 'Pick one' })).toBeInTheDocument()
+  })
+
   it('renders a custom label', () => {
     renderDropdown({ label: 'Choose a thing' })
     expect(screen.getByText('Choose a thing')).toBeInTheDocument()
