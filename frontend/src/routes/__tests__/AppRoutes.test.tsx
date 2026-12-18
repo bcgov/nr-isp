@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { approver, authValue, renderWithProviders, submitter } from '@/__tests__/test-utils'
@@ -15,6 +15,10 @@ vi.mock('@/service/mills-service', () => ({
 
 const signedIn = authValue({ status: 'signed-in', user: approver, hasAnyRole: true })
 const signedInSubmitter = authValue({ status: 'signed-in', user: submitter, isSubmitter: true })
+const signedInWithoutAccess = authValue({
+  status: 'signed-in',
+  user: { ...approver, roles: [] },
+})
 
 describe('AppRoutes', () => {
   beforeEach(() => {
@@ -146,5 +150,33 @@ describe('AppRoutes', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Back home' }))
 
     expect(screen.getByRole('heading', { name: 'Welcome, Smith, Jane' })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['the login page', authValue(), '/isp-inbox', 'Log in - ISP'],
+    ['an unknown signed-out path', authValue(), '/nope', 'Page not found - ISP'],
+    ['a failed session', authValue({ status: 'error' }), '/', 'ISP is unavailable - ISP'],
+    ['a user without access', signedInWithoutAccess, '/', 'No ISP access - ISP'],
+    ["a submitter's home", signedInSubmitter, '/', 'Home - ISP'],
+    ['an unknown submitter path', signedInSubmitter, '/nope', 'Page not found - ISP'],
+    ["a submitter's redirect from a staff page", signedInSubmitter, '/mills', 'Home - ISP'],
+    ['the staff home', signedIn, '/', 'Home - ISP'],
+    ['a ported page', signedIn, '/mills', 'Mill names - ISP'],
+    ['a placeholder and its sub-paths', signedIn, '/sales-summary/42', 'Sales summary - ISP'],
+    ['an unknown staff path', signedIn, '/nope', 'Page not found - ISP'],
+  ])('names the browser tab for %s', async (_name, auth, path, title) => {
+    document.title = 'ISP - Interior Selling Price'
+    renderWithProviders(<AppRoutes />, { auth, path })
+
+    await waitFor(() => expect(document.title).toBe(title))
+  })
+
+  it('renames the browser tab when the page changes', async () => {
+    renderWithProviders(<AppRoutes />, { auth: signedIn, path: '/r13-report' })
+    expect(document.title).toBe('R13 - Ad hoc - ISP')
+
+    await userEvent.click(screen.getByRole('link', { name: 'Inbox' }))
+
+    expect(document.title).toBe('Inbox - ISP')
   })
 })
