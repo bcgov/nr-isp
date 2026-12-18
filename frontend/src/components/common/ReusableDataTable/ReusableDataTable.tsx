@@ -14,6 +14,7 @@ import {
   DatePickerInput,
   Pagination,
   Modal,
+  SkeletonText,
 } from '@carbon/react'
 import { Edit, TrashCan, Save, Close } from '@carbon/icons-react'
 import './ReusableDataTable.scss'
@@ -90,7 +91,15 @@ interface ReusableDataTableProps<T extends TableRowWithId> {
   addRowButton?: React.ReactNode
   addRowContent?: React.ReactNode
   tableState?: TableStateType
+  /** Shows placeholder rows under the headers, which stay usable, while rows load. */
+  isLoading?: boolean
+  /** Row height. Carbon's default is 'lg'. */
+  size?: 'md' | 'lg'
   showPagination?: boolean
+  /** Where the page controls go. Defaults to above and below the table. */
+  paginationPlacement?: 'both' | 'bottom'
+  /** What the page controls count, such as "submissions". Defaults to Carbon's "items". */
+  paginationItemName?: string
   // Pagination/sort mode. 'client' (default), 'server' means the parent fetches one page at a time and
   // drives pagination + sort — this component then renders `rows` as-is and
   // reports page/sort changes back through the callbacks below.
@@ -118,6 +127,8 @@ const formatDate = (date: string | number[]): string => {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 
+const SKELETON_ROW_COUNT = 10
+
 const ReusableDataTable = <T extends TableRowWithId>({
   headers,
   rows,
@@ -130,7 +141,11 @@ const ReusableDataTable = <T extends TableRowWithId>({
   addRowButton,
   addRowContent,
   tableState,
+  isLoading = false,
+  size,
   showPagination = true,
+  paginationPlacement = 'both',
+  paginationItemName,
   paginationMode = 'client',
   serverPage,
   serverPageSize,
@@ -524,11 +539,18 @@ const ReusableDataTable = <T extends TableRowWithId>({
         setPageSize(newPageSize)
       }
     },
+    ...(paginationItemName && {
+      itemsPerPageText: `${paginationItemName.charAt(0).toUpperCase()}${paginationItemName.slice(1)} per page:`,
+      itemRangeText: (min: number, max: number, total: number): string =>
+        `${min} – ${max} of ${total} ${paginationItemName}`,
+    }),
   }
 
   return (
     <>
-      {showPagination && rows.length > 0 && <Pagination {...paginationProps} />}
+      {showPagination && paginationPlacement === 'both' && rows.length > 0 && (
+        <Pagination {...paginationProps} />
+      )}
       <DataTable
         rows={paginatedRows}
         headers={headers}
@@ -536,7 +558,12 @@ const ReusableDataTable = <T extends TableRowWithId>({
         {...(sortRow ? { sortRow } : {})}
         render={({ rows: dataTableRows, getHeaderProps, getRowProps, getTableProps }) => (
           <TableContainer className="reusable-table-container">
-            <Table {...getTableProps()} useZebraStyles>
+            <Table
+              {...getTableProps()}
+              size={size}
+              useZebraStyles
+              aria-busy={isLoading || undefined}
+            >
               <TableHead>
                 <TableRow>
                   {headers.map((header) => {
@@ -600,7 +627,17 @@ const ReusableDataTable = <T extends TableRowWithId>({
                   </TableRow>
                 )}
                 {addRowContent && <TableRow>{addRowContent}</TableRow>}
-                {tableState && paginatedRows.length === 0 ? (
+                {isLoading ? (
+                  Array.from({ length: SKELETON_ROW_COUNT }, (_, rowIndex) => (
+                    <TableRow key={rowIndex} aria-hidden="true">
+                      {headers.map((header) => (
+                        <TableCell key={header.key}>
+                          <SkeletonText className="reusable-table-skeleton" />
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  ))
+                ) : tableState && paginatedRows.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={headers.length} style={{ padding: 0, border: 'none' }}>
                       <TableEmptyState tableState={tableState} />

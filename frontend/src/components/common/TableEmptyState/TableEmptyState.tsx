@@ -8,7 +8,7 @@ const config: Record<TableStateType, { label: string; description: string; Icon:
   {
     initial: {
       label: 'No search performed',
-      description: 'Use the filters above and click Search to see results.',
+      description: 'Set your filters, then select Search.',
       Icon: Search,
     },
     error: {
