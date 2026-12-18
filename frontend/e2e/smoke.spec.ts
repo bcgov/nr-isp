@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './support/test'
 
 test.describe('frontend smoke', () => {
   test('landing page offers IDIR and Business BCeID login', async ({ page }) => {

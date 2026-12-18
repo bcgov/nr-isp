@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { bceidWithoutGrant, clientSubmitter, MockSso, staffApprover } from './support/mock-sso'
+import { expect, test } from './support/test'
 
 const logIn = (page: Page, provider: 'IDIR' | 'Business BCeID') =>
   page.getByRole('button', { name: `Log in with ${provider}`, exact: true }).click()
