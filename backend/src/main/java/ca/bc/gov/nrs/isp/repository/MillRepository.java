@@ -6,6 +6,8 @@ import static ca.bc.gov.nrs.isp.repository.OracleDates.timestamp;
 import ca.bc.gov.nrs.isp.dto.Mill;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -27,6 +29,9 @@ public class MillRepository {
       "MILL_ID, MILL_NUMBER, MILL_NAME, ISP_SELL_PRICE_ZONE_CODE, CLIENT_NUMBER, CLIENT_LOCN_CODE, "
           + "EFFECTIVE_DATE, EXPIRY_DATE, COMMENTS, REVISION_COUNT, ENTRY_USERID, ENTRY_TIMESTAMP, "
           + "UPDATE_USERID, UPDATE_TIMESTAMP";
+
+  /** {@code ISP_MILL_REPORT_STATUS_CODE} of a sales summary report that staff have approved. */
+  private static final String APPROVED_REPORT_STATUS_CODE = "APP";
 
   private final NamedParameterJdbcTemplate jdbcTemplate;
 
@@ -79,6 +84,73 @@ public class MillRepository {
             + " FROM THE.MILL WHERE MILL_NUMBER = :millNumber ORDER BY EFFECTIVE_DATE FOR UPDATE",
         Map.of("millNumber", millNumber),
         MillRepository::mapRow);
+  }
+
+  /**
+   * Every version of the mill number in effect on the given day, earliest effective date first.
+   *
+   * Provisional rule, pending the business owner's confirmation: a version is in effect on every
+   * day from its effective date to its expiry date, both included. Only the dates count: {@code
+   * TRUNC} drops any time of day a row holds, so a version that expires at 00:00 or starts at 15:00
+   * on the day is still in effect on it.
+   */
+  public List<Mill> findVersionsInEffectOn(long millNumber, LocalDate day) {
+    return jdbcTemplate.query(
+        "SELECT "
+            + COLUMNS
+            + " FROM THE.MILL WHERE MILL_NUMBER = :millNumber "
+            + "AND TRUNC(EFFECTIVE_DATE) <= :day AND TRUNC(EXPIRY_DATE) >= :day "
+            + "ORDER BY EFFECTIVE_DATE",
+        Map.of("millNumber", millNumber, "day", day),
+        MillRepository::mapRow);
+  }
+
+  /**
+   * The current client of each other version of the mill number that has a sales summary report for
+   * the month, one entry per such version. Empty when only {@code millIdToLeaveOut}, or no version,
+   * has a report for that month.
+   */
+  public List<String> findClientNumbersOfOtherVersionsWithReportForMonth(
+      long millNumber, long millIdToLeaveOut, YearMonth reportMonth) {
+    return jdbcTemplate.queryForList(
+        "SELECT other_version.CLIENT_NUMBER FROM THE.MILL other_version "
+            + "WHERE other_version.MILL_NUMBER = :millNumber "
+            + "AND other_version.MILL_ID <> :millIdToLeaveOut "
+            + "AND EXISTS (SELECT 1 FROM THE.MILL_REPORT month_report "
+            + "WHERE month_report.MILL_ID = other_version.MILL_ID "
+            + "AND month_report.REPORT_YEAR = :reportYear "
+            + "AND month_report.REPORT_MONTH = :reportMonth) "
+            + "ORDER BY other_version.MILL_ID",
+        Map.of(
+            "millNumber",
+            millNumber,
+            "millIdToLeaveOut",
+            millIdToLeaveOut,
+            "reportYear",
+            reportMonth.getYear(),
+            "reportMonth",
+            reportMonth.getMonthValue()),
+        String.class);
+  }
+
+  /** Whether the mill has a sales summary report for the month that staff have approved. */
+  public boolean hasApprovedReportForMonth(long millId, YearMonth reportMonth) {
+    Integer approvedReports =
+        jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM THE.MILL_REPORT WHERE MILL_ID = :millId "
+                + "AND REPORT_YEAR = :reportYear AND REPORT_MONTH = :reportMonth "
+                + "AND ISP_MILL_REPORT_STATUS_CODE = :approvedStatusCode",
+            Map.of(
+                "millId",
+                millId,
+                "reportYear",
+                reportMonth.getYear(),
+                "reportMonth",
+                reportMonth.getMonthValue(),
+                "approvedStatusCode",
+                APPROVED_REPORT_STATUS_CODE),
+            Integer.class);
+    return approvedReports > 0;
   }
 
   /**
