@@ -131,6 +131,18 @@ class SubmissionListRepositoryTest {
   }
 
   @Test
+  void detachedRejectionsStayLastEvenWhenTheSelectedColumnHasAValue() {
+    InboxFilters rejected = inboxStatus("REJ");
+    for (String field : List.of("contactName", "submissionId", "millReportSubmissionId")) {
+      for (boolean descending : List.of(true, false)) {
+        SortOrder sort = new SortOrder(field, descending);
+        assertThat(inboxIds(repository.findInboxPage(rejected, sort, 0, 1))).containsExactly(5250L);
+        assertThat(inboxIds(repository.findAllInbox(rejected, sort))).containsExactly(5250L, 5200L);
+      }
+    }
+  }
+
+  @Test
   void everyReportForAMillAndMonthIsItsOwnRowWithItsOwnSource() {
     // Staff can enter a second report for a month by hand, so a mill and month can have several.
     database.jdbc.update(

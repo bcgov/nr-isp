@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.RowMapper;
@@ -33,7 +34,14 @@ import org.springframework.util.StringUtils;
 public class SubmissionListRepository {
 
   /** A list's order: one of the sort fields the list allows, ascending or descending. */
-  public record SortOrder(String field, boolean descending) {}
+  public record SortOrder(String field, boolean descending) {
+    public void requireAllowed(Set<String> allowedFields) {
+      if (!allowedFields.contains(field)) {
+        throw new ValidationConstraintViolationException(
+            "This list cannot be sorted by " + field + ".");
+      }
+    }
+  }
 
   /**
    * A rejected submission keeps this status after staff rejection detaches it from its report
@@ -65,6 +73,9 @@ public class SubmissionListRepository {
           Map.of(
               "millReportStatusCode", List.of("mr.ISP_MILL_REPORT_STATUS_CODE"),
               "millReportUpdateUserid", List.of("mr.UPDATE_USERID")));
+
+  public static final Set<String> INBOX_SORT_FIELDS = INBOX_SORT_COLUMNS.keySet();
+  public static final Set<String> SEARCH_SORT_FIELDS = SEARCH_SORT_COLUMNS.keySet();
 
   /** Newest report month first. */
   private static final String DEFAULT_ORDER =
@@ -133,7 +144,7 @@ public class SubmissionListRepository {
         findRows(
             INBOX_COLUMNS,
             inboxQuery(filters),
-            orderBy(sortOrder, INBOX_SORT_COLUMNS),
+            inboxOrderBy(filters, sortOrder),
             page,
             size,
             SubmissionListRepository::mapInboxRow));
@@ -145,7 +156,7 @@ public class SubmissionListRepository {
         findAllRows(
             INBOX_COLUMNS,
             inboxQuery(filters),
-            orderBy(sortOrder, INBOX_SORT_COLUMNS),
+            inboxOrderBy(filters, sortOrder),
             SubmissionListRepository::mapInboxRow));
   }
 
@@ -158,7 +169,7 @@ public class SubmissionListRepository {
     return findRows(
         SEARCH_COLUMNS,
         searchQuery(filters),
-        orderBy(sortOrder, SEARCH_SORT_COLUMNS),
+        " ORDER BY " + sortTerms(sortOrder, SEARCH_SORT_COLUMNS),
         page,
         size,
         SubmissionListRepository::mapSearchRow);
@@ -169,7 +180,7 @@ public class SubmissionListRepository {
     return findAllRows(
         SEARCH_COLUMNS,
         searchQuery(filters),
-        orderBy(sortOrder, SEARCH_SORT_COLUMNS),
+        " ORDER BY " + sortTerms(sortOrder, SEARCH_SORT_COLUMNS),
         SubmissionListRepository::mapSearchRow);
   }
 
@@ -310,24 +321,24 @@ public class SubmissionListRepository {
         "SELECT " + columns + query.fromAndWhere() + orderBy, query.parameters(), rowMapper);
   }
 
-  /**
-   * The ORDER BY clause, built only from the list's own column names so no request text reaches
-   * the SQL. An unknown field is refused rather than silently ignored. Empty values sort last in
-   * either direction, so detached rejections, which have no report, month or mill, follow the
-   * submissions staff can place.
-   */
-  private static String orderBy(SortOrder sortOrder, Map<String, List<String>> sortColumns) {
+  /** Detached rejections still have contact and tracking fields, so NULLS LAST alone is insufficient. */
+  private static String inboxOrderBy(InboxFilters filters, SortOrder sortOrder) {
+    String attachedFirst =
+        REJECTED_SUBMISSION_STATUS.equals(filters.submissionStatusCode())
+            ? "CASE WHEN mrs.MILL_REPORT_ID IS NULL THEN 1 ELSE 0 END, "
+            : "";
+    return " ORDER BY " + attachedFirst + sortTerms(sortOrder, INBOX_SORT_COLUMNS);
+  }
+
+  /** Only the list's own column names reach the SQL. */
+  private static String sortTerms(SortOrder sortOrder, Map<String, List<String>> sortColumns) {
     if (sortOrder == null) {
-      return " ORDER BY " + DEFAULT_ORDER + ", " + TIEBREAKER;
+      return DEFAULT_ORDER + ", " + TIEBREAKER;
     }
+    sortOrder.requireAllowed(sortColumns.keySet());
     List<String> columns = sortColumns.get(sortOrder.field());
-    if (columns == null) {
-      throw new ValidationConstraintViolationException(
-          "This list cannot be sorted by " + sortOrder.field() + ".");
-    }
     String direction = sortOrder.descending() ? " DESC NULLS LAST" : " ASC NULLS LAST";
-    return " ORDER BY "
-        + columns.stream().map(column -> column + direction).collect(Collectors.joining(", "))
+    return columns.stream().map(column -> column + direction).collect(Collectors.joining(", "))
         + ", "
         + TIEBREAKER;
   }

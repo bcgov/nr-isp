@@ -1,6 +1,6 @@
 import { Loading } from '@carbon/react'
 import { lazy, Suspense, type ReactElement } from 'react'
-import { Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import Layout from '@/components/Layout'
 import { useAuth } from '@/context/auth/useAuth'
 import AuthCallback from '@/pages/AuthCallback'
@@ -10,6 +10,7 @@ import NoAccess from '@/pages/NoAccess'
 import NotFound from '@/pages/NotFound'
 import NotPorted from '@/pages/NotPorted'
 import SessionError from '@/pages/SessionError'
+import SubmitterHome from '@/pages/SubmitterHome'
 import { AUTH_CALLBACK_PATH } from '@/service/oidc-service'
 import { NAVIGATION_ITEMS, isKnownAppPath } from '@/routes/navigation'
 
@@ -35,11 +36,21 @@ const SignedOutRoute = () => {
   return <NotFound />
 }
 
+// Staff pages exist but are not a submitter's: a deep link to one, kept through sign-in, lands on the
+// submitter's home rather than claiming the page does not exist.
+const SubmitterOtherPath = () => {
+  const { pathname } = useLocation()
+  return isKnownAppPath(pathname) ? <Navigate to="/" replace /> : <NotFound inLayout />
+}
+
 const AppRoutes = () => {
-  const { status, hasAnyRole } = useAuth()
+  const { status, hasAnyRole, isSubmitter } = useAuth()
 
   if (status === 'loading') {
     return <Loading withOverlay description="Loading session…" />
+  }
+  if (status === 'signing-out') {
+    return <Loading withOverlay description="Logging out…" />
   }
 
   return (
@@ -47,7 +58,15 @@ const AppRoutes = () => {
       <Route path={AUTH_CALLBACK_PATH} element={<AuthCallback />} />
       {status === 'signed-out' && <Route path="*" element={<SignedOutRoute />} />}
       {status === 'error' && <Route path="*" element={<SessionError />} />}
-      {status === 'signed-in' && !hasAnyRole && <Route path="*" element={<NoAccess />} />}
+      {status === 'signed-in' && !hasAnyRole && !isSubmitter && (
+        <Route path="*" element={<NoAccess />} />
+      )}
+      {status === 'signed-in' && isSubmitter && (
+        <Route element={<Layout />}>
+          <Route index element={<SubmitterHome />} />
+          <Route path="*" element={<SubmitterOtherPath />} />
+        </Route>
+      )}
       {status === 'signed-in' && hasAnyRole && (
         <Route element={<Layout />}>
           <Route index element={<Home />} />

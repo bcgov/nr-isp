@@ -127,6 +127,24 @@ class SubmissionListsEndToEndTest {
   }
 
   @Test
+  void unknownSortFieldsAreRefusedEvenIfThereAreNoMatchingRows() throws Exception {
+    mvc.perform(
+            get("/api/isp-search")
+                .param("millReportStatusCode", "DFT")
+                .param("sort", "submissionStatusCode")
+                .with(approver()))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string("This list cannot be sorted by submissionStatusCode."));
+    mvc.perform(
+            get("/api/isp-inbox")
+                .param("submissionStatusCode", "LOB")
+                .param("sort", "millReportStatusCode")
+                .with(approver()))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string("This list cannot be sorted by millReportStatusCode."));
+  }
+
+  @Test
   void rejectedFiltersAreA400WithAMessageThePageCanShow() throws Exception {
     mvc.perform(get("/api/isp-inbox").with(approver()))
         .andExpect(status().isBadRequest())
