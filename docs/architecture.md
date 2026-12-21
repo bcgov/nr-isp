@@ -138,8 +138,13 @@ for and whether the user may report for it:
   would replace and the lumber and chip rules with that version's selling price zone. A save
   replaces the month's only report, or of several the only one that came in as a file (one whose
   submission has a `SUBMISSION_ID`); several with none or more than one such report is a blocking
-  error. Lumber from a mill with no zone is a blocking error; chips from such a mill get no price
-  check. Both rules are provisional, pending the business owner's decision.
+  error. This replacement rule is provisional.
+- Lumber requires a selling price zone. As in the original ISP processing of ESF submissions,
+  chips from a mill with no zone skip only the price range check. A valid chip-only report can
+  pass, but both R11 chip queries exclude sales while the mill's zone is null.
+- Non-CLS lumber requires an active `NC` product at month end. A price equal to the maximum
+  triggers review for CLS lumber only. Submitters see the direction of price flags without the
+  ministry's price limits.
 - The answer is 200 whenever the file was looked at. It holds the mill and period, every line as
   submitted with its derived values, totals, blocking errors and review flags, the report a save
   would replace, and what a later save must find unchanged: the mill version's ID, client and

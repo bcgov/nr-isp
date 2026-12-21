@@ -627,10 +627,19 @@ class MillReportPreviewEndToEndTest {
         .andExpect(jsonPath("$.chipLines[0].derived.convertedVolume").value(300.0))
         .andExpect(jsonPath("$.totals.clsLumber").value(nullValue()))
         .andExpect(jsonPath("$.totals.chips.lineCount").value(1));
+  }
 
-    previewChangingNothing(millReportFile(MILL_NUMBER_WITHOUT_ZONE, OCTOBER_2026, CHIP_LINE))
+  @Test
+  void aChipOnlyReportWithoutAZoneKeepsTheEsfIntakeRules() throws Exception {
+    String highPrice = CHIP_LINE.replace("30000.00", "90000.00");
+    previewChangingNothing(millReportFile(MILL_NUMBER_WITHOUT_ZONE, OCTOBER_2026, highPrice))
         .andExpect(jsonPath("$.acceptable").value(true))
-        .andExpect(jsonPath("$.blockingErrors", empty()));
+        .andExpect(jsonPath("$.blockingErrors", empty()))
+        .andExpect(jsonPath("$.reviewFlags", empty()))
+        .andExpect(jsonPath("$.chipLines[0].derived.averageUnitPrice").value(300.0));
+
+    previewChangingNothing(millReportFile(OWN_MILL_NUMBER, OCTOBER_2026, highPrice))
+        .andExpect(jsonPath("$.reviewFlags[*].code").value(contains("CH_RNG_H")));
   }
 
   @Test
