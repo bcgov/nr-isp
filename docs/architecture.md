@@ -119,9 +119,9 @@ for and whether the user may report for it:
   mill number as Mills changes do, with the user's current grants. It is refused with a 409 when the
   version, its client or its revision differs from the preview.
 - A failed query is a server error, never "no mill" or "not approved".
-- A stored submission keeps the client it was resolved to, and submission history is filtered by
-  that recorded client, never by the mill's current client, so a mill's new owner does not see what
-  the previous owner sent.
+- This lookup authorizes an upload for a mill and month. A mill version can be reassigned in
+  place, so its current client alone cannot establish who filed an earlier submission. Client
+  history must establish ownership at filing time before returning a submission.
 
 The month-end, date-only and location rules are provisional until the business owner confirms them.
 
