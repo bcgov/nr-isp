@@ -13,18 +13,22 @@ export class ApiError extends Error {
   }
 }
 
+// A token that cannot be renewed fails the request instead of sending it without one. When SSO has
+// ended the session the user is signed out; any other failure, such as SSO being unreachable, reaches
+// the page as an error and leaves the session to a later attempt.
 const accessToken = async (forceRefresh: boolean): Promise<string | undefined> => {
   try {
     return (await getOidcUser({ forceRefresh }))?.access_token
   } catch (error) {
-    if (isSessionEnded(error)) notifySessionExpired()
-    return undefined
+    if (!isSessionEnded(error)) throw error
+    notifySessionExpired()
+    throw new ApiError(401, 'The session has ended.')
   }
 }
 
 /**
  * fetch() against the ISP API with the user's bearer token. A 401 gets one forced token refresh
- * and retry, as the CGI rebuild's authFetch did; the backend remains the authorization boundary.
+ * and retry; the backend remains the authorization boundary.
  */
 export const apiFetch = async (path: string, init: RequestInit = {}): Promise<Response> => {
   const send = async (forceRefresh: boolean): Promise<Response> => {
@@ -36,7 +40,11 @@ export const apiFetch = async (path: string, init: RequestInit = {}): Promise<Re
   }
 
   const response = await send(false)
-  return response.status === 401 ? send(true) : response
+  if (response.status !== 401) return response
+  const retried = await send(true)
+  // The API still rejects a freshly refreshed token, so this session cannot be used any more.
+  if (retried.status === 401) notifySessionExpired()
+  return retried
 }
 
 export const apiGetJson = async <T>(path: string): Promise<T> => {
