@@ -3,7 +3,7 @@
 Repository facts for automated coding assistants. Teams may edit or remove this file.
 
 ## What this is
-- ISP (Interior Selling Price) on OpenShift. Business features are being ported from CGI's rebuild in the private `bcgov-c/nr-isp` repository; infrastructure follows `bcgov/nr-lexis`.
+- ISP (Interior Selling Price) on OpenShift, built page by page to replace the existing ISP application; infrastructure follows `bcgov/nr-lexis`.
 - See `docs/architecture.md` for the runtime model, access rules and porting status.
 
 ## Layout
@@ -13,7 +13,7 @@ Repository facts for automated coding assistants. Teams may edit or remove this 
 - Workflows: `.github/workflows/` (PR previews via `reusable-deploy.yml`, smoke tests via `reusable-tests.yml`, TEST on merge, PROD by `release-prod.yml`); release digest handling in `.github/scripts/release-images.mjs`.
 
 ## Conventions
-- REST controllers map paths without `/api`; `ApiPathConfiguration` adds the prefix. Keep the CGI rebuild's endpoint paths when porting.
+- REST controllers map paths without `/api`; `ApiPathConfiguration` adds the prefix.
 - Access rules live in `backend/.../configuration/SecurityConfiguration.java`; staff roles are `ISP_ADMIN` and `ISP_APPROVER` (IDIR only), industry users get `ISP_SUBMITTER` with forest-client authorities (Business BCeID only); see `security/IspRoles.java`. The backend is the security boundary; frontend role checks are for display only.
 - Frontend API calls go through `src/service/api-service.ts` (`apiFetch`, `apiGetJson`).
 - Ported pages register in `PAGES` in `frontend/src/routes/AppRoutes.tsx`; navigation entries live in `frontend/src/routes/navigation.ts`.

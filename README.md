@@ -24,8 +24,7 @@ infrastructure and framework of [nr-lexis](https://github.com/bcgov/nr-lexis).
 
 The platform scaffold is in place: both images, OpenShift templates, PR previews, TEST and PROD
 promotion, BC Gov SSO sign-in with FAM roles, and the ISP access rules. Business features are
-ported page by page from CGI's Spring MVC and React rebuild in the private `bcgov-c/nr-isp`
-repository. Until a page is ported, its navigation entry opens a placeholder.
+built page by page. Until a page is built, its navigation entry opens a placeholder.
 
 See [docs/architecture.md](docs/architecture.md) for the runtime architecture, the access rules and
 the remaining porting work.

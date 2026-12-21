@@ -17,10 +17,8 @@ public sealed interface SubmissionMillResolution {
    * Exactly one version of the mill number is in effect on the last day of the report month, so it
    * owns the whole month, and the user may report for it.
    *
-   * A receipt records {@link #clientNumber} and {@link #clientLocnCode} as the owner of the
-   * submission, and history is scoped by those recorded values, never by the mill's current client:
-   * a version can be reassigned in place later, and its new client must not see what the earlier
-   * one sent.
+   * The client and location describe this version at lookup time. A version can be reassigned
+   * in place, so this result alone cannot authorize access to earlier submissions.
    *
    * @param millId the version's {@code MILL_ID}, which the report and its submission attach to
    * @param clientNumber eight digits, leading zeros kept
