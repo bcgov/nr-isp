@@ -329,11 +329,14 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
             .slice()
             .sort((a, b) => a.millName.localeCompare(b.millName) || a.millNumber - b.millNumber)
             .map((mill) => {
+              const effective = mill.effectiveDate?.split('T')[0]
               const expiry = mill.expiryDate?.split('T')[0]
-              const expired = expiry && expiry < today ? ` (expired ${expiry})` : ''
+              let period = ''
+              if (expiry && expiry < today) period = ` (expired ${expiry})`
+              else if (effective && effective > today) period = ` (effective ${effective})`
               return {
                 id: String(mill.millId),
-                name: `${mill.millNumber} - ${mill.millName}${expired}`,
+                name: `${mill.millNumber} - ${mill.millName}${period}`,
               }
             }),
         )
@@ -436,7 +439,14 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
         setError('export', null)
         notifySuccess(`${title} exported to ${format.toUpperCase()}`)
       })
-      .catch(() => setError('export', `The list could not be exported as ${format.toUpperCase()}.`))
+      .catch(() =>
+        setError(
+          'export',
+          format === 'pdf'
+            ? 'The list could not be exported as PDF. Try exporting as CSV.'
+            : 'The list could not be exported as CSV.',
+        ),
+      )
   }
 
   const allColumns: SubmissionListColumn<Row>[] = useMemo(
@@ -613,7 +623,7 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
 
         <Column lg={16} md={8} sm={4} className="isp-submission-list__results">
           {isLoading && <InlineLoading description="Loading results…" />}
-          {query && result && result.content.length > 0 && (
+          {!isLoading && result && result.content.length > 0 && (
             <div className="isp-submission-list__export">
               <ExportButtons onExport={handleExport} size="md" />
             </div>

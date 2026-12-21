@@ -18,6 +18,9 @@ import ca.bc.gov.nrs.isp.dto.SubmissionSource;
 import ca.bc.gov.nrs.isp.exception.ValidationConstraintViolationException;
 import ca.bc.gov.nrs.isp.repository.SubmissionListRepository;
 import ca.bc.gov.nrs.isp.repository.SubmissionListRepository.SortOrder;
+import com.lowagie.text.pdf.PdfReader;
+import com.lowagie.text.pdf.parser.PdfTextExtractor;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.YearMonth;
 import java.util.List;
@@ -205,6 +208,29 @@ class SubmissionListServiceTest {
                 + "\"5050\",\"1050\",\"\",\"Staff entry\",\"01\",\"1001\",\"Alpha Sawmill\",\"APP\","
                 + "\"2024-04\",\"Sam Example\",\"\",\"IDIR\\APPROVERB\"\n");
     assertThat(new String(pdf, 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
+  }
+
+  @Test
+  void thePdfPreservesMillAndContactNames() throws IOException {
+    byte[] pdf =
+        TableExport.pdf(
+            "ISP Search",
+            List.of("Mill Name", "Contact Name"),
+            List.of(List.of("Sḵwx̱wú7mesh Timber", "Łukasz Nowak")));
+    try (PdfReader reader = new PdfReader(pdf)) {
+      assertThat(new PdfTextExtractor(reader).getTextFromPage(1))
+          .contains("Sḵwx̱wú7mesh Timber", "Łukasz Nowak");
+    }
+  }
+
+  @Test
+  void unsupportedCharactersAreNeverSilentlyRemovedFromAName() {
+    when(repository.findAllInbox(INBOX, null)).thenReturn(List.of(inboxRow("李林", List.of())));
+    assertThatThrownBy(() -> service.exportInboxAsPdf(INBOX, null))
+        .isInstanceOf(ValidationConstraintViolationException.class)
+        .hasMessageContaining("Export as CSV");
+    assertThat(new String(service.exportInboxAsCsv(INBOX, null), StandardCharsets.UTF_8))
+        .contains("李林");
   }
 
   @Test

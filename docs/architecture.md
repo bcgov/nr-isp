@@ -218,9 +218,11 @@ Done:
   mill and month is its own row. The flags come from a second query for the rows shown. The page
   keeps its last search, sort and page for the browser session, so returning from a sales summary
   shows the same rows. The tracking number must match exactly. Either a From or a To month
-  counts as a filter on its own. Mill sorts by mill number. An unknown sort field returns a 400.
-  A page holds 100 rows unless the user picks fewer. CSV exports write cells that could start a
-  spreadsheet formula as text.
+  counts as a filter on its own. Mill sorts by mill number. Filters select individual mill versions
+  by ID. Future versions show their effective date and expired versions show their expiry date.
+  An unknown sort field returns a 400. A page holds 100 rows unless the user picks fewer.
+  CSV exports write cells that could start a spreadsheet formula as text. PDF exports embed
+  Liberation Sans. If the font cannot print a name, the export fails and staff can use UTF-8 CSV.
 
 Still to do:
 

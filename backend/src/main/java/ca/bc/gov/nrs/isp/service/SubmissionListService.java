@@ -1,5 +1,8 @@
 package ca.bc.gov.nrs.isp.service;
 
+import static ca.bc.gov.nrs.isp.repository.SubmissionListRepository.INBOX_SORT_FIELDS;
+import static ca.bc.gov.nrs.isp.repository.SubmissionListRepository.SEARCH_SORT_FIELDS;
+
 import ca.bc.gov.nrs.isp.dto.InboxFilters;
 import ca.bc.gov.nrs.isp.dto.InboxSubmission;
 import ca.bc.gov.nrs.isp.dto.ResultPage;
@@ -13,6 +16,7 @@ import ca.bc.gov.nrs.isp.repository.SubmissionListRepository.SortOrder;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
@@ -83,7 +87,7 @@ public class SubmissionListService {
   public ResultPage<InboxSubmission> getInbox(
       InboxFilters filters, Integer page, Integer size, String sort) {
     requireValidInboxFilters(filters);
-    SortOrder sortOrder = parseSort(sort);
+    SortOrder sortOrder = parseSort(sort, INBOX_SORT_FIELDS);
     int pageIndex = normalizePage(page);
     int pageSize = normalizeSize(size);
     long total = submissionListRepository.countInbox(filters);
@@ -106,7 +110,7 @@ public class SubmissionListService {
   public ResultPage<SearchSubmission> search(
       SearchFilters filters, Integer page, Integer size, String sort) {
     requireValidSearchFilters(filters);
-    SortOrder sortOrder = parseSort(sort);
+    SortOrder sortOrder = parseSort(sort, SEARCH_SORT_FIELDS);
     int pageIndex = normalizePage(page);
     int pageSize = normalizeSize(size);
     long total = submissionListRepository.countSearch(filters);
@@ -135,7 +139,7 @@ public class SubmissionListService {
 
   private List<List<String>> inboxExportRows(InboxFilters filters, String sort) {
     requireValidInboxFilters(filters);
-    return submissionListRepository.findAllInbox(filters, parseSort(sort)).stream()
+    return submissionListRepository.findAllInbox(filters, parseSort(sort, INBOX_SORT_FIELDS)).stream()
         .map(
             row ->
                 Stream.of(
@@ -158,7 +162,7 @@ public class SubmissionListService {
 
   private List<List<String>> searchExportRows(SearchFilters filters, String sort) {
     requireValidSearchFilters(filters);
-    return submissionListRepository.findAllSearch(filters, parseSort(sort)).stream()
+    return submissionListRepository.findAllSearch(filters, parseSort(sort, SEARCH_SORT_FIELDS)).stream()
         .map(
             row ->
                 Stream.of(
@@ -247,7 +251,7 @@ public class SubmissionListService {
     }
   }
 
-  private static SortOrder parseSort(String sort) {
+  private static SortOrder parseSort(String sort, Set<String> allowedFields) {
     if (!StringUtils.hasText(sort)) {
       return null;
     }
@@ -258,7 +262,9 @@ public class SubmissionListService {
       throw new ValidationConstraintViolationException(
           "Sort must be a field name, optionally followed by ,asc or ,desc.");
     }
-    return new SortOrder(field, direction.equals("desc"));
+    SortOrder order = new SortOrder(field, direction.equals("desc"));
+    order.requireAllowed(allowedFields);
+    return order;
   }
 
   private static int normalizePage(Integer page) {

@@ -210,6 +210,15 @@ describe('Inbox and Search', () => {
         millId: 50,
         millNumber: 1001,
         millName: 'Alpha Sawmill',
+        effectiveDate: '2020-01-01',
+        expiryDate: '2099-12-31',
+        revisionCount: 1,
+      },
+      {
+        millId: 80,
+        millNumber: 1001,
+        millName: 'Alpha Sawmill',
+        effectiveDate: '2100-01-01',
         expiryDate: '9999-12-31',
         revisionCount: 1,
       },
@@ -325,6 +334,50 @@ describe('Inbox and Search', () => {
     )
   })
 
+  it('distinguishes a future mill version with the same name and filters by its ID', async () => {
+    vi.mocked(getSubmissionListPage).mockResolvedValue(pageOf([]))
+    await renderSearch()
+    choose('search-mill-select', '1001 - Alpha Sawmill (effective 2100-01-01)')
+    search()
+    await screen.findByText('No results found')
+    expect(getSubmissionListPage).toHaveBeenCalledWith(
+      'search',
+      { ...NO_FILTERS, millIds: ['80'] },
+      null,
+      0,
+      100,
+    )
+  })
+
+  it('withholds exports until the new results arrive', async () => {
+    let finishSearch: (page: ResultPage<InboxSubmission>) => void = () => {}
+    vi.mocked(getSubmissionListPage)
+      .mockResolvedValueOnce(pageOf([flagged]))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishSearch = resolve
+        }),
+      )
+    await renderInbox()
+    await screen.findByRole('button', { name: 'Export to CSV' })
+
+    type('inbox-tracking-number', '5000000')
+    search()
+    expect(screen.queryByRole('button', { name: /Export/ })).not.toBeInTheDocument()
+
+    finishSearch(pageOf([directUpload]))
+    await within(table()).findByText('5300')
+    expect(screen.getByRole('button', { name: 'Export to CSV' })).toBeInTheDocument()
+  })
+
+  it('offers the CSV alternative if a PDF cannot be generated', async () => {
+    vi.mocked(getSubmissionListPage).mockResolvedValue(pageOf([flagged]))
+    vi.mocked(exportSubmissionList).mockRejectedValueOnce(new ApiError(400, 'Unsupported text'))
+    await renderInbox()
+    fireEvent.click(await screen.findByRole('button', { name: 'Export to PDF' }))
+    expect(await screen.findByText(/Try exporting as CSV/)).toBeInTheDocument()
+  })
+
   it('waits for a search and checks the filters before sending them', async () => {
     await renderSearch()
 
@@ -378,7 +431,7 @@ describe('Inbox and Search', () => {
       ),
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Export to CSV' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Export to CSV' }))
     await waitFor(() =>
       expect(exportSubmissionList).toHaveBeenCalledWith(
         'search',
