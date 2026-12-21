@@ -27,13 +27,15 @@ vi.mock('@/service/mills-service', () => ({
 }))
 
 const notifySuccess = vi.fn()
+const notifyWarning = vi.fn()
+const notifyInfo = vi.fn()
 vi.mock('@/context/notification/useNotifications', () => ({
   useNotifications: () => ({
     toasts: [],
     notifySuccess,
     notifyError: vi.fn(),
-    notifyWarning: vi.fn(),
-    notifyInfo: vi.fn(),
+    notifyWarning,
+    notifyInfo,
     dismissToast: vi.fn(),
   }),
 }))
@@ -635,6 +637,44 @@ describe('MillsPage', () => {
     expect(notifySuccess).not.toHaveBeenCalledWith('Mill saved')
   })
 
+  it('keeps a saved edit at its new revision when the mills cannot be reloaded', async () => {
+    vi.mocked(updateMill).mockResolvedValue({ ...millA, millName: 'Zed Mill', revisionCount: 2 })
+    await renderPage()
+    await searchAll()
+    const row = await editMill('Alpha Mill', 1)
+    vi.mocked(getMills).mockRejectedValue(new Error('Failed to load mills. (HTTP 503)'))
+
+    fireEvent.change(input('edit-millName-1'), { target: { value: 'Zed Mill' } })
+    fireEvent.click(within(row).getByRole('button', { name: 'Save' }))
+
+    await within(table()).findByText('Zed Mill')
+    await waitFor(() => expect(input('edit-millName-1')).toBeNull())
+    expect(notifySuccess).toHaveBeenCalledWith('Mill saved')
+    expect(notifyWarning).toHaveBeenCalledWith('Mill list not reloaded', expect.any(String))
+    expect(screen.queryByText('Unable to save changes (Mill 100)')).not.toBeInTheDocument()
+
+    // The next edit sends the revision the save returned, so it is not refused as stale.
+    const savedRow = await editMill('Zed Mill', 1)
+    fireEvent.click(within(savedRow).getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(updateMill).toHaveBeenLastCalledWith(1, expect.objectContaining({ revisionCount: 2 })),
+    )
+  })
+
+  it('closes the add form when the mill was added but the mills cannot be reloaded', async () => {
+    await renderPage()
+    await openAddRow()
+    vi.mocked(getMills).mockRejectedValue(new Error('Failed to load mills. (HTTP 503)'))
+
+    fillAddRow()
+    fireEvent.click(screen.getByRole('button', { name: 'Save New Row' }))
+
+    await waitFor(() => expect(notifySuccess).toHaveBeenCalledWith('Mill added'))
+    expect(notifyWarning).toHaveBeenCalledWith('Mill list not reloaded', expect.any(String))
+    await waitFor(() => expect(screen.queryByLabelText(/Mill Number/)).not.toBeInTheDocument())
+    expect(createMill).toHaveBeenCalledTimes(1)
+  })
+
   it('deletes a mill after confirmation', async () => {
     await renderPage()
     await searchAll()
@@ -658,6 +698,36 @@ describe('MillsPage', () => {
 
     expect(await screen.findByText('ORA-02292: child record found')).toBeInTheDocument()
     expect(screen.getByText('Unable to delete mill (Mill 100)')).toBeInTheDocument()
+  })
+
+  it('reports a delete as done when the mills cannot be reloaded', async () => {
+    await renderPage()
+    await searchAll()
+    vi.mocked(getMills).mockRejectedValue(new Error('Failed to load mills. (HTTP 503)'))
+
+    fireEvent.click(within(rowFor('Alpha Mill')).getByRole('button', { name: 'Delete' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Yes' }))
+
+    await waitFor(() => expect(notifySuccess).toHaveBeenCalledWith('Mill deleted'))
+    await waitFor(() => expect(within(table()).queryByText('Alpha Mill')).not.toBeInTheDocument())
+    expect(notifyWarning).toHaveBeenCalledWith('Mill list not reloaded', expect.any(String))
+    expect(screen.queryByText('Unable to delete mill (Mill 100)')).not.toBeInTheDocument()
+  })
+
+  it('drops a mill that someone else already deleted, and says so', async () => {
+    vi.mocked(deleteMill).mockRejectedValue(new ApiError(404, 'Failed to delete mill. (HTTP 404)'))
+    await renderPage()
+    await searchAll()
+    vi.mocked(getMills).mockResolvedValue([millB])
+
+    fireEvent.click(within(rowFor('Alpha Mill')).getByRole('button', { name: 'Delete' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Yes' }))
+
+    await waitFor(() => expect(within(table()).queryByText('Alpha Mill')).not.toBeInTheDocument())
+    expect(notifyInfo).toHaveBeenCalledWith('Mill already deleted', expect.any(String))
+    expect(notifySuccess).not.toHaveBeenCalledWith('Mill deleted')
+    expect(screen.queryByText('Unable to delete mill (Mill 100)')).not.toBeInTheDocument()
+    expect(within(table()).getByText('Beta Mill')).toBeInTheDocument()
   })
 
   it('shows the current values when the mill changed before the delete', async () => {
