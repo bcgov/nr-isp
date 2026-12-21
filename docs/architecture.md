@@ -130,8 +130,9 @@ for and whether the user may report for it:
 
 - The parser reads the file's original bytes: size limit, well-formedness, the ESF wrapper and the
   schema. A file it cannot read comes back with its errors and nothing else.
-- The header rules resolve the mill number within the user's clients for the report month, as
-  above. A mill the user may not report for gets only "not available to your account".
+- The resolver reads the mill owner, approval status and filed reports for the month in one
+  serializable transaction. A mill outside the user's scope gets only "not available to your
+  account".
 - Only for a resolved mill: its reports already filed for the month, and, when the month is not
   approved and no other version of the number already has a report for it, which of them a save
   would replace and the lumber and chip rules with that version's selling price zone. A save

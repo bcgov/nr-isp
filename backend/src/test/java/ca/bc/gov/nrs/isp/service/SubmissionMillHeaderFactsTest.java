@@ -35,7 +35,8 @@ class SubmissionMillHeaderFactsTest {
         3,
         OCTOBER_2026,
         approved,
-        anotherVersionHasReport);
+        anotherVersionHasReport,
+        List.of());
   }
 
   static Stream<Arguments> answers() {

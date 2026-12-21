@@ -83,6 +83,16 @@ class SubmissionMillResolverFailedQueryTest {
   }
 
   @Test
+  void aFailedFiledReportLookupCannotBeTreatedAsAnEmptyMonth() {
+    when(millRepository.findVersionsInEffectOn(eq(4200L), any()))
+        .thenReturn(List.of(VERSION_IN_EFFECT));
+    when(millRepository.findReportsOfMillForMonth(100, OCTOBER_2026)).thenThrow(outage);
+
+    assertThatThrownBy(() -> resolver.resolveMillForReportMonth(4200, OCTOBER_2026, SUBMITTER))
+        .isSameAs(outage);
+  }
+
+  @Test
   void aFailedApprovalCheckPropagates() {
     when(millRepository.findVersionsInEffectOn(eq(4200L), any()))
         .thenReturn(List.of(VERSION_IN_EFFECT));

@@ -21,7 +21,6 @@ import ca.bc.gov.nrs.isp.millreportvalidation.MillReportFinding;
 import ca.bc.gov.nrs.isp.millreportvalidation.MillReportHeaderValidator;
 import ca.bc.gov.nrs.isp.millreportxml.MillReportXmlParseResult;
 import ca.bc.gov.nrs.isp.millreportxml.SubmittedMillReport;
-import ca.bc.gov.nrs.isp.repository.MillRepository;
 import ca.bc.gov.nrs.isp.security.ClientScope;
 import ca.bc.gov.nrs.isp.service.SubmissionMillResolution.Resolved;
 import java.math.BigDecimal;
@@ -61,7 +60,6 @@ public class MillReportPreviewService {
   public static final String REPORT_MONTH_HAS_SEVERAL_REPORTS = "REPORT_MONTH_HAS_SEVERAL_REPORTS";
 
   private final SubmissionMillResolver submissionMillResolver;
-  private final MillRepository millRepository;
   private final MillReportHeaderValidator millReportHeaderValidator;
   private final LumberLineValidator lumberLineValidator;
   private final ChipLineValidator chipLineValidator;
@@ -70,14 +68,12 @@ public class MillReportPreviewService {
 
   public MillReportPreviewService(
       SubmissionMillResolver submissionMillResolver,
-      MillRepository millRepository,
       MillReportHeaderValidator millReportHeaderValidator,
       LumberLineValidator lumberLineValidator,
       ChipLineValidator chipLineValidator,
       LumberReferenceFacts lumberReferenceFacts,
       ChipLineFacts chipLineFacts) {
     this.submissionMillResolver = submissionMillResolver;
-    this.millRepository = millRepository;
     this.millReportHeaderValidator = millReportHeaderValidator;
     this.lumberLineValidator = lumberLineValidator;
     this.chipLineValidator = chipLineValidator;
@@ -119,10 +115,7 @@ public class MillReportPreviewService {
         headerFacts.resolution().filter(Resolved.class::isInstance).map(Resolved.class::cast);
 
     List<FiledMillReport> reportsAlreadyFiledForMonth =
-        resolvedMill
-            .map(
-                mill -> millRepository.findReportsOfMillForMonth(mill.millId(), mill.reportMonth()))
-            .orElse(List.of());
+        resolvedMill.map(Resolved::reportsAlreadyFiledForMonth).orElse(List.of());
 
     FiledMillReport reportToBeReplaced = null;
     LumberLineValidationResult lumberResult = null;
