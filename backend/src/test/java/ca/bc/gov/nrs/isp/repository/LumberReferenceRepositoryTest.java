@@ -134,6 +134,18 @@ class LumberReferenceRepositoryTest {
   }
 
   @Test
+  void nonClsNeedsItsOwnProductCodeInEffectOnTheReferenceDay() {
+    insert("INSERT INTO THE.LUMBER_PRODUCT_CODE VALUES ('R', DATE '2000-01-01', DATE '9999-12-31')");
+    assertThat(repository.isNonClsLumberProductInEffect(DAY)).isFalse();
+
+    insert("INSERT INTO THE.LUMBER_PRODUCT_CODE VALUES ('NC', DATE '2026-10-01', DATE '2026-10-31')");
+    assertThat(repository.isNonClsLumberProductInEffect(DAY.minusMonths(1))).isFalse();
+    assertThat(repository.isNonClsLumberProductInEffect(DAY.withDayOfMonth(1))).isTrue();
+    assertThat(repository.isNonClsLumberProductInEffect(DAY)).isTrue();
+    assertThat(repository.isNonClsLumberProductInEffect(DAY.plusDays(1))).isFalse();
+  }
+
+  @Test
   void knowsWhichVolumeUnitsAndFinishesAreInEffect() {
     insert(
         "INSERT INTO THE.ISP_ALLOWABLE_VOLUME_UNIT VALUES "

@@ -1,5 +1,6 @@
 package ca.bc.gov.nrs.isp.millreportvalidation;
 
+import ca.bc.gov.nrs.isp.millreportvalidation.DerivedLumberLine.LumberGroup;
 import ca.bc.gov.nrs.isp.millreportvalidation.LumberReferenceFacts.LumberConversionFactor;
 import ca.bc.gov.nrs.isp.millreportvalidation.LumberReferenceFacts.LumberGrade;
 import ca.bc.gov.nrs.isp.millreportvalidation.LumberReferenceFacts.LumberSpecies;
@@ -40,8 +41,7 @@ import org.springframework.stereotype.Component;
  * Values are computed in exact decimal arithmetic and rounded half away from zero only when they
  * are stored. The average price is the total sales divided by the converted volume before that
  * volume is rounded, so it does not inherit the volume's rounding. Price ranges are checked against
- * that price before it is rounded, compared exactly; a flag on a price that rounds to a limit says
- * so.
+ * the exact price before rounding. The limits stay out of submitter messages.
  */
 @Component
 public class LumberLineValidator {
@@ -68,6 +68,8 @@ public class LumberLineValidator {
   public static final String LUMBER_WIDTH_REQUIRED = "LUMBER_WIDTH_REQUIRED";
   public static final String LUMBER_WIDTH_INVALID = "LUMBER_WIDTH_INVALID";
   public static final String LUMBER_CLS_VOLUME_UNIT_INVALID = "LUMBER_CLS_VOLUME_UNIT_INVALID";
+  public static final String LUMBER_NON_CLS_PRODUCT_NOT_IN_EFFECT =
+      "LUMBER_NON_CLS_PRODUCT_NOT_IN_EFFECT";
   public static final String LUMBER_VOLUME_UNIT_REQUIRED = "LUMBER_VOLUME_UNIT_REQUIRED";
   public static final String LUMBER_NON_CLS_VOLUME_UNIT_NOT_ALLOWED =
       "LUMBER_NON_CLS_VOLUME_UNIT_NOT_ALLOWED";
@@ -94,7 +96,7 @@ public class LumberLineValidator {
   public static final String FLAG_THICKNESS_GREATER_THAN_WIDTH = "WID_THICK";
   public static final String FLAG_NEGATIVE_VOLUME = "NEG_VOL";
   public static final String FLAG_NEGATIVE_AMOUNT = "NEG_AMT";
-  public static final String FLAG_CLS_PRICE_ABOVE_RANGE = "CLS_RNG_H";
+  public static final String FLAG_CLS_PRICE_AT_OR_ABOVE_MAXIMUM = "CLS_RNG_H";
   public static final String FLAG_CLS_PRICE_BELOW_RANGE = "CLS_RNG_L";
   public static final String FLAG_NON_CLS_THICKNESS_ABOVE_MAXIMUM = "MAX_THK_NC";
   public static final String FLAG_NON_CLS_WIDTH_ABOVE_MAXIMUM = "MAX_WID_NC";
@@ -170,6 +172,12 @@ public class LumberLineValidator {
     List<DerivedLumberLine> derivedLumberLines = new ArrayList<>();
     List<MillReportFinding> findings = new ArrayList<>();
     List<SubmittedLumberLine> lumberLines = report.lumberLines();
+    boolean hasNonClsLines =
+        lumberLines.stream()
+            .map(SubmittedLumberLine::thicknessAndWidthUnitOfMeasure)
+            .anyMatch(NON_CLS_THICKNESS_AND_WIDTH_UNIT::equals);
+    boolean nonClsProductInEffect =
+        hasNonClsLines && facts.isNonClsLumberProductInEffect(referenceDate);
     for (int index = 0; index < lumberLines.size(); index++) {
       LumberLineCheck lumberLineCheck =
           new LumberLineCheck(
@@ -179,7 +187,7 @@ public class LumberLineValidator {
               referenceDate,
               facts,
               findings);
-      derivedLumberLines.add(lumberLineCheck.derive());
+      derivedLumberLines.add(lumberLineCheck.derive(nonClsProductInEffect));
     }
     return new LumberLineValidationResult(derivedLumberLines, findings);
   }
@@ -223,30 +231,6 @@ public class LumberLineValidator {
     boolean studSize =
         thickness <= MAXIMUM_STUD_THICKNESS_INCHES && width <= MAXIMUM_STUD_WIDTH_INCHES;
     return studLength && studSize ? STUDS_PRODUCT_CODE : RANDOM_LENGTHS_PRODUCT_CODE;
-  }
-
-  /**
-   * Whether the average price lies above a range. Provisional, pending business confirmation, on
-   * two points. A range includes both its limits, so a price equal to the maximum is not flagged;
-   * the alternative is to flag it. The price compared is the one before rounding, so a price stored
-   * as 900.00 that is really 900.004 is above a maximum of 900.00; the alternative is to compare
-   * the stored price.
-   *
-   * @param unroundedConvertedVolume the converted volume before rounding, not zero
-   */
-  static boolean isAboveRange(
-      BigDecimal totalSales, BigDecimal unroundedConvertedVolume, LumberUnitPriceRange range) {
-    return compareAverageUnitPriceWith(
-            totalSales, unroundedConvertedVolume, range.maximumAverageUnitPrice())
-        > 0;
-  }
-
-  /** Whether the average price lies below a range, on the same terms as {@link #isAboveRange}. */
-  static boolean isBelowRange(
-      BigDecimal totalSales, BigDecimal unroundedConvertedVolume, LumberUnitPriceRange range) {
-    return compareAverageUnitPriceWith(
-            totalSales, unroundedConvertedVolume, range.minimumAverageUnitPrice())
-        < 0;
   }
 
   /**
@@ -315,11 +299,6 @@ public class LumberLineValidator {
     boolean hasAverageUnitPrice() {
       return unroundedConvertedVolume.signum() != 0;
     }
-
-    /** The price rounded to cents, as it is stored when it fits. */
-    BigDecimal averageUnitPriceInCents() {
-      return totalSales.divide(unroundedConvertedVolume, TOTAL_SALES_SCALE, RoundingMode.HALF_UP);
-    }
   }
 
   /** Derives and checks one line, adding what it finds to the shared list of findings. */
@@ -351,13 +330,13 @@ public class LumberLineValidator {
      * The thickness and width unit decides how every other value is read, so a line with any other
      * unit gets that one finding and nothing derived.
      */
-    DerivedLumberLine derive() {
+    DerivedLumberLine derive(boolean nonClsProductInEffect) {
       String thicknessAndWidthUnit = line.thicknessAndWidthUnitOfMeasure();
       if (CLS_THICKNESS_AND_WIDTH_UNIT.equals(thicknessAndWidthUnit)) {
         return deriveClsLine();
       }
       if (NON_CLS_THICKNESS_AND_WIDTH_UNIT.equals(thicknessAndWidthUnit)) {
-        return deriveNonClsLine();
+        return deriveNonClsLine(nonClsProductInEffect);
       }
       error(
           LUMBER_THICKNESS_AND_WIDTH_UNIT_INVALID,
@@ -410,7 +389,7 @@ public class LumberLineValidator {
       return new DerivedLumberLine(
           submittedDetail,
           line.xmlLineNumber(),
-          DerivedLumberLine.LumberGroup.CLS,
+          LumberGroup.CLS,
           ispTreeSpeciesId,
           lumberGrade == null ? null : line.lumberGrade(),
           gradeDescription,
@@ -432,8 +411,15 @@ public class LumberLineValidator {
      * volume unit, finish, thickness and width. Size is not read: a non-CLS line states its
      * thickness and width in millimetres.
      */
-    private DerivedLumberLine deriveNonClsLine() {
+    private DerivedLumberLine deriveNonClsLine(boolean nonClsProductInEffect) {
       Long ispTreeSpeciesId = lumberSpeciesIdOrNull();
+      if (!nonClsProductInEffect) {
+        error(
+            LUMBER_NON_CLS_PRODUCT_NOT_IN_EFFECT,
+            clientMessage(
+                "Non-CLS product NC is not in effect on %s. Please contact the ministry.",
+                referenceDate));
+      }
       boolean volumeUnitAllowed = isNonClsVolumeUnitAllowed();
       Integer thickness =
           requiredDimensionOrNull(line.thickness(), Dimension.THICKNESS, "millimetres");
@@ -467,20 +453,18 @@ public class LumberLineValidator {
           flagPriceOutsideRanges(
               facts.findNonClsUnitPriceRanges(sellPriceZoneCode, ispTreeSpeciesId, referenceDate),
               convertedValues,
-              FLAG_NON_CLS_PRICE_ABOVE_RANGE,
-              FLAG_NON_CLS_PRICE_BELOW_RANGE,
-              "species");
+              LumberGroup.NON_CLS);
         }
       }
       String invoiceNumber = storableInvoiceNumberOrNull();
       return new DerivedLumberLine(
           submittedDetail,
           line.xmlLineNumber(),
-          DerivedLumberLine.LumberGroup.NON_CLS,
+          LumberGroup.NON_CLS,
           ispTreeSpeciesId,
           lumberGradeCode,
           gradeDescription,
-          NON_CLS_PRODUCT_CODE,
+          nonClsProductInEffect ? NON_CLS_PRODUCT_CODE : null,
           conversionFactor == null ? null : conversionFactor.ispLumberVolConvFactorId(),
           thickness,
           width,
@@ -944,9 +928,7 @@ public class LumberLineValidator {
           facts.findClsUnitPriceRanges(
               sellPriceZoneCode, ispTreeSpeciesId, line.lumberGrade(), referenceDate),
           convertedValues,
-          FLAG_CLS_PRICE_ABOVE_RANGE,
-          FLAG_CLS_PRICE_BELOW_RANGE,
-          "species and grade");
+          LumberGroup.CLS);
     }
 
     /**
@@ -960,71 +942,36 @@ public class LumberLineValidator {
       return convertedValues.hasAverageUnitPrice() && ispTreeSpeciesId != null;
     }
 
+    /** ISP flags a price equal to the maximum only for CLS. Each flag occurs at most once. */
     private void flagPriceOutsideRanges(
         List<LumberUnitPriceRange> unitPriceRanges,
         ConvertedValues convertedValues,
-        String aboveRangeFlag,
-        String belowRangeFlag,
-        String rangeKeyDescription) {
+        LumberGroup lumberGroup) {
       BigDecimal totalSales = convertedValues.totalSales();
       BigDecimal unroundedConvertedVolume = convertedValues.unroundedConvertedVolume();
-      unitPriceRanges.stream()
-          .filter(range -> isAboveRange(totalSales, unroundedConvertedVolume, range))
-          .findFirst()
-          .ifPresent(
-              range ->
-                  flag(
-                      aboveRangeFlag,
-                      priceRangeMessage(
-                          convertedValues.averageUnitPriceInCents(),
-                          range.maximumAverageUnitPrice(),
-                          "above",
-                          "more",
-                          range,
-                          rangeKeyDescription)));
-      unitPriceRanges.stream()
-          .filter(range -> isBelowRange(totalSales, unroundedConvertedVolume, range))
-          .findFirst()
-          .ifPresent(
-              range ->
-                  flag(
-                      belowRangeFlag,
-                      priceRangeMessage(
-                          convertedValues.averageUnitPriceInCents(),
-                          range.minimumAverageUnitPrice(),
-                          "below",
-                          "less",
-                          range,
-                          rangeKeyDescription)));
-    }
-
-    /**
-     * A price that rounds to the limit it lies beyond would otherwise read as equal to that limit,
-     * so the message says it differs before rounding.
-     */
-    private static String priceRangeMessage(
-        BigDecimal averageUnitPriceInCents,
-        BigDecimal exceededLimit,
-        String aboveOrBelow,
-        String moreOrLess,
-        LumberUnitPriceRange range,
-        String rangeKeyDescription) {
-      String beforeRounding =
-          averageUnitPriceInCents.compareTo(exceededLimit) == 0
-              ? clientMessage(
-                  ": before rounding to cents it is slightly %s than %s",
-                  moreOrLess,
-                  exceededLimit.toPlainString())
-              : "";
-      return clientMessage(
-          "Average price %s is %s the expected range of %s to %s for this %s%s. Staff will review"
-              + " it before approving the report.",
-          averageUnitPriceInCents.toPlainString(),
-          aboveOrBelow,
-          range.minimumAverageUnitPrice().toPlainString(),
-          range.maximumAverageUnitPrice().toPlainString(),
-          rangeKeyDescription,
-          beforeRounding);
+      boolean isCls = lumberGroup == LumberGroup.CLS;
+      boolean highPrice = false;
+      boolean lowPrice = false;
+      for (LumberUnitPriceRange range : unitPriceRanges) {
+        int comparedToMaximum =
+            compareAverageUnitPriceWith(
+                totalSales, unroundedConvertedVolume, range.maximumAverageUnitPrice());
+        highPrice |= isCls ? comparedToMaximum >= 0 : comparedToMaximum > 0;
+        lowPrice |=
+            compareAverageUnitPriceWith(
+                    totalSales, unroundedConvertedVolume, range.minimumAverageUnitPrice())
+                < 0;
+      }
+      if (highPrice) {
+        flag(
+            isCls ? FLAG_CLS_PRICE_AT_OR_ABOVE_MAXIMUM : FLAG_NON_CLS_PRICE_ABOVE_RANGE,
+            "The average unit price looks high. Please verify the volume and amount.");
+      }
+      if (lowPrice) {
+        flag(
+            isCls ? FLAG_CLS_PRICE_BELOW_RANGE : FLAG_NON_CLS_PRICE_BELOW_RANGE,
+            "The average unit price looks low. Please verify the volume and amount.");
+      }
     }
 
     private String storableInvoiceNumberOrNull() {

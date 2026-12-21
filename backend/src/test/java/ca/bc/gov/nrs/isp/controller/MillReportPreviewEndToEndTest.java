@@ -504,6 +504,32 @@ class MillReportPreviewEndToEndTest {
   }
 
   @Test
+  void nonClsProductMustBeInEffectForTheFiledMonth() throws Exception {
+    String file = millReportFile(OWN_MILL_NUMBER, YearMonth.of(2025, 12), CLS_LINE, NON_CLS_LINE);
+
+    previewChangingNothing(file)
+        .andExpect(jsonPath("$.acceptable").value(false))
+        .andExpect(
+            jsonPath("$.blockingErrors[*].code")
+                .value(contains("LUMBER_NON_CLS_PRODUCT_NOT_IN_EFFECT")))
+        .andExpect(jsonPath("$.blockingErrors[0].submittedDetail.positionInFile").value(2))
+        .andExpect(jsonPath("$.lumberLines[1].derived.lumberProductCode").value(nullValue()));
+  }
+
+  @Test
+  void priceFlagsAtTheClsMaximumDoNotDiscloseMinistryLimits() throws Exception {
+    String atMaximum = CLS_LINE.replace("56000.00", "80000.00");
+    String file = millReportFile(OWN_MILL_NUMBER, OCTOBER_2026, atMaximum);
+
+    previewChangingNothing(file)
+        .andExpect(jsonPath("$.acceptable").value(true))
+        .andExpect(jsonPath("$.reviewFlags[*].code").value(contains("CLS_RNG_H")))
+        .andExpect(
+            jsonPath("$.reviewFlags[0].message")
+                .value("The average unit price looks high. Please verify the volume and amount."));
+  }
+
+  @Test
   void reviewFlagsAloneLeaveTheReportAcceptable() throws Exception {
     String withGradeDescription =
         CLS_LINE.replace(
