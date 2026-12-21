@@ -214,7 +214,7 @@ class MillReportXmlParserTest {
   void readsTheContactPhoneExtension() {
     SubmittedMillReport report = parsed(fixture("13-legacy-short-extension.xml"));
 
-    assertThat(report.submitter().contactPhoneExtension()).isEqualTo(12);
+    assertThat(report.submitter().contactPhoneExtension()).isEqualTo("12");
   }
 
   @Test
