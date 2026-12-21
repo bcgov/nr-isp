@@ -99,6 +99,9 @@ public interface ChipLineFacts {
     public ChipPriceRange {
       Objects.requireNonNull(minimumRatePerConvertedVolume, "minimumRatePerConvertedVolume");
       Objects.requireNonNull(maximumRatePerConvertedVolume, "maximumRatePerConvertedVolume");
+      if (minimumRatePerConvertedVolume.compareTo(maximumRatePerConvertedVolume) > 0) {
+        throw new IllegalArgumentException("The minimum chip unit price exceeds the maximum");
+      }
     }
   }
 }

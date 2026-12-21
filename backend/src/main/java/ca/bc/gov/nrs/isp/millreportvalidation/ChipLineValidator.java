@@ -223,7 +223,8 @@ public class ChipLineValidator {
                 unroundedConvertedVolume.stripTrailingZeros().toPlainString(),
                 averageUnitPrice.toPlainString()));
       }
-      if (sellPriceZoneCode != null && chipRollupCode != null && wholeLogIndicator != null) {
+      // As in the ESF intake, a mill with no zone matches no chip price range.
+      if (!isBlank(sellPriceZoneCode) && chipRollupCode != null && wholeLogIndicator != null) {
         checkPriceRanges(
             facts.findChipPriceRanges(
                 sellPriceZoneCode, chipRollupCode, wholeLogIndicator, referenceDate),

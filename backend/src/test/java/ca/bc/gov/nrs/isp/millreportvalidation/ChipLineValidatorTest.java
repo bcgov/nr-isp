@@ -953,16 +953,31 @@ class ChipLineValidatorTest {
           .containsExactly("Z1/WW/Y");
     }
 
-    @Test
-    void aMillWithoutAZoneHasNoRange() {
-      DerivedChipLine derived =
-          validator
-              .deriveAndValidateUploadedChipLines(
-                  report(chipLine().amount("99999.00").build()), null, facts)
-              .get(0);
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "  ")
+    void missingZoneSkipsOnlyThePriceRangeCheck(String zone) {
+      List<DerivedChipLine> lines =
+          validator.deriveAndValidateUploadedChipLines(
+              report(
+                  chipLine().amount("99999.00").build(),
+                  chipLine().volume("-1.000").amount("-100.00").build(),
+                  chipLine().destinationCode("ZZZZ").build()),
+              zone,
+              facts);
 
-      assertThat(derived.findings()).isEmpty();
+      assertThat(lines.getFirst().findings()).isEmpty();
+      assertThat(lines.getFirst().averageUnitPrice()).isEqualByComparingTo("9999.90");
+      assertThat(codes(lines.get(1))).containsExactly("NEG_VOL", "NEG_AMT");
+      assertThat(codes(lines.get(2))).containsExactly("CHIP_DESTINATION_INVALID");
       assertThat(facts.questionsAsked()).doesNotContain("findChipPriceRanges");
+    }
+
+    @Test
+    void refusesAnInvertedPriceRangeInsteadOfFlaggingBothHighAndLow() {
+      assertThatThrownBy(() -> SeededChipLineFacts.range("200.00", "80.00"))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessage("The minimum chip unit price exceeds the maximum");
     }
 
     @Test
