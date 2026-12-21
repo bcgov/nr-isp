@@ -98,6 +98,33 @@ to users without a role. Each submitter endpoint needs its own rule ahead of the
 The admin rule matches `/api/internal/**`, the paths the controllers use, so an internal `GET` is
 never open to Approvers.
 
+A mill report names only a mill number, and one number can have several versions (`MILL` rows)
+with different owners and periods. `SubmissionMillResolver` decides which version a report stands
+for and whether the user may report for it:
+
+- The version in effect on the last day of the report month owns the whole month. A version is in
+  effect from its effective date to its expiry date, both included, comparing dates only. No
+  version or several versions in effect are answers of their own; the lookup never picks one.
+- A submitter may report for a version whose client is one of their granted clients. A grant
+  covers every location of that client.
+- The answer is one of: resolved, with the version's `MILL_ID`, client, location, zone and
+  revision, whether staff have approved its report for the month, and whether another version of
+  the number already has a report for that month; none in effect; several in effect; or not
+  available to this account.
+- A submitter gets "not available" for anything that cannot be tied to their own clients alone: an
+  unknown number, no version in effect, another client's version in effect alongside or instead of
+  theirs, or another client's version that already has a report for the month. The answer is the
+  same in each case, so it reveals nothing about other clients' mills. Staff see every state.
+- The final save resolves again inside its write transaction, after locking every version of the
+  mill number as Mills changes do, with the user's current grants. It is refused with a 409 when the
+  version, its client or its revision differs from the preview.
+- A failed query is a server error, never "no mill" or "not approved".
+- This lookup authorizes an upload for a mill and month. A mill version can be reassigned in
+  place, so its current client alone cannot establish who filed an earlier submission. Client
+  history must establish ownership at filing time before returning a submission.
+
+The month-end, date-only and location rules are provisional until the business owner confirms them.
+
 The API is stateless: no HTTP session, no cookies, and therefore no CSRF token. CORS is closed by
 default because the SPA calls the API through the same-origin Caddy proxy.
 
@@ -241,6 +268,6 @@ Still to do:
 - FAM and CSS setup: the ISP client in each SSO environment with IDIR and Business BCeID, the
   staff roles and the forest-client `ISP_SUBMITTER` role in FAM, and redirect URIs for the preview
   slots, TEST and the PROD vanity host.
-- Submitter endpoints and pages, and mill resolution within a submitter's clients.
+- Submitter endpoints and pages.
 - OpenShift namespace and the GitHub Environment settings listed in the [README](../README.md).
 - Functional parity review against the original ISP application.
