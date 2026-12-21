@@ -89,6 +89,7 @@ class LumberLineValidatorTest {
                 LumberLineValidator.LUMBER_WIDTH_REQUIRED,
                 LumberLineValidator.LUMBER_WIDTH_INVALID,
                 LumberLineValidator.LUMBER_CLS_VOLUME_UNIT_INVALID,
+                LumberLineValidator.LUMBER_NON_CLS_PRODUCT_NOT_IN_EFFECT,
                 LumberLineValidator.LUMBER_VOLUME_UNIT_REQUIRED,
                 LumberLineValidator.LUMBER_NON_CLS_VOLUME_UNIT_NOT_ALLOWED,
                 LumberLineValidator.LUMBER_FINISH_TYPE_REQUIRED,
@@ -116,6 +117,7 @@ class LumberLineValidatorTest {
             "LUMBER_WIDTH_REQUIRED",
             "LUMBER_WIDTH_INVALID",
             "LUMBER_CLS_VOLUME_UNIT_INVALID",
+            "LUMBER_NON_CLS_PRODUCT_NOT_IN_EFFECT",
             "LUMBER_VOLUME_UNIT_REQUIRED",
             "LUMBER_NON_CLS_VOLUME_UNIT_NOT_ALLOWED",
             "LUMBER_FINISH_TYPE_REQUIRED",
@@ -140,7 +142,7 @@ class LumberLineValidatorTest {
                 LumberLineValidator.FLAG_THICKNESS_GREATER_THAN_WIDTH,
                 LumberLineValidator.FLAG_NEGATIVE_VOLUME,
                 LumberLineValidator.FLAG_NEGATIVE_AMOUNT,
-                LumberLineValidator.FLAG_CLS_PRICE_ABOVE_RANGE,
+                LumberLineValidator.FLAG_CLS_PRICE_AT_OR_ABOVE_MAXIMUM,
                 LumberLineValidator.FLAG_CLS_PRICE_BELOW_RANGE,
                 LumberLineValidator.FLAG_NON_CLS_THICKNESS_ABOVE_MAXIMUM,
                 LumberLineValidator.FLAG_NON_CLS_WIDTH_ABOVE_MAXIMUM,
@@ -234,8 +236,7 @@ class LumberLineValidatorTest {
                   "NC_RNG_L",
                   18,
                   lumberDetail(1),
-                  "Average price 377.09 is below the expected range of 400.00 to 1200.00 for this"
-                      + " species. Staff will review it before approving the report."),
+                  "The average unit price looks low. Please verify the volume and amount."),
               tuple(
                   Kind.REVIEW_FLAG,
                   "CONVERT",
@@ -688,7 +689,8 @@ class LumberLineValidatorTest {
 
     @Test
     void productIsUnknownWithoutLengthUnlessTheGradeFixesIt() {
-      LumberLineValidationResult result = validate(clsLine().grade("EC").length(null).build());
+      LumberLineValidationResult result =
+          validate(clsLine().grade("EC").length(null).volumeAndAmount("10.000", "4500.00").build());
 
       assertThat(result.findings())
           .extracting(MillReportFinding::code, MillReportFinding::message)
@@ -827,7 +829,12 @@ class LumberLineValidatorTest {
     @Test
     void studSizeFlagsApplyOnlyToStudGradeStuds() {
       SubmittedLumberLine randomLengths =
-          clsLine().grade("EC").thicknessAndWidth("3", "8").length(8).build();
+          clsLine()
+              .grade("EC")
+              .thicknessAndWidth("3", "8")
+              .length(8)
+              .volumeAndAmount("10.000", "4500.00")
+              .build();
 
       assertThat(derivedLine(randomLengths).lumberProductCode()).isEqualTo("R");
       assertThat(codes(validate(randomLengths))).isEmpty();
@@ -1070,9 +1077,7 @@ class LumberLineValidatorTest {
                       + " the volume and amount."),
               tuple(
                   "CLS_RNG_H",
-                  "Average price 99999999990.00 is above the expected range of 300.00 to 900.00"
-                      + " for this species and grade. Staff will review it before approving the"
-                      + " report."));
+                  "The average unit price looks high. Please verify the volume and amount."));
       assertThat(result.derivedLumberLines().get(0).averageUnitPrice()).isNull();
     }
   }
@@ -1092,12 +1097,12 @@ class LumberLineValidatorTest {
       "3000.00, 300.00, ''",
       "3000.04, 300.00, ''",
       "8999.96, 900.00, ''",
-      "9000.00, 900.00, ''",
+      "9000.00, 900.00, CLS_RNG_H",
       "9000.04, 900.00, CLS_RNG_H",
       "9000.05, 900.01, CLS_RNG_H",
       "9000.10, 900.01, CLS_RNG_H"
     })
-    void flagsAPriceBeyondEitherLimitBeforeRounding(
+    void flagsAnUnroundedPriceBelowTheMinimumOrAtOrAboveTheMaximum(
         String amount, String expectedAveragePrice, String expectedFlags) {
       LumberLineValidationResult result =
           validate(clsLine().volumeAndAmount("10.000", amount).build());
@@ -1109,26 +1114,22 @@ class LumberLineValidatorTest {
           .containsExactly(new UnitPriceRangeLookup("CLS", ZONE, SP, "2B", OCTOBER_2026_LAST_DAY));
     }
 
-    @Test
-    void aPriceThatRoundsToTheLimitItExceedsSaysSo() {
-      assertThat(validate(clsLine().volumeAndAmount("10.000", "9000.04").build()).findings())
+    @ParameterizedTest
+    @CsvSource({"9000.00, high", "9000.04, high", "2999.96, low", "9500.00, high"})
+    void messagesKeepMinistryLimitsPrivateEvenWhenThePriceRoundsToALimit(
+        String amount, String direction) {
+      assertThat(validate(clsLine().volumeAndAmount("10.000", amount).build()).findings())
           .extracting(MillReportFinding::message)
           .containsExactly(
-              "Average price 900.00 is above the expected range of 300.00 to 900.00 for this"
-                  + " species and grade: before rounding to cents it is slightly more than 900.00."
-                  + " Staff will review it before approving the report.");
-      assertThat(validate(clsLine().volumeAndAmount("10.000", "2999.96").build()).findings())
-          .extracting(MillReportFinding::message)
-          .containsExactly(
-              "Average price 300.00 is below the expected range of 300.00 to 900.00 for this"
-                  + " species and grade: before rounding to cents it is slightly less than 300.00."
-                  + " Staff will review it before approving the report.");
+              "The average unit price looks " + direction
+                  + ". Please verify the volume and amount.");
     }
 
     /** A credit divides two negatives; the comparison must not flip with the signs. */
     @ParameterizedTest
     @CsvSource({
       "-9000.04, NEG_VOL NEG_AMT CLS_RNG_H",
+      "-9000.00, NEG_VOL NEG_AMT CLS_RNG_H",
       "-8999.96, NEG_VOL NEG_AMT",
       "-2999.96, NEG_VOL NEG_AMT CLS_RNG_L",
       "-3000.04, NEG_VOL NEG_AMT"
@@ -1139,12 +1140,17 @@ class LumberLineValidatorTest {
     }
 
     @Test
-    void highPriceMessageNamesThePriceAndTheRange() {
-      assertThat(validate(clsLine().volumeAndAmount("80.000", "76000.00").build()).findings())
-          .extracting(MillReportFinding::message)
-          .containsExactly(
-              "Average price 950.00 is above the expected range of 300.00 to 900.00 for this"
-                  + " species and grade. Staff will review it before approving the report.");
+    void contradictoryPriceLimitsAreAReferenceDataFailure() {
+      assertThatThrownBy(() -> range("900.00", "300.00"))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessage("The minimum lumber unit price exceeds the maximum");
+    }
+
+    @Test
+    void equalLimitsAreAllowedAndTriggerOnlyTheClsHighFlagAtEquality() {
+      facts.clsUnitPriceRanges.put("Z1/17/2B", List.of(range("500.00", "500.00")));
+
+      assertThat(codes(validate(clsLine().build()))).containsExactly("CLS_RNG_H");
     }
 
     @Test
@@ -1298,11 +1304,17 @@ class LumberLineValidatorTest {
       assertThat(facts.referenceDatesAsked()).containsOnly(OCTOBER_2026_LAST_DAY);
       assertThat(facts.questionsAsked)
           .containsExactly(
-              "species SP", "unit MBM", "finish D", "factors MBM/D/38/89", "NCLS ranges Z1/17");
+              "product NC",
+              "species SP",
+              "unit MBM",
+              "finish D",
+              "factors MBM/D/38/89",
+              "NCLS ranges Z1/17");
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"species", "unit", "finish", "grade", "factors", "NCLS ranges"})
+    @ValueSource(
+        strings = {"product", "species", "unit", "finish", "grade", "factors", "NCLS ranges"})
     void aFailedNonClsLookupPropagatesUnchanged(String failingQuestion) {
       DataAccessResourceFailureException failure = databaseUnavailable();
       facts.failure = failure;
@@ -1464,6 +1476,25 @@ class LumberLineValidatorTest {
 
   @Nested
   class NonClsUnitFinishAndGrade {
+
+    @Test
+    void aMissingOrExpiredProductBlocksOnlyNonClsLinesWithOneLookupPerReport() {
+      facts.nonClsProductInEffect = false;
+
+      LumberLineValidationResult result =
+          validate(nonClsLine().build(), clsLine().build(), nonClsLine().build());
+
+      assertThat(facts.questionsAsked).containsOnlyOnce("product NC");
+      assertThat(result.findings())
+          .extracting(
+              MillReportFinding::submittedDetail, MillReportFinding::kind, MillReportFinding::code)
+          .containsExactly(
+              tuple(lumberDetail(1), Kind.BLOCKING_ERROR, "LUMBER_NON_CLS_PRODUCT_NOT_IN_EFFECT"),
+              tuple(lumberDetail(3), Kind.BLOCKING_ERROR, "LUMBER_NON_CLS_PRODUCT_NOT_IN_EFFECT"));
+      assertThat(result.derivedLumberLines())
+          .extracting(DerivedLumberLine::lumberProductCode)
+          .containsExactly(null, "R", null);
+    }
 
     @ParameterizedTest
     @NullAndEmptySource
@@ -1658,8 +1689,7 @@ class LumberLineValidatorTest {
                       + " digits before the decimal point. Check the volume."),
               tuple(
                   "NC_RNG_L",
-                  "Average price 67.04 is below the expected range of 400.00 to 1200.00 for this"
-                      + " species. Staff will review it before approving the report."));
+                  "The average unit price looks low. Please verify the volume and amount."));
       assertThat(result.derivedLumberLines().get(0).convertedVolume()).isNull();
     }
   }
@@ -1718,6 +1748,19 @@ class LumberLineValidatorTest {
           .extracting(DerivedLumberLine::convertedVolume, DerivedLumberLine::averageUnitPrice)
           .containsExactly(new BigDecimal("4.475"), new BigDecimal(expectedAveragePrice));
       assertThat(codes(result)).containsExactlyElementsOf(flagList(expectedFlags));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"12000.04, high", "3999.96, low"})
+    void nonClsFlagsDoNotRevealPriceLimits(String amount, String direction) {
+      SubmittedLumberLine line =
+          nonClsLine().volumeUnit("M3").volumeAndAmount("10.000", amount).build();
+
+      assertThat(validate(line).findings())
+          .extracting(MillReportFinding::message)
+          .containsExactly(
+              "The average unit price looks " + direction
+                  + ". Please verify the volume and amount.");
     }
 
     @Test
@@ -2070,6 +2113,7 @@ class LumberLineValidatorTest {
                 "Z1/17/EC", List.of(range("100.00", "500.00")),
                 "Z1/9/ST", List.of(range("300.00", "900.00"))));
 
+    boolean nonClsProductInEffect = true;
     final Set<String> nonClsVolumeUnits = new HashSet<>(Set.of("MBM", "M3"));
     final Set<String> finishTypes = new HashSet<>(Set.of("D", "R"));
     final List<ConversionFactorRow> conversionFactorRows =
@@ -2137,6 +2181,12 @@ class LumberLineValidatorTest {
           studsProductCode,
           LocalDate.of(2104, 3, 21),
           LocalDate.of(9999, 12, 31));
+    }
+
+    @Override
+    public boolean isNonClsLumberProductInEffect(LocalDate referenceDate) {
+      ask("product NC", referenceDate);
+      return nonClsProductInEffect;
     }
 
     @Override
