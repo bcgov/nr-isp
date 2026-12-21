@@ -1,18 +1,23 @@
 package ca.bc.gov.nrs.isp.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doAnswer;
 
 import ca.bc.gov.nrs.isp.dto.MillReportPreview;
 import ca.bc.gov.nrs.isp.dto.MillReportPreview.FiledMillReport;
 import ca.bc.gov.nrs.isp.millreportvalidation.MillReportFinding;
 import ca.bc.gov.nrs.isp.millreportvalidation.MillReportHeaderValidator;
+import ca.bc.gov.nrs.isp.millreportxml.MillReportXmlParseResult;
 import ca.bc.gov.nrs.isp.millreportxml.SubmittedLumberLine;
 import ca.bc.gov.nrs.isp.millreportxml.SubmittedMillReport;
 import ca.bc.gov.nrs.isp.millreportxml.SubmittedMillReportSubmitter;
+import ca.bc.gov.nrs.isp.repository.MillRepository;
 import ca.bc.gov.nrs.isp.security.ClientScope;
 import ca.bc.gov.nrs.isp.security.IspRoles;
 import java.math.BigDecimal;
+import java.time.YearMonth;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -24,6 +29,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -52,6 +58,7 @@ class MillReportPreviewServiceTest {
   @Autowired private SubmissionMillResolver resolver;
   @Autowired private JdbcTemplate jdbcTemplate;
   @Autowired private TransactionTemplate transactionTemplate;
+  @MockitoSpyBean private MillRepository millRepository;
 
   @BeforeEach
   void millNumberWithAnOctoberReportOnItsEarlierVersion() {
@@ -106,6 +113,38 @@ class MillReportPreviewServiceTest {
         new BigDecimal("80.000"),
         new BigDecimal("56000.00"),
         null);
+  }
+
+  @Test
+  void previewCannotOfferAnotherOwnersNewlyApprovedReportForReplacement() {
+    jdbcTemplate.update("DELETE FROM THE.MILL_REPORT");
+    doAnswer(
+            query -> {
+              // Commit the transfer and approval on another connection before the report read.
+              CompletableFuture.runAsync(
+                      () ->
+                          transactionTemplate.executeWithoutResult(
+                              transaction -> {
+                                jdbcTemplate.update(
+                                    "UPDATE THE.MILL SET CLIENT_NUMBER = '00067890',"
+                                        + " REVISION_COUNT = 2 WHERE MILL_ID = 301");
+                                jdbcTemplate.update(
+                                    "INSERT INTO THE.MILL_REPORT VALUES (97, 301, 'APP', 2026, 10, 1)");
+                              }))
+                  .join();
+              return query.callRealMethod();
+            })
+        .when(millRepository)
+        .findReportsOfMillForMonth(301, YearMonth.of(2026, 10));
+
+    MillReportPreview preview =
+        previewService.previewUploadedMillReport(
+            new MillReportXmlParseResult(octoberReport(List.of(clsLine())), List.of()),
+            SubmissionMillResolverTest.submitterFor("00012345"));
+
+    assertThat(preview.mill().clientNumber()).isEqualTo("00012345");
+    assertThat(preview.reportsAlreadyFiledForMonth()).isEmpty();
+    assertThat(preview.reportToBeReplaced()).isNull();
   }
 
   @Test

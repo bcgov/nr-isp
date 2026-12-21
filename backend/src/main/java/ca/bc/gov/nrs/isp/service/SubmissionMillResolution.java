@@ -1,6 +1,8 @@
 package ca.bc.gov.nrs.isp.service;
 
+import ca.bc.gov.nrs.isp.dto.MillReportPreview.FiledMillReport;
 import java.time.YearMonth;
+import java.util.List;
 
 /**
  * What a mill number in an uploaded report means for the report month and the user's forest
@@ -17,10 +19,8 @@ public sealed interface SubmissionMillResolution {
    * Exactly one version of the mill number is in effect on the last day of the report month, so it
    * owns the whole month, and the user may report for it.
    *
-   * A receipt records {@link #clientNumber} and {@link #clientLocnCode} as the owner of the
-   * submission, and history is scoped by those recorded values, never by the mill's current client:
-   * a version can be reassigned in place later, and its new client must not see what the earlier
-   * one sent.
+   * The client and location describe this version at lookup time. A version can be reassigned
+   * in place, so this result alone cannot authorize access to earlier submissions.
    *
    * @param millId the version's {@code MILL_ID}, which the report and its submission attach to
    * @param clientNumber eight digits, leading zeros kept
@@ -33,6 +33,8 @@ public sealed interface SubmissionMillResolution {
    * @param anotherVersionHasReportForMonth whether another version of the mill number already has a
    *     report for the month, for example one filed by an earlier owner before a transfer was
    *     recorded. A new report would then make two for one mill and month, so it needs staff.
+   * @param reportsAlreadyFiledForMonth reports on this version, read with the ownership and
+   *     approval checks so a preview never selects a replacement from a later owner's reports
    */
   record Resolved(
       long millId,
@@ -44,8 +46,13 @@ public sealed interface SubmissionMillResolution {
       int revisionCount,
       YearMonth reportMonth,
       boolean reportMonthApproved,
-      boolean anotherVersionHasReportForMonth)
+      boolean anotherVersionHasReportForMonth,
+      List<FiledMillReport> reportsAlreadyFiledForMonth)
       implements SubmissionMillResolution {
+
+    public Resolved {
+      reportsAlreadyFiledForMonth = List.copyOf(reportsAlreadyFiledForMonth);
+    }
 
     /** The values the final save checks, to hand back to the client with the preview. */
     public PreviewedSubmissionMill asPreviewed() {

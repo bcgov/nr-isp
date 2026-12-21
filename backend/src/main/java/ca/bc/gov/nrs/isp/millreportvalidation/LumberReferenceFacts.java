@@ -45,6 +45,9 @@ public interface LumberReferenceFacts {
    */
   Optional<LumberGrade> findLumberGrade(String lumberGradeCode, LocalDate referenceDate);
 
+  /** Whether the derived non-CLS product NC is in effect in LUMBER_PRODUCT_CODE. */
+  boolean isNonClsLumberProductInEffect(LocalDate referenceDate);
+
   /**
    * Whether non-CLS lumber may be reported in this volume unit.
    *
@@ -77,8 +80,7 @@ public interface LumberReferenceFacts {
 
   /**
    * Finds the ranges in effect for the average price of CLS lumber of one species and grade sold
-   * from a selling price zone. There is normally one; when there are several, a price outside any
-   * of them is flagged.
+   * from a selling price zone. A price below any minimum or at or above any maximum is flagged.
    *
    * @return the ranges, empty when none is set for this combination
    */
@@ -90,7 +92,7 @@ public interface LumberReferenceFacts {
 
   /**
    * Finds the ranges in effect for the average price of non-CLS lumber of one species sold from a
-   * selling price zone, with the same meaning as {@link #findClsUnitPriceRanges}.
+   * selling price zone. A price below any minimum or above any maximum is flagged.
    *
    * @return the ranges, empty when none is set for this combination
    */
@@ -142,12 +144,14 @@ public interface LumberReferenceFacts {
     }
   }
 
-  /**
-   * Expected average price per unit of converted volume, inclusive at both ends.
-   *
-   * @param minimumAverageUnitPrice lowest expected price
-   * @param maximumAverageUnitPrice highest expected price
-   */
+  /** Ministry limits for the average price per unit of converted volume. */
   record LumberUnitPriceRange(
-      BigDecimal minimumAverageUnitPrice, BigDecimal maximumAverageUnitPrice) {}
+      BigDecimal minimumAverageUnitPrice, BigDecimal maximumAverageUnitPrice) {
+
+    public LumberUnitPriceRange {
+      if (minimumAverageUnitPrice.compareTo(maximumAverageUnitPrice) > 0) {
+        throw new IllegalArgumentException("The minimum lumber unit price exceeds the maximum");
+      }
+    }
+  }
 }

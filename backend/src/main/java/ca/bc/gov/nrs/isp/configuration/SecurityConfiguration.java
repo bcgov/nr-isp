@@ -82,7 +82,7 @@ public class SecurityConfiguration {
                 // controller takes their client scope from the same authorities.
                 .requestMatchers(HttpMethod.POST, API + "/mill-report-submissions/preview")
                 .hasAuthority(ISP_SUBMITTER)
-                // The CGI rebuild meant this rule to be admin-only but never matched its /api prefix.
+                // Admin-only. Without the /api prefix this rule would match nothing.
                 .requestMatchers(API + "/internal/**")
                 .hasAuthority(ISP_ADMIN)
                 .requestMatchers(HttpMethod.GET, API + "/**")

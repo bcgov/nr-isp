@@ -9,7 +9,8 @@ package ca.bc.gov.nrs.isp.millreportxml;
  * @param contactName {@code isp:contactName}
  * @param contactEmail {@code isp:contactEmail}
  * @param contactPhone {@code isp:contactPhone}; the schema sets no pattern
- * @param contactPhoneExtension {@code isp:contactPhoneExtension}, 0 to 9999, or null when absent
+ * @param contactPhoneExtension digits of {@code isp:contactPhoneExtension}, including leading
+ *     zeros, or null when absent
  */
 public record SubmittedMillReportSubmitter(
     int submitterXmlLineNumber,
@@ -17,4 +18,4 @@ public record SubmittedMillReportSubmitter(
     String contactName,
     String contactEmail,
     String contactPhone,
-    Integer contactPhoneExtension) {}
+    String contactPhoneExtension) {}

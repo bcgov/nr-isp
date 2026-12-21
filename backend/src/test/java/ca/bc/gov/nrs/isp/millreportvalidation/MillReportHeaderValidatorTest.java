@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -180,7 +181,7 @@ class MillReportHeaderValidatorTest {
       "13-legacy-short-extension.xml, 250555012312"
     })
     void acceptsTheHeaderAndStoresThePhone(String fixture, String expectedStoredPhone) {
-      SubmittedMillReport report = parsed(fixture);
+      SubmittedMillReport report = parsed(fixtureBytes(fixture));
 
       assertThat(validate(report)).isEmpty();
       assertThat(MillReportHeaderValidator.contactPhoneNumberAsStored(report.submitter()))
@@ -191,7 +192,7 @@ class MillReportHeaderValidatorTest {
 
     @Test
     void reuploadForAnApprovedMonthGetsOnlyTheApprovedMonthMessage() {
-      SubmittedMillReport report = parsed("07-duplicate-of-01.xml");
+      SubmittedMillReport report = parsed(fixtureBytes("07-duplicate-of-01.xml"));
       RecordingHeaderFacts approvedMonth =
           new RecordingHeaderFacts(new MillForReportMonth.InEffect(MILL_ID, false), true);
 
@@ -207,8 +208,34 @@ class MillReportHeaderValidatorTest {
                   APPROVED_MONTH_MESSAGE));
     }
 
-    private SubmittedMillReport parsed(String fixture) {
-      MillReportXmlParseResult result = parser.parse(fixtureBytes(fixture));
+    @ParameterizedTest
+    @CsvSource({"0012, 0012", "' +0007 ', 0007", "-0000, 0000"})
+    void storesEveryExtensionDigitFromTheFile(String submittedExtension, String expectedDigits) {
+      SubmittedMillReport report = parsedWithExtension(submittedExtension);
+
+      assertThat(validate(report)).isEmpty();
+      assertThat(report.submitter().contactPhoneExtension()).isEqualTo(expectedDigits);
+      assertThat(MillReportHeaderValidator.contactPhoneNumberAsStored(report.submitter()))
+          .isEqualTo("2505550123" + expectedDigits);
+    }
+
+    @Test
+    void refusesExcessLeadingZerosInsteadOfShorteningTheExtension() {
+      assertThat(validate(parsedWithExtension("00012")))
+          .extracting(MillReportFinding::code)
+          .containsExactly(MillReportHeaderValidator.CONTACT_PHONE_TOO_LONG);
+    }
+
+    private SubmittedMillReport parsedWithExtension(String extension) {
+      String xml =
+          new String(fixtureBytes("13-legacy-short-extension.xml"), StandardCharsets.UTF_8)
+              .replace(
+                  ">12</isp:contactPhoneExtension>", ">" + extension + "</isp:contactPhoneExtension>");
+      return parsed(xml.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private SubmittedMillReport parsed(byte[] xml) {
+      MillReportXmlParseResult result = parser.parse(xml);
       assertThat(result.errors()).isEmpty();
       return result.submittedMillReport();
     }
@@ -617,14 +644,14 @@ class MillReportHeaderValidatorTest {
     /** Stored together, 12 and 34 would read as extension 1234. */
     @Test
     void refusesAnExtensionGivenTwice() {
-      assertThat(validate(report(2026, 10, submitter("250555012312", 34))))
+      assertThat(validate(report(2026, 10, submitter("250555012312", "34"))))
           .extracting(MillReportFinding::code)
           .containsExactly(MillReportHeaderValidator.CONTACT_PHONE_INVALID);
     }
 
     @Test
     void anExtensionCannotCompleteAShortPhone() {
-      assertThat(validate(report(2026, 10, submitter("250555012", 3))))
+      assertThat(validate(report(2026, 10, submitter("250555012", "3"))))
           .extracting(MillReportFinding::code)
           .containsExactly(MillReportHeaderValidator.CONTACT_PHONE_INVALID);
     }
@@ -639,7 +666,7 @@ class MillReportHeaderValidatorTest {
       "9999, 25055501239999"
     })
     void acceptsExtensionsOfOneToFourDigitsAndStoresThemAfterThePhone(
-        int contactPhoneExtension, String expectedStoredPhone) {
+        String contactPhoneExtension, String expectedStoredPhone) {
       SubmittedMillReportSubmitter submitter = submitter("2505550123", contactPhoneExtension);
 
       assertThat(validate(report(2026, 10, submitter))).isEmpty();
@@ -647,9 +674,17 @@ class MillReportHeaderValidatorTest {
           .isEqualTo(expectedStoredPhone);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", "-1", "1 2", "123A", "１２"})
+    void refusesExtensionsThatAreNotAsciiDigits(String extension) {
+      assertThat(validate(report(2026, 10, submitter("2505550123", extension))))
+          .extracting(MillReportFinding::code)
+          .containsExactly(MillReportHeaderValidator.CONTACT_PHONE_INVALID);
+    }
+
     @Test
     void refusesAPhoneAndExtensionThatDoNotFitTheStoredField() {
-      SubmittedMillReportSubmitter submitter = submitter("(250) 555-0123", 1234);
+      SubmittedMillReportSubmitter submitter = submitter("(250) 555-0123", "1234");
 
       assertThat(validate(report(2026, 10, submitter)))
           .extracting(MillReportFinding::code, MillReportFinding::message)
@@ -664,7 +699,7 @@ class MillReportHeaderValidatorTest {
     void storesThePhoneAloneWithoutAnExtension() {
       assertThat(MillReportHeaderValidator.contactPhoneNumberAsStored(submitter("2505550123", null)))
           .isEqualTo("2505550123");
-      assertThat(MillReportHeaderValidator.contactPhoneNumberAsStored(submitter(null, 12)))
+      assertThat(MillReportHeaderValidator.contactPhoneNumberAsStored(submitter(null, "12")))
           .isNull();
     }
   }
@@ -874,7 +909,7 @@ class MillReportHeaderValidatorTest {
   }
 
   private static SubmittedMillReportSubmitter submitter(
-      String contactPhone, Integer contactPhoneExtension) {
+      String contactPhone, String contactPhoneExtension) {
     return submitter(
         contactPhone, contactPhoneExtension, "x3.submitter@example.com", "X3 Synthetic Submitter");
   }
@@ -888,7 +923,7 @@ class MillReportHeaderValidatorTest {
   }
 
   private static SubmittedMillReportSubmitter submitter(
-      String contactPhone, Integer contactPhoneExtension, String contactEmail, String contactName) {
+      String contactPhone, String contactPhoneExtension, String contactEmail, String contactName) {
     return new SubmittedMillReportSubmitter(
         SUBMITTER_ELEMENT_LINE,
         MILL_NUMBER,

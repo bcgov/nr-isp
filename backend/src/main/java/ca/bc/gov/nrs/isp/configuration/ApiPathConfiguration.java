@@ -7,10 +7,10 @@ import org.springframework.web.servlet.config.annotation.PathMatchConfigurer;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
- * Serves every REST controller under {@value #API_BASE_PATH}, as the CGI rebuild's
- * ApiBasePathConfig did, so ported controllers keep their mappings (for example {@code /status} and
- * {@code /R10}). Caddy proxies {@code /api*} to this backend unchanged. Actuator endpoints are not
- * REST controllers and stay at {@code /actuator}.
+ * Serves every REST controller under {@value #API_BASE_PATH}, so each controller maps only its own
+ * path (for example {@code /status} and {@code /R10}) and the prefix lives in one place. Caddy
+ * proxies {@code /api*} to this backend unchanged. Actuator endpoints are not REST controllers and
+ * stay at {@code /actuator}.
  */
 @Configuration
 public class ApiPathConfiguration implements WebMvcConfigurer {

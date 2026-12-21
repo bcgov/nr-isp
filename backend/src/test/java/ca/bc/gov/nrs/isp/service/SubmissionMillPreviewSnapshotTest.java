@@ -79,6 +79,7 @@ class SubmissionMillPreviewSnapshotTest {
 
     assertThat(resolved.clientNumber()).isEqualTo("00012345");
     assertThat(resolved.reportMonthApproved()).isFalse();
+    assertThat(resolved.reportsAlreadyFiledForMonth()).isEmpty();
   }
 
   @Test
@@ -87,5 +88,6 @@ class SubmissionMillPreviewSnapshotTest {
 
     assertThat(resolved.clientNumber()).isEqualTo("00012345");
     assertThat(resolved.reportMonthApproved()).isFalse();
+    assertThat(resolved.reportsAlreadyFiledForMonth()).isEmpty();
   }
 }

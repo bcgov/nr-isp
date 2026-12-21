@@ -29,7 +29,7 @@ const accessToken = async (forceRefresh: boolean): Promise<string | undefined> =
 
 /**
  * fetch() against the ISP API with the user's bearer token. A 401 gets one forced token refresh
- * and retry, as the CGI rebuild's authFetch did; the backend remains the authorization boundary.
+ * and retry; the backend remains the authorization boundary.
  */
 export const apiFetch = async (path: string, init: RequestInit = {}): Promise<Response> => {
   const send = async (forceRefresh: boolean): Promise<Response> => {

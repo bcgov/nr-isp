@@ -91,6 +91,16 @@ public class LumberReferenceRepository implements LumberReferenceFacts {
   }
 
   @Override
+  public boolean isNonClsLumberProductInEffect(LocalDate referenceDate) {
+    return count(
+            "SELECT COUNT(*) FROM THE.LUMBER_PRODUCT_CODE p "
+                + "WHERE p.LUMBER_PRODUCT_CODE = 'NC' AND "
+                + inEffect("p"),
+            Map.of("referenceDate", referenceDate))
+        > 0;
+  }
+
+  @Override
   public boolean isVolumeUnitAllowedForNonClsLumber(
       String volumeUnitOfMeasure, LocalDate referenceDate) {
     return count(

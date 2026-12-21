@@ -220,7 +220,7 @@ public class MillReportHeaderValidator {
    * @return the stored value, or the phone as submitted (possibly null) when there is no extension
    */
   public static String contactPhoneNumberAsStored(SubmittedMillReportSubmitter submitter) {
-    Integer contactPhoneExtension = submitter.contactPhoneExtension();
+    String contactPhoneExtension = submitter.contactPhoneExtension();
     if (submitter.contactPhone() == null || contactPhoneExtension == null) {
       return submitter.contactPhone();
     }
@@ -261,9 +261,8 @@ public class MillReportHeaderValidator {
 
   /**
    * The phone is checked on its own, not joined to the extension, so a short phone cannot be made
-   * to look valid by the extension's digits. The extension is a number from 0 to 9999 by the
-   * schema, so it needs no check of its own beyond fitting the stored value. It may be written into
-   * the phone or given separately, not both: stored together they would read as another extension.
+   * to look valid by the extension's digits. The schema limits the extension's numeric value
+   * to 9999, but leading zeros still count towards the stored length.
    */
   private static void checkContactPhone(
       SubmittedMillReportSubmitter submitter, List<MillReportFinding> findings) {
@@ -276,15 +275,21 @@ public class MillReportHeaderValidator {
               "Contact phone is required."));
       return;
     }
+    String extension = submitter.contactPhoneExtension();
     Matcher phone = CONTACT_PHONE_PATTERN.matcher(contactPhone);
-    if (!phone.matches()
-        || (!phone.group(1).isEmpty() && submitter.contactPhoneExtension() != null)) {
+    if (!phone.matches() || (!phone.group(1).isEmpty() && extension != null)) {
       findings.add(
           MillReportFinding.reportError(
               submitter.submitterXmlLineNumber(),
               CONTACT_PHONE_INVALID,
               "Contact phone must be a 10-digit telephone number starting with the area code,"
                   + " such as 6045542233. Put an extension in contactPhoneExtension."));
+    } else if (extension != null && !extension.matches("[0-9]+")) {
+      findings.add(
+          MillReportFinding.reportError(
+              submitter.submitterXmlLineNumber(),
+              CONTACT_PHONE_INVALID,
+              "Contact phone extension must contain one to four digits."));
     } else {
       String contactPhoneNumberAsStored = contactPhoneNumberAsStored(submitter);
       if (contactPhoneNumberAsStored.length() > CONTACT_PHONE_NUMBER_MAX_BYTES) {

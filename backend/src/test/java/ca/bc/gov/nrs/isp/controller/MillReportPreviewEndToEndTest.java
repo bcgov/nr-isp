@@ -504,6 +504,32 @@ class MillReportPreviewEndToEndTest {
   }
 
   @Test
+  void nonClsProductMustBeInEffectForTheFiledMonth() throws Exception {
+    String file = millReportFile(OWN_MILL_NUMBER, YearMonth.of(2025, 12), CLS_LINE, NON_CLS_LINE);
+
+    previewChangingNothing(file)
+        .andExpect(jsonPath("$.acceptable").value(false))
+        .andExpect(
+            jsonPath("$.blockingErrors[*].code")
+                .value(contains("LUMBER_NON_CLS_PRODUCT_NOT_IN_EFFECT")))
+        .andExpect(jsonPath("$.blockingErrors[0].submittedDetail.positionInFile").value(2))
+        .andExpect(jsonPath("$.lumberLines[1].derived.lumberProductCode").value(nullValue()));
+  }
+
+  @Test
+  void priceFlagsAtTheClsMaximumDoNotDiscloseMinistryLimits() throws Exception {
+    String atMaximum = CLS_LINE.replace("56000.00", "80000.00");
+    String file = millReportFile(OWN_MILL_NUMBER, OCTOBER_2026, atMaximum);
+
+    previewChangingNothing(file)
+        .andExpect(jsonPath("$.acceptable").value(true))
+        .andExpect(jsonPath("$.reviewFlags[*].code").value(contains("CLS_RNG_H")))
+        .andExpect(
+            jsonPath("$.reviewFlags[0].message")
+                .value("The average unit price looks high. Please verify the volume and amount."));
+  }
+
+  @Test
   void reviewFlagsAloneLeaveTheReportAcceptable() throws Exception {
     String withGradeDescription =
         CLS_LINE.replace(
@@ -601,10 +627,19 @@ class MillReportPreviewEndToEndTest {
         .andExpect(jsonPath("$.chipLines[0].derived.convertedVolume").value(300.0))
         .andExpect(jsonPath("$.totals.clsLumber").value(nullValue()))
         .andExpect(jsonPath("$.totals.chips.lineCount").value(1));
+  }
 
-    previewChangingNothing(millReportFile(MILL_NUMBER_WITHOUT_ZONE, OCTOBER_2026, CHIP_LINE))
+  @Test
+  void aChipOnlyReportWithoutAZoneKeepsTheEsfIntakeRules() throws Exception {
+    String highPrice = CHIP_LINE.replace("30000.00", "90000.00");
+    previewChangingNothing(millReportFile(MILL_NUMBER_WITHOUT_ZONE, OCTOBER_2026, highPrice))
         .andExpect(jsonPath("$.acceptable").value(true))
-        .andExpect(jsonPath("$.blockingErrors", empty()));
+        .andExpect(jsonPath("$.blockingErrors", empty()))
+        .andExpect(jsonPath("$.reviewFlags", empty()))
+        .andExpect(jsonPath("$.chipLines[0].derived.averageUnitPrice").value(300.0));
+
+    previewChangingNothing(millReportFile(OWN_MILL_NUMBER, OCTOBER_2026, highPrice))
+        .andExpect(jsonPath("$.reviewFlags[*].code").value(contains("CH_RNG_H")));
   }
 
   @Test

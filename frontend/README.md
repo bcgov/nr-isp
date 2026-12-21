@@ -55,7 +55,7 @@ because deployments already refuse an issuer from another environment.
 | `src/service/api-service.ts` | `apiFetch` / `apiGetJson`: adds the bearer token and retries a 401 once after a forced refresh; `readErrorMessage` and `apiDownload` for rejected input and file exports |
 | `src/service/*-service.ts` | One API client per page, e.g. `mills-service.ts` |
 | `src/context/auth/` | `AuthProvider` loads `/api/session/me` and ends sessions; `useAuth()` exposes the user, `hasAnyRole` and `isAdmin` for staff, and `isSubmitter` |
-| `src/routes/navigation.ts` | Side-navigation entries: the staff pages, using the CGI rebuild's paths and labels, and the submitter pages |
+| `src/routes/navigation.ts` | Paths and labels for the staff and submitter navigation menus |
 | `src/routes/AppRoutes.tsx` | Signed-out, no-access, error, submitter and staff route sets |
 | `src/pages/` | One folder per page; `NotPorted` stands in for pages still to port |
 | `src/components/Layout.tsx` | Carbon header, side navigation, theme toggle, logout and action toasts |
@@ -67,6 +67,6 @@ because deployments already refuse an issuer from another environment.
 To port a page, add it under `src/pages/` and register it in `PAGES` in `src/routes/AppRoutes.tsx`
 under its navigation path, imported with `lazy()` so it loads as its own chunk; it then replaces
 the `NotPorted` placeholder. `src/pages/Mills` is the
-worked example: its API client calls `apiFetch`, `useAuth().isAdmin` replaces the CGI rebuild's
-`canWrite`, and styles use Carbon tokens so both themes work. Port a shared component from the CGI
-rebuild's `src/components/common` with its tests when the first page needs it.
+worked example: its API client calls `apiFetch`, `useAuth().isAdmin` decides whether the write
+actions show, and styles use Carbon tokens so both themes work. Add a shared component to
+`src/components/common` with its tests when the first page needs it.

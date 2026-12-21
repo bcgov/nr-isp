@@ -54,7 +54,7 @@ public class SubmissionMillResolver {
    * 3. With exactly one, look for reports for the month on the number's other versions. If one
    *    of those versions belongs to a client outside the user's scope, the answer is {@link
    *    NotAvailableToAccount}, so another client's report is never disclosed.
-   * 4. Only then ask whether the resolved version's own month is approved.
+   * 4. Only then read approval and the filed reports for that version and month.
    *
    * This is for a preview. It always runs in a serializable transaction of its own, because
    * joining a caller's would silently keep the caller's isolation. Every query then sees the same
@@ -111,7 +111,8 @@ public class SubmissionMillResolver {
         mill.revisionCount(),
         reportMonth,
         reportMonthApproved,
-        !clientNumbersOfOtherVersionsWithReport.isEmpty());
+        !clientNumbersOfOtherVersionsWithReport.isEmpty(),
+        millRepository.findReportsOfMillForMonth(mill.millId(), reportMonth));
   }
 
   /**
