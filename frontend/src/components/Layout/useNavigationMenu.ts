@@ -12,21 +12,8 @@ const subscribeToScreenWidth = (onChange: () => void) => {
 
 const matchesNarrowScreen = () => window.matchMedia(NARROW_SCREEN_QUERY).matches
 
-const readClosedOnWideScreens = (): boolean => {
-  try {
-    return window.localStorage.getItem(CLOSED_ON_WIDE_SCREENS_KEY) === 'true'
-  } catch {
-    return false
-  }
-}
-
-const writeClosedOnWideScreens = (isClosed: boolean) => {
-  try {
-    window.localStorage.setItem(CLOSED_ON_WIDE_SCREENS_KEY, String(isClosed))
-  } catch {
-    // The menu choice is optional when storage is unavailable.
-  }
-}
+const wasClosedOnWideScreens = (): boolean =>
+  window.localStorage.getItem(CLOSED_ON_WIDE_SCREENS_KEY) === 'true'
 
 /**
  * Whether the side navigation is open. A wide screen has room for it, so it starts open and
@@ -34,7 +21,7 @@ const writeClosedOnWideScreens = (isClosed: boolean) => {
  */
 export const useNavigationMenu = () => {
   const isNarrowScreen = useSyncExternalStore(subscribeToScreenWidth, matchesNarrowScreen)
-  const [isClosedOnWideScreens, setIsClosedOnWideScreens] = useState(readClosedOnWideScreens)
+  const [isClosedOnWideScreens, setIsClosedOnWideScreens] = useState(wasClosedOnWideScreens)
   const [isOpenOnNarrowScreen, setIsOpenOnNarrowScreen] = useState(false)
   const isOpen = isNarrowScreen ? isOpenOnNarrowScreen : !isClosedOnWideScreens
 
@@ -44,7 +31,7 @@ export const useNavigationMenu = () => {
       return
     }
     setIsClosedOnWideScreens(isOpen)
-    writeClosedOnWideScreens(isOpen)
+    window.localStorage.setItem(CLOSED_ON_WIDE_SCREENS_KEY, String(isOpen))
   }
 
   return {

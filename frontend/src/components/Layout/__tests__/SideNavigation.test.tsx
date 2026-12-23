@@ -88,19 +88,6 @@ describe('SideNavigation', () => {
       expect(window.localStorage.getItem('isp.ui.navigation-closed')).toBe('false')
     })
 
-    it('works without storage', async () => {
-      const denied = () => {
-        throw new Error('storage is blocked')
-      }
-      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(denied)
-      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(denied)
-      renderStaffLayout()
-
-      await userEvent.click(closeMenuButton())
-
-      expect(queryNavigation()).not.toBeInTheDocument()
-    })
-
     it('stays open after choosing a page or pressing Escape', async () => {
       renderStaffLayout()
 
