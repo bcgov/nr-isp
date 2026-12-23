@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { approver, authValue, renderWithProviders, submitter } from '@/__tests__/test-utils'
 import { getMills } from '@/service/mills-service'
+import * as OidcService from '@/service/oidc-service'
 import AppRoutes from '@/routes/AppRoutes'
 
 vi.mock('@/service/session-service', () => ({
@@ -56,6 +57,16 @@ describe('AppRoutes', () => {
     expect(window.sessionStorage.getItem('isp.login-destination')).toBe(
       '/sales-summary/123?tab=lumber',
     )
+  })
+
+  it('finishes the login on the path SSO returns to', () => {
+    vi.spyOn(OidcService, 'completeOidcLogin').mockReturnValue(new Promise(() => {}))
+    renderWithProviders(<AppRoutes />, {
+      path: `${OidcService.AUTH_CALLBACK_PATH}?code=code&state=state`,
+    })
+
+    expect(screen.getByText('Completing login…')).toBeInTheDocument()
+    expect(OidcService.completeOidcLogin).toHaveBeenCalled()
   })
 
   it('shows not found for unknown signed-out paths', () => {

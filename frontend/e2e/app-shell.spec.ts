@@ -1,15 +1,19 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { clientSubmitter, MockSso, staffApprover, type Persona } from './support/mock-sso'
+import { expect, test } from './support/test'
 
 const PHONE = { width: 390, height: 844 }
 const TABLET = { width: 820, height: 1000 }
 
-const logInAs = async (page: Page, persona: Persona, path = '/') => {
-  const provider = persona === clientSubmitter ? 'Business BCeID' : 'IDIR'
-  await MockSso.install(page, persona)
+const logIn = async (page: Page, provider: 'IDIR' | 'Business BCeID', path = '/') => {
   await page.goto(path)
   await page.getByRole('button', { name: `Log in with ${provider}`, exact: true }).click()
   await expect(page.getByRole('banner')).toBeVisible()
+}
+
+const logInAs = async (page: Page, persona: Persona, path?: string) => {
+  await MockSso.install(page, persona)
+  await logIn(page, persona === clientSubmitter ? 'Business BCeID' : 'IDIR', path)
 }
 
 const sideNavigation = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' })
@@ -47,7 +51,7 @@ const contrastWithHeader = (text: Locator) =>
   })
 
 test.describe('app shell', () => {
-  test('staff see who they are in the profile panel and log out from it', async ({ page }) => {
+  test('staff see who they are in the profile panel', async ({ page }) => {
     await logInAs(page, staffApprover)
     await expect(profilePanel(page)).toHaveCount(0)
 
@@ -57,10 +61,28 @@ test.describe('app shell', () => {
     await expect(panel.getByText('Smith, Jane')).toBeVisible()
     await expect(panel.getByText('Role: Approver')).toBeVisible()
     await expect(panel.getByText('Logged in with IDIR as JSMITH')).toBeVisible()
+  })
 
-    await panel.getByRole('button', { name: 'Log out' }).click()
-    await expect(page.getByRole('button', { name: 'Log in with IDIR', exact: true })).toBeVisible()
-    await expect(page.getByText('Smith, Jane')).toHaveCount(0)
+  test('logging out from the profile panel ends the session at SSO and in other tabs', async ({
+    context,
+  }) => {
+    const sso = await MockSso.install(context, staffApprover)
+    const tab = await context.newPage()
+    const otherTab = await context.newPage()
+    await logIn(tab, 'IDIR')
+    await logIn(otherTab, 'IDIR')
+
+    await profileButton(tab).click()
+    await profilePanel(tab).getByRole('button', { name: 'Log out' }).click()
+
+    for (const signedOutTab of [tab, otherTab]) {
+      await expect(
+        signedOutTab.getByRole('button', { name: 'Log in with IDIR', exact: true }),
+      ).toBeVisible()
+      await expect(signedOutTab.getByText('Smith, Jane')).toHaveCount(0)
+    }
+    expect(sso.siteMinderLogoffUrls).toHaveLength(1)
+    expect(sso.keycloakLogoutUrls).toHaveLength(1)
   })
 
   test('a submitter has a profile panel and no staff pages, on a wide screen and a phone', async ({
@@ -174,8 +196,9 @@ test.describe('app shell', () => {
     const pageWidth = await page.evaluate(() => document.documentElement.scrollWidth)
     expect(pageWidth).toBe(PHONE.width)
 
-    await sideNavigation(page).getByRole('link', { name: 'Inbox' }).click()
-    await expect(page.getByRole('heading', { level: 1, name: 'Inbox' })).toBeInViewport()
+    // A page that requests nothing, so no message of its own takes the focus.
+    await sideNavigation(page).getByRole('link', { name: 'Sales summary', exact: true }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Sales summary' })).toBeInViewport()
     await expect(sideNavigation(page)).toHaveCount(0)
     await expect(page.getByRole('main')).toBeFocused()
   })
