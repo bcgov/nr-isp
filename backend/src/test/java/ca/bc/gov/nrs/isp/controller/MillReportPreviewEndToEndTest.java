@@ -773,6 +773,21 @@ class MillReportPreviewEndToEndTest {
   }
 
   @Test
+  void aSecondFileIsRefusedRatherThanIgnored() throws Exception {
+    byte[] report =
+        millReportFile(OWN_MILL_NUMBER, OCTOBER_2026, CLS_LINE).getBytes(StandardCharsets.UTF_8);
+
+    mvc.perform(
+            multipart(PREVIEW)
+                .file(new MockMultipartFile("file", "october.xml", "application/xml", report))
+                .file(new MockMultipartFile("file", "november.xml", "application/xml", report))
+                .with(submitterFor(OWN_CLIENT)))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN))
+        .andExpect(content().string("Upload one mill report file at a time."));
+  }
+
+  @Test
   void anEmptyOrMissingFileIsABadRequest() throws Exception {
     Map<String, List<String>> before = databaseState();
     mvc.perform(
