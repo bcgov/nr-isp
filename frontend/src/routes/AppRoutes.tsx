@@ -15,6 +15,8 @@ import { AUTH_CALLBACK_PATH } from '@/service/oidc-service'
 import { NAVIGATION_ITEMS, isKnownAppPath } from '@/routes/navigation'
 
 const MillsPage = lazy(() => import('@/pages/Mills'))
+const InboxPage = lazy(() => import('@/pages/Inbox'))
+const SearchPage = lazy(() => import('@/pages/Search'))
 
 /**
  * Ported pages by navigation path, each loaded on its first visit so the initial bundle stays
@@ -22,6 +24,8 @@ const MillsPage = lazy(() => import('@/pages/Mills'))
  */
 const PAGES: Partial<Record<string, ReactElement>> = {
   '/mills': <MillsPage />,
+  '/isp-inbox': <InboxPage />,
+  '/isp-search': <SearchPage />,
 }
 
 const SignedOutRoute = () => {
