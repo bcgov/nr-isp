@@ -53,6 +53,13 @@ class MillReportUploadConfigurationTest {
     assertThat(multipartConfig.getMaxRequestSize()).isEqualTo(ONE_MEBIBYTE + 65_536);
   }
 
+  /** A file up to the limit is never written to disk, so storage can never fail an upload. */
+  @Test
+  void anAcceptedFileIsHeldInMemory() {
+    assertThat(dispatcherServletRegistration.getMultipartConfig().getFileSizeThreshold())
+        .isEqualTo((int) ONE_MEBIBYTE);
+  }
+
   /** Spring tells a size refusal from any other multipart failure by the server's message. */
   @ParameterizedTest
   @MethodSource("refusalsOfOversizedUploads")
@@ -103,11 +110,11 @@ class MillReportUploadConfigurationTest {
         apiExceptionHandler.unreadableUpload(
             new MultipartException(
                 "Failed to parse multipart servlet request",
-                new IOException("No space left on device")));
+                new IOException("Connection terminated parsing multipart data")));
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     assertThat(response.getBody())
         .isEqualTo("The upload could not be read. Choose the file and try again.");
-    assertThat(output).contains("Unreadable upload: No space left on device");
+    assertThat(output).contains("Unreadable upload: Connection terminated parsing multipart data");
   }
 }

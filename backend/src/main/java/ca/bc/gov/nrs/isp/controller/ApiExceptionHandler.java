@@ -95,9 +95,9 @@ public class ApiExceptionHandler {
   }
 
   /**
-   * A multipart body the server could not take apart, such as one cut off in transit. The cause
-   * says why, which is what tells a broken upload from a server with no room to store one. It
-   * describes the transfer and never quotes the file.
+   * A multipart body the server could not take apart, such as one cut off in transit. Uploads are
+   * held in memory, so the server's storage is never the reason. The logged cause describes the
+   * transfer and never quotes the file.
    */
   @ExceptionHandler(MultipartException.class)
   public ResponseEntity<String> unreadableUpload(MultipartException exception) {
