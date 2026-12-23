@@ -95,9 +95,8 @@ jobs:
         env:
           E2E_BASE_URL: https://${{ env.PREFIX }}.${{ env.DOMAIN }}
           CI: "true"
-        # The github reporter puts each failed test's error on the run, readable without the report.
         run: |
-          npx playwright test --project=${{ matrix.project }} --reporter=html,list,github
+          npx playwright test --project=${{ matrix.project }} --reporter=html,list
 
       - uses: actions/upload-artifact@v7
         if: >-

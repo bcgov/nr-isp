@@ -40,8 +40,7 @@ const Landing = ({ loginDestination }: { loginDestination?: string }) => {
       <h1 className="isp-landing__title">ISP</h1>
       <h2 className="isp-landing__subtitle">Interior Selling Price</h2>
       <p className="isp-landing__description">
-        Ministry staff log in with IDIR. Forest clients reporting mill sales log in with Business
-        BCeID.
+        Submit and review monthly mill sales summaries for lumber and wood chips.
       </p>
       {sessionEnded && (
         <InlineNotification

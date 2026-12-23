@@ -1,5 +1,6 @@
 package ca.bc.gov.nrs.isp.repository;
 
+import java.util.Arrays;
 import java.util.UUID;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -16,10 +17,17 @@ final class OracleModeDatabase implements AutoCloseable {
   final NamedParameterJdbcTemplate jdbc;
 
   OracleModeDatabase() {
+    this("db/isp-schema.sql");
+  }
+
+  /** A database built from other scripts on the classpath, run in order. */
+  OracleModeDatabase(String... scripts) {
     dataSource =
         new SingleConnectionDataSource(
             "jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=Oracle;DEFAULT_NULL_ORDERING=HIGH", true);
-    new ResourceDatabasePopulator(new ClassPathResource("db/isp-schema.sql")).execute(dataSource);
+    new ResourceDatabasePopulator(
+            Arrays.stream(scripts).map(ClassPathResource::new).toArray(ClassPathResource[]::new))
+        .execute(dataSource);
     jdbc = new NamedParameterJdbcTemplate(dataSource);
   }
 
