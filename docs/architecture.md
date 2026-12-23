@@ -139,6 +139,10 @@ for and whether the user may report for it:
   replaces the month's only report, or of several the only one that came in as a file (one whose
   submission has a `SUBMISSION_ID`); several with none or more than one such report is a blocking
   error. This replacement rule is provisional.
+- Those reports are taken to belong to the version's current client, because a report does not
+  record which client filed it. That holds when a new owner gets a new version, but Mills also lets staff
+  change the client of a version that already has reports. This must be settled before a save
+  replaces a report.
 - Lumber requires a selling price zone. As in the original ISP processing of ESF submissions,
   chips from a mill with no zone skip only the price range check. A valid chip-only report can
   pass, but both R11 chip queries exclude sales while the mill's zone is null.
@@ -150,9 +154,11 @@ for and whether the user may report for it:
   would replace, and what a later save must find unchanged: the mill version's ID, client and
   revision, and the month's filed reports with their revisions. It never holds the mill's comments
   or audit users.
-- A missing or empty file is a 400. The server stops reading an upload at
-  `isp.mill-report-xml.max-file-size` (a 413 naming the limit); the proxy allows that plus 64 KiB
-  for the multipart framing. Without a schema bundle or the database the preview answers 503.
+- A missing or empty file, or more than one file, is a 400. The API refuses a file over
+  `isp.mill-report-xml.max-file-size` with a 413 that names the limit. The proxy refuses a request
+  more than 64 KiB over it, the room left for multipart framing, before the API sees it, and that
+  response has no text. A page should check a file's size before sending it. Without a schema
+  bundle or the database the preview answers 503.
 
 The month-end, date-only and location rules are provisional until the business owner confirms them.
 
