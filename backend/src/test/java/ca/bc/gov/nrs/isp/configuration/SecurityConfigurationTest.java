@@ -105,7 +105,28 @@ class SecurityConfigurationTest {
         Arguments.of(HttpMethod.PUT, "/api/sales-summary/1"),
         Arguments.of(HttpMethod.PATCH, "/api/sales-summary/1"),
         Arguments.of(HttpMethod.DELETE, "/api/sales-summary/1"),
-        Arguments.of(HttpMethod.GET, "/api/submissions"));
+        Arguments.of(HttpMethod.GET, "/api/submissions"),
+        Arguments.of(HttpMethod.GET, "/api/isp-inbox"),
+        Arguments.of(HttpMethod.GET, "/api/isp-inbox/export/csv"),
+        Arguments.of(HttpMethod.GET, "/api/isp-inbox/export/pdf"),
+        Arguments.of(HttpMethod.GET, "/api/isp-submission-status-codes"),
+        Arguments.of(HttpMethod.GET, "/api/isp-search"),
+        Arguments.of(HttpMethod.GET, "/api/isp-search/export/csv"),
+        Arguments.of(HttpMethod.GET, "/api/isp-search/export/pdf"),
+        Arguments.of(HttpMethod.GET, "/api/mill-report-status-codes"));
+  }
+
+  /** The staff Inbox and Search and the status choices they filter by. */
+  static Stream<String> staffListReads() {
+    return Stream.of(
+        "/api/isp-inbox?submissionStatusCode=INB",
+        "/api/isp-inbox/export/csv?submissionStatusCode=INB",
+        "/api/isp-inbox/export/pdf?submissionStatusCode=INB",
+        "/api/isp-submission-status-codes",
+        "/api/isp-search?millReportStatusCode=PRO",
+        "/api/isp-search/export/csv?millReportStatusCode=PRO",
+        "/api/isp-search/export/pdf?millReportStatusCode=PRO",
+        "/api/mill-report-status-codes");
   }
 
   private static JwtRequestPostProcessor approver() {
@@ -156,6 +177,15 @@ class SecurityConfigurationTest {
     mvc.perform(request(method, path).with(user())).andExpect(status().isForbidden());
     mvc.perform(request(method, path).with(industryUserWithoutRole()))
         .andExpect(status().isForbidden());
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("staffListReads")
+  void staffListsNeedATokenAndAStaffRole(String path) throws Exception {
+    mvc.perform(get(path)).andExpect(status().isUnauthorized());
+    mvc.perform(get(path).with(submitter())).andExpect(status().isForbidden());
+    mvc.perform(get(path).with(approver())).andExpect(passesSecurity());
+    mvc.perform(get(path).with(admin())).andExpect(passesSecurity());
   }
 
   @Test
