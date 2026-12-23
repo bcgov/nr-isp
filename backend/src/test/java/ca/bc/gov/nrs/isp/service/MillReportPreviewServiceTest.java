@@ -1,21 +1,28 @@
 package ca.bc.gov.nrs.isp.service;
 
+import static java.util.Collections.nCopies;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mockingDetails;
 
 import ca.bc.gov.nrs.isp.dto.MillReportPreview;
 import ca.bc.gov.nrs.isp.dto.MillReportPreview.FiledMillReport;
 import ca.bc.gov.nrs.isp.millreportvalidation.MillReportFinding;
 import ca.bc.gov.nrs.isp.millreportvalidation.MillReportHeaderValidator;
 import ca.bc.gov.nrs.isp.millreportxml.MillReportXmlParseResult;
+import ca.bc.gov.nrs.isp.millreportxml.SubmittedChipLine;
 import ca.bc.gov.nrs.isp.millreportxml.SubmittedLumberLine;
 import ca.bc.gov.nrs.isp.millreportxml.SubmittedMillReport;
 import ca.bc.gov.nrs.isp.millreportxml.SubmittedMillReportSubmitter;
+import ca.bc.gov.nrs.isp.repository.ChipReferenceRepository;
+import ca.bc.gov.nrs.isp.repository.LumberReferenceRepository;
 import ca.bc.gov.nrs.isp.repository.MillRepository;
 import ca.bc.gov.nrs.isp.security.ClientScope;
 import ca.bc.gov.nrs.isp.security.IspRoles;
 import java.math.BigDecimal;
 import java.time.YearMonth;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,6 +66,8 @@ class MillReportPreviewServiceTest {
   @Autowired private JdbcTemplate jdbcTemplate;
   @Autowired private TransactionTemplate transactionTemplate;
   @MockitoSpyBean private MillRepository millRepository;
+  @MockitoSpyBean private LumberReferenceRepository lumberReferenceRepository;
+  @MockitoSpyBean private ChipReferenceRepository chipReferenceRepository;
 
   @BeforeEach
   void millNumberWithAnOctoberReportOnItsEarlierVersion() {
@@ -86,13 +95,18 @@ class MillReportPreviewServiceTest {
   }
 
   private static SubmittedMillReport octoberReport(List<SubmittedLumberLine> lumberLines) {
+    return octoberReport(lumberLines, List.of());
+  }
+
+  private static SubmittedMillReport octoberReport(
+      List<SubmittedLumberLine> lumberLines, List<SubmittedChipLine> chipLines) {
     return new SubmittedMillReport(
         14,
         2026,
         10,
         null,
         lumberLines,
-        List.of(),
+        chipLines,
         new SubmittedMillReportSubmitter(
             SUBMITTER_LINE, MILL_NUMBER, "Synthetic Contact", null, "2505550123", null));
   }
@@ -115,6 +129,87 @@ class MillReportPreviewServiceTest {
         null);
   }
 
+  private static SubmittedLumberLine nonClsLine() {
+    return new SubmittedLumberLine(
+        26,
+        "FI",
+        null,
+        null,
+        null,
+        "D",
+        new BigDecimal("38"),
+        new BigDecimal("89"),
+        null,
+        "MM",
+        "MBM",
+        new BigDecimal("10.000"),
+        new BigDecimal("6000.00"),
+        null);
+  }
+
+  private static SubmittedChipLine chipLine() {
+    return new SubmittedChipLine(
+        36,
+        "SP",
+        null,
+        "BDT",
+        "N",
+        "PGPP",
+        null,
+        new BigDecimal("300.000"),
+        new BigDecimal("30000.00"),
+        null);
+  }
+
+  /** Lines repeat the same few codes, so a longer report asks no more questions than a short one. */
+  @Test
+  void identicalLinesAskEachReferenceQuestionOnce() {
+    jdbcTemplate.update("DELETE FROM THE.MILL_REPORT");
+
+    int questionsForOneOfEachLine = referenceQuestionsAskedForLinesOfEachKind(1);
+    assertThat(questionsForOneOfEachLine).isPositive();
+    assertThat(referenceQuestionsAskedForLinesOfEachKind(200)).isEqualTo(questionsForOneOfEachLine);
+  }
+
+  private int referenceQuestionsAskedForLinesOfEachKind(int lineCount) {
+    clearInvocations(lumberReferenceRepository, chipReferenceRepository);
+    List<SubmittedLumberLine> lumberLines = new ArrayList<>(nCopies(lineCount, clsLine()));
+    lumberLines.addAll(nCopies(lineCount, nonClsLine()));
+
+    MillReportPreview preview = preview(lumberLines, nCopies(lineCount, chipLine()));
+
+    assertThat(preview.blockingErrors()).isEmpty();
+    assertThat(preview.totals().chips().lineCount()).isEqualTo(lineCount);
+    return mockingDetails(lumberReferenceRepository).getInvocations().size()
+        + mockingDetails(chipReferenceRepository).getInvocations().size();
+  }
+
+  @Test
+  void theNextPreviewSeesACorrectedReferenceTable() {
+    jdbcTemplate.update("DELETE FROM THE.MILL_REPORT");
+    assertThat(preview(List.of(clsLine()), List.of()).reviewFlags()).isEmpty();
+
+    jdbcTemplate.update(
+        "UPDATE THE.ISP_UNIT_RATE_RANGE SET MAX_RATE_PER_CONVERTED_VOLUME = 500"
+            + " WHERE ISP_UNIT_RATE_RANGE_ID = 1");
+    try {
+      assertThat(preview(List.of(clsLine()), List.of()).reviewFlags())
+          .extracting(MillReportFinding::code)
+          .containsExactly("CLS_RNG_H");
+    } finally {
+      jdbcTemplate.update(
+          "UPDATE THE.ISP_UNIT_RATE_RANGE SET MAX_RATE_PER_CONVERTED_VOLUME = 1000"
+              + " WHERE ISP_UNIT_RATE_RANGE_ID = 1");
+    }
+  }
+
+  private MillReportPreview preview(
+      List<SubmittedLumberLine> lumberLines, List<SubmittedChipLine> chipLines) {
+    return previewService.previewUploadedMillReport(
+        new MillReportXmlParseResult(octoberReport(lumberLines, chipLines), List.of()),
+        SubmissionMillResolverTest.submitterFor("00012345"));
+  }
+
   @Test
   void previewCannotOfferAnotherOwnersNewlyApprovedReportForReplacement() {
     jdbcTemplate.update("DELETE FROM THE.MILL_REPORT");
@@ -129,7 +224,8 @@ class MillReportPreviewServiceTest {
                                     "UPDATE THE.MILL SET CLIENT_NUMBER = '00067890',"
                                         + " REVISION_COUNT = 2 WHERE MILL_ID = 301");
                                 jdbcTemplate.update(
-                                    "INSERT INTO THE.MILL_REPORT VALUES (97, 301, 'APP', 2026, 10, 1)");
+                                    "INSERT INTO THE.MILL_REPORT VALUES (97, 301, 'APP', 2026, 10,"
+                                        + " 1)");
                               }))
                   .join();
               return query.callRealMethod();
