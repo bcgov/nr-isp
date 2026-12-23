@@ -1,6 +1,7 @@
-import { expect, test, type Page } from '@playwright/test'
-import { signInAsApprover } from './support/mock-staff-session'
+import type { Page } from '@playwright/test'
+import { MockSso, staffApprover } from './support/mock-sso'
 import { MockSubmissionLists } from './support/mock-submission-lists'
+import { expect, test } from './support/test'
 
 const INBOX = {
   path: '/isp-inbox',
@@ -24,10 +25,16 @@ const SEARCH = {
   matchingCount: 33,
 }
 
-const openList = async (page: Page, { path, heading }: typeof INBOX) => {
-  await signInAsApprover(page)
+const openList = async (
+  page: Page,
+  { path, heading }: typeof INBOX,
+  { listFailure = null }: Partial<Pick<MockSubmissionLists, 'listFailure'>> = {},
+) => {
+  await MockSso.install(page, staffApprover)
   const lists = await MockSubmissionLists.install(page)
+  lists.listFailure = listFailure
   await page.goto(path)
+  await page.getByRole('button', { name: 'Log in with IDIR', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible()
   return lists
 }
@@ -227,8 +234,11 @@ test.describe('staff lists with a mocked API', () => {
         await expect(page.getByRole('table')).toHaveAttribute('aria-busy', 'true')
         await expect(dataRows(page)).toHaveCount(0)
         await expect(page.getByText(`${list.matchingCount} results found`)).toBeVisible()
+        const exportTable = page.getByRole('button', { name: 'Export table' })
+        await expect(exportTable).toHaveCount(0)
         await lists.releaseHeldRequests()
         await expect(dataRows(page).first()).toContainText('900 - Zeta Lumber')
+        await expect(exportTable).toBeVisible()
       })
 
       test('moves to the first filter to correct', async ({ page }) => {
@@ -280,10 +290,7 @@ test.describe('staff lists with a mocked API', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await signInAsApprover(page)
-    const lists = await MockSubmissionLists.install(page)
-    lists.listFailure = { status: 500 }
-    await page.goto(INBOX.path)
+    await openList(page, INBOX, { listFailure: { status: 500 } })
 
     await expect(page.getByText('The list could not be loaded. (HTTP 500)')).toBeAttached()
     await expect(page.getByRole('heading', { level: 1, name: INBOX.heading })).toBeInViewport()
