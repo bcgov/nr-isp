@@ -16,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import ca.bc.gov.nrs.isp.security.IspRoles;
 import java.util.Arrays;
+import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -218,9 +219,15 @@ class SecurityConfigurationTest {
     mvc.perform(multipart(preview).file(file).with(user())).andExpect(status().isForbidden());
     mvc.perform(multipart(preview).file(file).with(industryUserWithoutRole()))
         .andExpect(status().isForbidden());
-    mvc.perform(get(preview).with(submitter())).andExpect(status().isForbidden());
-    mvc.perform(multipart("/api/mill-report-submissions").file(file).with(submitter()))
-        .andExpect(status().isForbidden());
+
+    // The rule opens this one method and path to submitters, and nothing around it.
+    for (HttpMethod method :
+        List.of(HttpMethod.GET, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE)) {
+      mvc.perform(request(method, preview).with(submitter())).andExpect(status().isForbidden());
+    }
+    for (String path : List.of("/api/mill-report-submissions", preview + "/1")) {
+      mvc.perform(multipart(path).file(file).with(submitter())).andExpect(status().isForbidden());
+    }
   }
 
   /**

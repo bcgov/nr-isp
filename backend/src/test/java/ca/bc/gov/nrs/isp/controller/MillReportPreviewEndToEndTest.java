@@ -1,17 +1,22 @@
 package ca.bc.gov.nrs.isp.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import ca.bc.gov.nrs.isp.security.IspRoles;
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.RequestDispatcher;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.LocalDate;
@@ -21,9 +26,13 @@ import java.util.Map;
 import java.util.TreeMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
@@ -40,9 +49,8 @@ import org.springframework.test.web.servlet.ResultActions;
  * table and every sequence as it was.
  *
  * The schema bundle here is a test one: an ESF wrapper whose metadata must come before its
- * content, and an ISP payload that accepts any content. A real schema violation is therefore a
- * wrapper one; the business rules see the payload exactly as the reconstructed or official bundle
- * would pass it.
+ * content, and an ISP payload that accepts any content. The schema violations here are therefore in
+ * the wrapper, and the payload reaches the business rules as the file gives it.
  */
 @SpringBootTest(
     properties = {
@@ -61,6 +69,7 @@ import org.springframework.test.web.servlet.ResultActions;
 @AutoConfigureMockMvc
 @ActiveProfiles({"test", "oracle"})
 @DirtiesContext
+@ExtendWith(OutputCaptureExtension.class)
 class MillReportPreviewEndToEndTest {
 
   private static final String PREVIEW = "/api/mill-report-submissions/preview";
@@ -710,6 +719,57 @@ class MillReportPreviewEndToEndTest {
         .andExpect(jsonPath("$.blockingErrors[*].code").value(contains("REPORT_YEAR_OUT_OF_RANGE")))
         .andExpect(jsonPath("$.mill").value(nullValue()))
         .andExpect(jsonPath("$.lumberLines[0].derived").value(nullValue()));
+  }
+
+  /** The file and what is wrong with it hold the client's sales, so neither reaches the log. */
+  @Test
+  void nothingFromTheFileIsLogged(CapturedOutput output) throws Exception {
+    String brokenRules =
+        millReportFileWithContactPhone(
+            OWN_MILL_NUMBER, OCTOBER_2026, "604555", CLS_LINE.replace(">SP<", ">QQ<"));
+
+    previewChangingNothing(brokenRules)
+        .andExpect(
+            jsonPath("$.blockingErrors[*].code")
+                .value(contains("CONTACT_PHONE_INVALID", "LUMBER_SPECIES_NOT_IN_EFFECT")));
+    previewChangingNothing(brokenRules.replace("</isp:amount>", "</isp:total>"))
+        .andExpect(jsonPath("$.fileErrors[0].code").value("NOT_WELL_FORMED"));
+
+    assertThat(output)
+        .doesNotContain("Synthetic Contact")
+        .doesNotContain("604555")
+        .doesNotContain("56000.00")
+        .doesNotContain("QQ")
+        .doesNotContain(OWN_CLIENT);
+  }
+
+  /** A failed query is never a finding, and the error page says nothing about the database. */
+  @Test
+  void aFailedQueryIsAServerErrorWithoutTheDatabasesText() throws Exception {
+    String file = millReportFile(OWN_MILL_NUMBER, OCTOBER_2026, CLS_LINE);
+    jdbcTemplate.execute("ALTER TABLE THE.LUMBER_GRADE_CODE RENAME TO LUMBER_GRADE_CODE_AWAY");
+    try {
+      Throwable failure = catchThrowable(() -> preview(file, submitterFor(OWN_CLIENT)));
+      assertThat(failure).hasCauseInstanceOf(DataAccessException.class);
+      assertThat(failure).hasStackTraceContaining("LUMBER_GRADE_CODE");
+
+      mvc.perform(
+              get("/error")
+                  .accept(MediaType.APPLICATION_JSON)
+                  .with(
+                      request -> {
+                        request.setDispatcherType(DispatcherType.ERROR);
+                        request.setAttribute(RequestDispatcher.ERROR_STATUS_CODE, 500);
+                        request.setAttribute(RequestDispatcher.ERROR_EXCEPTION, failure);
+                        return request;
+                      }))
+          .andExpect(status().isInternalServerError())
+          .andExpect(jsonPath("$.error").value("Internal Server Error"))
+          .andExpect(jsonPath("$.message").doesNotExist())
+          .andExpect(content().string(not(containsString("LUMBER_GRADE_CODE"))));
+    } finally {
+      jdbcTemplate.execute("ALTER TABLE THE.LUMBER_GRADE_CODE_AWAY RENAME TO LUMBER_GRADE_CODE");
+    }
   }
 
   @Test
