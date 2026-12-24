@@ -66,6 +66,7 @@ describe('PageNotifications', () => {
     expect(screen.getByText('Error')).toBeInTheDocument()
     expect(document.querySelector('.cds--inline-notification--success')).toBeInTheDocument()
     expect(document.querySelector('.cds--inline-notification--error')).toBeInTheDocument()
+    expect(document.querySelectorAll('.cds--inline-notification--low-contrast')).toHaveLength(3)
   })
 
   it('calls onDismiss with the notification key when closed', () => {

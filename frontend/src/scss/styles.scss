@@ -102,3 +102,21 @@ body {
     font-weight: 600;
   }
 }
+
+// Messages fill their column and wrap in it, instead of keeping Carbon's own widths.
+.cds--inline-notification {
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  border-radius: 0.25rem;
+
+  .cds--inline-notification__subtitle {
+    overflow-wrap: anywhere;
+  }
+}
+
+// The thin outline of a pale message, which starts after the coloured bar.
+.cds--inline-notification--low-contrast::before {
+  border-start-end-radius: 0.25rem;
+  border-end-end-radius: 0.25rem;
+}

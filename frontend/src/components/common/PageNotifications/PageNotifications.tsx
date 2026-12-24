@@ -53,10 +53,10 @@ const PageNotifications = ({
         <div key={item.id} style={{ marginBottom: '1rem' }}>
           <InlineNotification
             kind={item.kind ?? 'error'}
+            lowContrast
             title={item.title ?? 'Error'}
             subtitle={item.subtitle}
             onClose={(): void => onDismiss?.(item.id)}
-            style={{ maxWidth: '100%' }}
           />
         </div>
       ))}

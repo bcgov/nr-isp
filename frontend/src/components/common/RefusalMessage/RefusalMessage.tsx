@@ -1,6 +1,5 @@
 import { InlineNotification } from '@carbon/react'
 import { useEffect, useRef } from 'react'
-import './RefusalMessage.scss'
 
 type RefusalMessageProps = {
   title: string
@@ -19,7 +18,7 @@ const RefusalMessage = ({ title, reason }: RefusalMessageProps) => {
   }, [])
 
   return (
-    <div ref={containerRef} className="refusal-message">
+    <div ref={containerRef}>
       <InlineNotification
         kind="error"
         lowContrast
