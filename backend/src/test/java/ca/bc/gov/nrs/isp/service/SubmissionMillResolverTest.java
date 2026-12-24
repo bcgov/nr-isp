@@ -130,7 +130,7 @@ class SubmissionMillResolverTest {
 
   void insertReport(long millReportId, long millId, YearMonth reportMonth, String statusCode) {
     jdbcTemplate.update(
-        "INSERT INTO THE.MILL_REPORT VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO THE.MILL_REPORT VALUES (?, ?, ?, ?, ?, 1)",
         millReportId,
         millId,
         statusCode,
@@ -174,7 +174,8 @@ class SubmissionMillResolverTest {
                   3,
                   SEPTEMBER_2026,
                   false,
-                  false));
+                  false,
+                  List.of()));
       assertThat(resolve(MILL_NUMBER, OCTOBER_2026, submitterFor(CLIENT_A)))
           .isEqualTo(NOT_AVAILABLE);
 
@@ -190,7 +191,8 @@ class SubmissionMillResolverTest {
                   3,
                   OCTOBER_2026,
                   false,
-                  false));
+                  false,
+                  List.of()));
       assertThat(resolve(MILL_NUMBER, SEPTEMBER_2026, submitterFor(CLIENT_B)))
           .isEqualTo(NOT_AVAILABLE);
     }

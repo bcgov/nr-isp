@@ -85,6 +85,7 @@ and a submitter's `clientNumbers`, so the frontend can show the right pages. `ro
 |---|---|
 | `GET /api/status`, `/actuator/health/**`, `/actuator/info`, `/actuator/prometheus` | Anyone |
 | `GET /api/session/**` | Any signed-in user, including submitters and users without an ISP role |
+| `POST /api/mill-report-submissions/preview` | Submitters with a forest-client grant |
 | `/api/internal/**` | Administrator |
 | Other `GET /api/**` | Administrator, Approver |
 | `POST /api/R10`–`R13`, `PATCH /api/sales-summary/approval`, `PATCH /api/sales-summary/mill-report-approval` | Administrator, Approver |
@@ -93,7 +94,8 @@ and a submitter's `clientNumbers`, so the frontend can show the right pages. `ro
 
 Submitters match none of the staff rules, so every staff resource (Mills, the zone list, exports,
 `/api/internal/**`, R10–R13, both approval routes and every write) answers 403 to them, as it does
-to users without a role. Each submitter endpoint needs its own rule ahead of the staff rules.
+to users without a role. Each submitter endpoint needs its own rule ahead of the staff rules. Staff
+cannot use the submitter endpoints.
 
 The admin rule matches `/api/internal/**`, the paths the controllers use, so an internal `GET` is
 never open to Approvers.
@@ -122,6 +124,41 @@ for and whether the user may report for it:
 - This lookup authorizes an upload for a mill and month. A mill version can be reassigned in
   place, so its current client alone cannot establish who filed an earlier submission. Client
   history must establish ownership at filing time before returning a submission.
+
+`POST /api/mill-report-submissions/preview` takes a mill report XML file as the multipart part
+`file` and checks it against every submission rule without saving anything:
+
+- The parser reads the file's original bytes: size limit, well-formedness, the ESF wrapper and the
+  schema. A file it cannot read comes back with its errors and nothing else.
+- The resolver reads the mill owner, approval status and filed reports for the month in one
+  serializable transaction. A mill outside the user's scope gets only "not available to your
+  account".
+- Only for a resolved mill: its reports already filed for the month, and, when the month is not
+  approved and no other version of the number already has a report for it, which of them a save
+  would replace and the lumber and chip rules with that version's selling price zone. A save
+  replaces the month's only report, or of several the only one that came in as a file (one whose
+  submission has a `SUBMISSION_ID`); several with none or more than one such report is a blocking
+  error. This replacement rule is provisional.
+- Those reports are taken to belong to the version's current client, because a report does not
+  record which client filed it. That holds when a new owner gets a new version, but Mills also lets staff
+  change the client of a version that already has reports. This must be settled before a save
+  replaces a report.
+- Lumber requires a selling price zone. As in the original ISP processing of ESF submissions,
+  chips from a mill with no zone skip only the price range check. A valid chip-only report can
+  pass, but both R11 chip queries exclude sales while the mill's zone is null.
+- Non-CLS lumber requires an active `NC` product at month end. A price equal to the maximum
+  triggers review for CLS lumber only. Submitters see the direction of price flags without the
+  ministry's price limits.
+- The answer is 200 whenever the file was looked at. It holds the mill and period, every line as
+  submitted with its derived values, totals, blocking errors and review flags, the report a save
+  would replace, and what a later save must find unchanged: the mill version's ID, client and
+  revision, and the month's filed reports with their revisions. It never holds the mill's comments
+  or audit users.
+- A missing or empty file, or more than one file, is a 400. The API refuses a file over
+  `isp.mill-report-xml.max-file-size` with a 413 that names the limit. The proxy refuses a request
+  more than 64 KiB over it, the room left for multipart framing, before the API sees it, and that
+  response has no text. A page should check a file's size before sending it. Without a schema
+  bundle or the database the preview answers 503.
 
 The month-end, date-only and location rules are provisional until the business owner confirms them.
 
@@ -268,6 +305,6 @@ Still to do:
 - FAM and CSS setup: the ISP client in each SSO environment with IDIR and Business BCeID, the
   staff roles and the forest-client `ISP_SUBMITTER` role in FAM, and redirect URIs for the preview
   slots, TEST and the PROD vanity host.
-- Submitter endpoints and pages.
+- Submitting a previewed mill report, submission history, and the upload page in the frontend.
 - OpenShift namespace and the GitHub Environment settings listed in the [README](../README.md).
 - Functional parity review against the original ISP application.

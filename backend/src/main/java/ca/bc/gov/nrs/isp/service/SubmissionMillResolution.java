@@ -1,6 +1,8 @@
 package ca.bc.gov.nrs.isp.service;
 
+import ca.bc.gov.nrs.isp.dto.MillReportPreview.FiledMillReport;
 import java.time.YearMonth;
+import java.util.List;
 
 /**
  * What a mill number in an uploaded report means for the report month and the user's forest
@@ -31,6 +33,8 @@ public sealed interface SubmissionMillResolution {
    * @param anotherVersionHasReportForMonth whether another version of the mill number already has a
    *     report for the month, for example one filed by an earlier owner before a transfer was
    *     recorded. A new report would then make two for one mill and month, so it needs staff.
+   * @param reportsAlreadyFiledForMonth reports on this version, read with the ownership and
+   *     approval checks so a preview never selects a replacement from a later owner's reports
    */
   record Resolved(
       long millId,
@@ -42,8 +46,13 @@ public sealed interface SubmissionMillResolution {
       int revisionCount,
       YearMonth reportMonth,
       boolean reportMonthApproved,
-      boolean anotherVersionHasReportForMonth)
+      boolean anotherVersionHasReportForMonth,
+      List<FiledMillReport> reportsAlreadyFiledForMonth)
       implements SubmissionMillResolution {
+
+    public Resolved {
+      reportsAlreadyFiledForMonth = List.copyOf(reportsAlreadyFiledForMonth);
+    }
 
     /** The values the final save checks, to hand back to the client with the preview. */
     public PreviewedSubmissionMill asPreviewed() {
