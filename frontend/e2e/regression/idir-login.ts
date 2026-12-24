@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { freshOneTimeCode } from './one-time-code'
@@ -38,12 +38,22 @@ const isMicrosoftSignIn = (url: string): boolean => {
   }
 }
 
-// A sign-in failed after the password went in. Microsoft words its refusals in many ways, and each
-// refused try counts towards locking the account, which other applications' regressions share, so
-// later tests in the run don't sign in again. Playwright clears this folder at the start of each
-// run.
-const failedSignInMarker = (): string =>
-  path.join(test.info().project.outputDir, 'idir-sign-in-failed')
+/**
+ * Exists from just before the password is sent until that sign-in is seen to work. The password is
+ * never sent while it exists: Microsoft words its refusals in many ways, and each refused try counts
+ * towards locking the account, which other applications' regressions share. It is a file because
+ * Playwright starts a new worker process after a failed test, and it lasts for one run because
+ * Playwright clears this folder at the start of each.
+ */
+export const unconfirmedPasswordMarker = (): string =>
+  path.join(test.info().project.outputDir, 'idir-password-unconfirmed')
+
+const markPasswordUnconfirmed = (): void => {
+  mkdirSync(path.dirname(unconfirmedPasswordMarker()), { recursive: true })
+  writeFileSync(unconfirmedPasswordMarker(), '')
+}
+
+const markPasswordConfirmed = (): void => rmSync(unconfirmedPasswordMarker(), { force: true })
 
 const firstVisible = async (page: Page, selector: string): Promise<Locator | null> => {
   const locator = page.locator(selector).filter({ visible: true }).first()
@@ -87,17 +97,15 @@ const throwOnLoginError = async (page: Page): Promise<void> => {
 
 /**
  * Fills the user name and/or password step. A screen is submitted once: a slow response can leave
- * it visible. True when it sent the password.
+ * it visible.
  */
-const submitCredentialScreen = async (
-  page: Page,
-  submittedScreens: Set<string>,
-): Promise<boolean> => {
+const submitCredentialScreen = async (page: Page, submittedScreens: Set<string>): Promise<void> => {
   const [usernameInput, passwordInput] = await Promise.all([
     firstVisible(page, 'input[name="loginfmt"], input[type="email"]'),
     firstVisible(page, 'input[name="passwd"], input[type="password"]'),
   ])
-  if (!usernameInput && !passwordInput) return false
+  if (!usernameInput && !passwordInput) return
+  if (passwordInput && existsSync(unconfirmedPasswordMarker())) return
 
   // Microsoft shows both steps on one address, so the heading tells them apart.
   const [heading = ''] = await page
@@ -110,7 +118,7 @@ const submitCredentialScreen = async (
     Boolean(passwordInput),
     heading.trim(),
   ])
-  if (submittedScreens.has(screenKey) || submittedScreens.size >= 4) return false
+  if (submittedScreens.has(screenKey) || submittedScreens.size >= 4) return
   submittedScreens.add(screenKey)
 
   if (usernameInput) {
@@ -124,9 +132,10 @@ const submitCredentialScreen = async (
     .locator('input[type="submit"], button[type="submit"]')
     .filter({ visible: true })
     .first()
+  // Before the click, which can send the password and still fail while it waits for the next page.
+  if (passwordInput) markPasswordUnconfirmed()
   if (await isShown(submitButton)) await submitButton.click()
   else await (passwordInput ?? usernameInput)?.press('Enter')
-  return Boolean(passwordInput)
 }
 
 /** Enters an authenticator code on the second-factor screen. True once submitted. */
@@ -183,9 +192,9 @@ const answerAccountPrompts = async (page: Page): Promise<void> => {
 /** Signs in through the welcome page's IDIR button, unless this page already has an ISP session. */
 export const signInWithIdir = async (page: Page): Promise<void> => {
   if (await isSignedIn(page)) return
-  if (existsSync(failedSignInMarker())) {
+  if (existsSync(unconfirmedPasswordMarker())) {
     throw new Error(
-      'IDIR login failed earlier in this run after the password was sent, so it is not tried again.',
+      'IDIR login already sent the password in this run and did not sign in, so it is not tried again.',
     )
   }
 
@@ -198,33 +207,25 @@ export const signInWithIdir = async (page: Page): Promise<void> => {
   const deadline = Date.now() + LOGIN_TIMEOUT_MILLISECONDS
   const submittedScreens = new Set<string>()
   let codeSubmitted = false
-  let passwordSent = false
-  try {
-    while (Date.now() < deadline) {
-      if (await isSignedIn(page)) return
-      if (await isShown(page.getByRole('heading', { name: 'No ISP access' }))) {
-        // The password worked, so this failure is no reason to stop later sign-ins.
-        passwordSent = false
-        throw new Error('The regression IDIR signed in but has no ISP access in this environment.')
-      }
-      if (isMicrosoftSignIn(page.url())) {
-        await throwOnLoginError(page)
-        // The identity provider refuses a code it has already seen, and credentials never follow
-        // the code.
-        codeSubmitted ||= await submitSecondFactorCode(page)
-        if (!codeSubmitted) {
-          passwordSent = (await submitCredentialScreen(page, submittedScreens)) || passwordSent
-        }
-        await answerAccountPrompts(page)
-      }
-      await page.waitForTimeout(1_000)
+  while (Date.now() < deadline) {
+    if (await isSignedIn(page)) {
+      markPasswordConfirmed()
+      return
     }
-    throw new Error('IDIR login did not establish an ISP session.')
-  } catch (error) {
-    if (passwordSent) {
-      mkdirSync(path.dirname(failedSignInMarker()), { recursive: true })
-      writeFileSync(failedSignInMarker(), '')
+    if (await isShown(page.getByRole('heading', { name: 'No ISP access' }))) {
+      // The password worked, so this failure is no reason to stop later sign-ins.
+      markPasswordConfirmed()
+      throw new Error('The regression IDIR signed in but has no ISP access in this environment.')
     }
-    throw error
+    if (isMicrosoftSignIn(page.url())) {
+      await throwOnLoginError(page)
+      // The identity provider refuses a code it has already seen, and credentials never follow the
+      // code.
+      codeSubmitted ||= await submitSecondFactorCode(page)
+      if (!codeSubmitted) await submitCredentialScreen(page, submittedScreens)
+      await answerAccountPrompts(page)
+    }
+    await page.waitForTimeout(1_000)
   }
+  throw new Error('IDIR login did not establish an ISP session.')
 }

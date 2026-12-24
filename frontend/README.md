@@ -104,16 +104,18 @@ fails the test. Service workers are off in the suite's browser, so every API cal
   because a sign-in page snapshot would hold the typed password. Keep business data out of test names,
   and don't override the reporter in CI.
 - All the tests share one browser session, so the account signs in once. A failed test ends that
-  session, and the next test signs in again. The exception is a sign-in that fails after the password
-  went in. The run then doesn't sign in again, because Microsoft words its refusals in many ways, and
-  every refused attempt counts towards locking the shared account. There are no retries.
+  session, and the next test signs in again. The exception is a sign-in that sends the password and
+  does not succeed. The run then never sends the password again, because Microsoft words its refusals
+  in many ways, and every refused attempt counts towards locking the shared account. There are no
+  retries.
 - In CI, a run in which no test passed, for example because every test was skipped, fails.
 - The menu check reads `src/routes/navigation.ts`, so a page added there is checked without a change
   here.
 - The container image tag in `.github/workflows/regression.yml` must match the `@playwright/test`
   version in `package-lock.json`.
-- `npm run e2e` skips this folder. The helpers' own tests run with the unit tests, and
-  `e2e/regression-api-guard.spec.ts` tests the write block with the other browser tests.
+- `npm run e2e` skips this folder. The helpers' own tests run with the unit tests. With the other
+  browser tests, `e2e/regression-api-guard.spec.ts` tests the write block, and
+  `e2e/regression-idir-login.spec.ts` tests that the password is sent once.
 
 To run it locally, export the three variables from an approved secure source and run:
 
