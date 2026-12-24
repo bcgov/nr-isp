@@ -3,7 +3,9 @@
   flex-direction: column;
   gap: 0.5rem;
   align-items: center;
-  padding: 3rem 2rem;
+  justify-content: center;
+  min-block-size: 20rem;
+  padding: 4rem 2rem;
   text-align: center;
 
   > .cds--btn {
@@ -23,6 +25,6 @@
 }
 
 .empty-state__description {
-  max-inline-size: 24rem;
+  max-inline-size: 22.5rem;
   color: var(--cds-text-secondary);
 }

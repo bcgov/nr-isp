@@ -1,4 +1,4 @@
-import { ArrowRight, Search } from '@carbon/icons-react'
+import { Search } from '@carbon/icons-react'
 import { Button } from '@carbon/react'
 import { useNavigate } from 'react-router-dom'
 import EmptyState from '@/components/common/EmptyState/EmptyState'
@@ -8,7 +8,7 @@ import PhotoPage from '@/components/common/PhotoPage/PhotoPage'
 const NotFound = ({ inLayout = false }: { inLayout?: boolean }) => {
   const navigate = useNavigate()
   const backHome = (
-    <Button size="lg" renderIcon={ArrowRight} onClick={() => navigate('/')}>
+    <Button kind="tertiary" size="md" onClick={() => navigate('/')}>
       Back home
     </Button>
   )
