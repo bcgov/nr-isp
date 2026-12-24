@@ -102,39 +102,3 @@ body {
     font-weight: 600;
   }
 }
-
-.isp-landing {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1.5rem;
-  max-width: 40rem;
-  min-height: 100vh;
-  padding: 4rem 2.5rem;
-}
-
-.isp-landing__logo {
-  width: 10rem;
-}
-
-.isp-landing__title {
-  font-size: 2.625rem;
-  line-height: 1.2;
-}
-
-.isp-landing__subtitle {
-  margin-top: -1rem;
-  color: var(--cds-text-secondary);
-  font-size: 1.25rem;
-}
-
-.isp-landing__description,
-.isp-landing__help {
-  color: var(--cds-text-secondary);
-}
-
-.isp-landing__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-}
