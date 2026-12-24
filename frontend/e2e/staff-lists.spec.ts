@@ -243,6 +243,8 @@ test.describe('staff lists with a mocked API', () => {
 
       test('moves to the first filter to correct', async ({ page }) => {
         const lists = await openList(page, list)
+        // The Inbox searches as it opens, so that request has to be in before they are counted.
+        if (list === INBOX) await expect(dataRows(page).first()).toBeVisible()
         const requestsOnOpening = lists.listRequests.length
         const from = page.getByRole('group', { name: 'Report month from' })
         await from.getByRole('textbox', { name: 'Year' }).fill('2024')
