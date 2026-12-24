@@ -77,6 +77,6 @@ Maintenance pages share one way of adding, editing and deleting, which `src/page
   on each required one. A refused field shows its message and takes the focus.
 - `ConfirmationModal` names the record before it is deleted.
 - `RefusalMessage` says in the panel or dialog why the API refused, and `failureMessageFor` keeps
-  technical text out of it. A toast confirms what was done, and `PageNotifications` shows a failure
-  that no open panel or dialog can show.
+  technical text out of it. `PageNotifications` says what was done, and shows a failure that no open
+  panel or dialog can show. Its messages stay until they are dismissed or another action starts.
 - `useDiscardChangesPrompt` asks before unsaved changes are lost.

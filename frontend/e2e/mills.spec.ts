@@ -28,7 +28,7 @@ const saveButton = (page: Page) => page.getByRole('button', { name: 'Save mill' 
 
 const discardPrompt = (page: Page) => page.getByRole('dialog', { name: 'Discard changes?' })
 
-const toast = (page: Page, title: string) => page.getByRole('status').filter({ hasText: title })
+const message = (page: Page, title: string) => page.getByRole('status').filter({ hasText: title })
 
 const addMillButton = (page: Page) => page.getByRole('button', { name: 'Add mill' })
 
@@ -54,7 +54,7 @@ test.describe('Mills maintenance with a mocked API', () => {
     await field(page, 'Effective date').fill('2026-4-1')
     await saveButton(page).click()
 
-    await expect(toast(page, 'Mill added')).toBeVisible()
+    await expect(message(page, 'Mill 104 added')).toBeVisible()
     await expect(panel(page)).toHaveCount(0)
     await expect(millRow(page, 'Douglas Lake Sawmill')).toBeVisible()
     await expect(addMillButton(page)).toBeFocused()
@@ -94,7 +94,7 @@ test.describe('Mills maintenance with a mocked API', () => {
     await panel(page).getByText('New version of an existing mill number').click()
     await saveButton(page).click()
 
-    await expect(toast(page, 'Mill version added')).toBeVisible()
+    await expect(message(page, 'New version of mill 101 added')).toBeVisible()
     expect(api.writes.map((write) => write.path)).toEqual(['/api/mills', '/api/mills/101/versions'])
   })
 
@@ -111,7 +111,7 @@ test.describe('Mills maintenance with a mocked API', () => {
     await saveButton(page).focus()
     await page.keyboard.press('Enter')
 
-    await expect(toast(page, 'Mill saved')).toBeVisible()
+    await expect(message(page, 'Mill 101 saved')).toBeInViewport()
     await expect(millRow(page, 'Alder Creek Planer')).toBeVisible()
     await expect(editButton).toBeFocused()
     expect(api.writes).toEqual([
@@ -134,6 +134,7 @@ test.describe('Mills maintenance with a mocked API', () => {
   })
 
   test('refuses a stale edit until the mill is reloaded', async ({ page }) => {
+    await page.clock.install()
     const api = await openMills(page)
     await page.getByRole('button', { name: /^Edit mill 101,/ }).click()
     api.changeAsAnotherUser(50, { clientLocnCode: '07' })
@@ -152,10 +153,12 @@ test.describe('Mills maintenance with a mocked API', () => {
 
     await field(page, 'Mill name').fill('Alder Creek Planer')
     await saveButton(page).click()
-    await expect(toast(page, 'Mill saved')).toBeVisible()
-    // The next panel opens without the last confirmation over its title and Close button.
+    await expect(message(page, 'Mill 101 saved')).toBeInViewport()
+    // It is still there well after a passing message would have gone, until the next action.
+    await page.clock.fastForward('01:00')
+    await expect(message(page, 'Mill 101 saved')).toBeVisible()
     await addMillButton(page).click()
-    await expect(toast(page, 'Mill saved')).toHaveCount(0)
+    await expect(message(page, 'Mill 101 saved')).toHaveCount(0)
     expect(api.mills.find((mill) => mill.millId === 50)).toMatchObject({
       millName: 'Alder Creek Planer',
       clientLocnCode: '07',
@@ -181,7 +184,7 @@ test.describe('Mills maintenance with a mocked API', () => {
     await page.keyboard.press('Enter')
     await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
 
-    await expect(toast(page, 'Mill deleted')).toBeVisible()
+    await expect(message(page, 'Mill 102 deleted')).toBeInViewport()
     // The row and its button are gone, so the next Tab continues from the page.
     await expect(page.getByRole('main')).toBeFocused()
     await expect(deleteButton).toHaveCount(0)

@@ -1,3 +1,8 @@
+// Clears the fixed application header when the page scrolls to a message.
+.isp-mills .isp-page-notifications {
+  scroll-margin-block-start: 4rem;
+}
+
 .isp-mills__title {
   display: grid;
   gap: 0.5rem;

@@ -7,7 +7,9 @@ import DetailSidePanel from '@/components/common/DetailSidePanel/DetailSidePanel
 import Dropdown from '@/components/common/Dropdown/Dropdown'
 import ExportMenu from '@/components/common/ExportMenu/ExportMenu'
 import MultiSelectWithTags from '@/components/common/MultiSelectWithTags/MultiSelectWithTags'
-import PageNotifications from '@/components/common/PageNotifications/PageNotifications'
+import PageNotifications, {
+  type PageNotification,
+} from '@/components/common/PageNotifications/PageNotifications'
 import RefusalMessage from '@/components/common/RefusalMessage/RefusalMessage'
 import ReusableDataTable, {
   type CellType,
@@ -18,7 +20,6 @@ import SearchButton from '@/components/common/SearchButton/SearchButton'
 import TableRowActions from '@/components/common/TableRowActions/TableRowActions'
 import TableResultsToolbar from '@/components/common/TableResultsToolbar/TableResultsToolbar'
 import { useAuth } from '@/context/auth/useAuth'
-import { useNotifications } from '@/context/notification/useNotifications'
 import { useDiscardChangesPrompt } from '@/hooks/useDiscardChangesPrompt'
 import { useNewlyAddedRowPin } from '@/hooks/useNewlyAddedRowPin'
 import { useScrollToTopOnError } from '@/hooks/useScrollToTopOnError'
@@ -163,7 +164,6 @@ const PendingIcon = () => <Loading small withOverlay={false} description="" />
  */
 const MillsPage = () => {
   const { isAdmin: canWrite } = useAuth()
-  const { toasts, dismissToast, notifySuccess, notifyWarning, notifyInfo } = useNotifications()
   const [mills, setMills] = useState<MillModel[]>([])
   const [zones, setZones] = useState<Zone[]>([])
 
@@ -187,10 +187,21 @@ const MillsPage = () => {
 
   const [loadError, setLoadError] = useState<string | null>(null)
   const [actionErrors, setActionErrors] = useState<Record<string, string | null>>({})
+  const [outcomes, setOutcomes] = useState<PageNotification[]>([])
   const notificationsRef = useRef<HTMLDivElement>(null)
   // Only a failure of something the user did moves the page and the focus to its message. A failed
   // load is shown without moving anyone who has just arrived.
   useScrollToTopOnError(actionErrors, notificationsRef, 'element')
+
+  // An outcome scrolls into view and leaves the focus alone: it goes back to the row's button.
+  useEffect(() => {
+    // Optional because jsdom, which runs the component tests, does not implement it.
+    if (outcomes.length > 0) notificationsRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [outcomes])
+
+  /** Says what an action did, above anything the same action reported earlier. */
+  const reportOutcome = (kind: 'success' | 'warning' | 'info', title: string, subtitle?: string) =>
+    setOutcomes((previous) => [{ id: title, kind, title, subtitle }, ...previous])
 
   useEffect(() => {
     let mounted = true
@@ -260,10 +271,16 @@ const MillsPage = () => {
     clearPinned()
   }
 
-  /** The last outcome no longer applies, and its toast would cover the panel's title and buttons. */
+  const dismissNotification = (id: string) => {
+    if (id === 'load') setLoadError(null)
+    else if (id in actionErrors) setActionErrors({})
+    else setOutcomes((previous) => previous.filter((outcome) => outcome.id !== id))
+  }
+
+  /** What the last action did no longer applies once another one starts. */
   const clearLastOutcome = () => {
     setActionErrors({})
-    toasts.forEach((toast) => dismissToast(toast.id))
+    setOutcomes([])
   }
 
   const refreshMills = async (): Promise<MillModel[]> => {
@@ -281,7 +298,11 @@ const MillsPage = () => {
     try {
       return await refreshMills()
     } catch {
-      notifyWarning('Mill list not reloaded', 'Reload the page to see the current mills.')
+      reportOutcome(
+        'warning',
+        'Mill list not reloaded',
+        'Reload the page to see the current mills.',
+      )
       return undefined
     }
   }
@@ -316,7 +337,12 @@ const MillsPage = () => {
         (mill) => mill.millId === added.millId,
       )
     }
-    notifySuccess(isNewVersionOfExistingNumber ? 'Mill version added' : 'Mill added')
+    reportOutcome(
+      'success',
+      isNewVersionOfExistingNumber
+        ? `New version of mill ${added.millNumber} added`
+        : `Mill ${added.millNumber} added`,
+    )
   }
 
   const editMill = async (millId: number, update: MillUpdate) => {
@@ -325,7 +351,7 @@ const MillsPage = () => {
     // reload fails.
     setMills((rows) => rows.map((mill) => (mill.millId === millId ? saved : mill)))
     await reloadMillsOrWarn()
-    notifySuccess('Mill saved')
+    reportOutcome('success', `Mill ${saved.millNumber} saved`)
   }
 
   const saveMill = async (filledEditor: MillEditor) => {
@@ -379,7 +405,11 @@ const MillsPage = () => {
         // Someone else deleted it first. It is gone, as the user asked, so drop the row rather than
         // report a failure that every retry would repeat.
         await dropDeletedMill()
-        notifyInfo('Mill already deleted', 'Someone else deleted this mill version first.')
+        reportOutcome(
+          'info',
+          `Mill ${mill.millNumber} already deleted`,
+          'Someone else deleted this mill version first.',
+        )
       } else if (status === 409) {
         // Someone else changed the mill, so the dialog no longer describes it. The table shows its
         // current values for the user to review.
@@ -400,13 +430,13 @@ const MillsPage = () => {
       return
     }
     await dropDeletedMill()
-    notifySuccess('Mill deleted')
+    reportOutcome('success', `Mill ${mill.millNumber} deleted`)
   }
 
   const handleExport = (format: 'csv' | 'pdf') => {
-    setActionErrors({})
+    clearLastOutcome()
     exportMills(format)
-      .then(() => notifySuccess(`Mill table exported to ${format.toUpperCase()}`))
+      .then(() => reportOutcome('success', `Mill table exported to ${format.toUpperCase()}`))
       .catch(() =>
         setActionErrors({
           export: `Failed to export the mill table as ${format.toUpperCase()}.`,
@@ -446,7 +476,7 @@ const MillsPage = () => {
   }
 
   return (
-    <section className="isp-page isp-page--wide detail-side-panel-page">
+    <section className="isp-page isp-page--wide isp-mills detail-side-panel-page">
       <Grid>
         <Column lg={16} md={8} sm={4} className="isp-mills__title">
           <h1>Mill Table</h1>
@@ -517,7 +547,8 @@ const MillsPage = () => {
             ref={notificationsRef}
             errors={{ load: loadError, ...actionErrors }}
             titleFor={(key) => ERROR_TITLES[key]}
-            onDismiss={(key) => (key === 'load' ? setLoadError(null) : setActionErrors({}))}
+            notifications={outcomes}
+            onDismiss={dismissNotification}
           />
           <TableResultsToolbar
             totalItems={hasSearched && loadStatus === 'loaded' ? filtered.length : undefined}

@@ -45,15 +45,23 @@ describe('PageNotifications', () => {
     expect(screen.getByText('Could not save')).toBeInTheDocument()
   })
 
-  it('prefers explicit notifications over the errors map', () => {
+  it('shows explicit notifications below the errors', () => {
     const notifications: PageNotification[] = [
       { id: 'a', kind: 'success', title: 'Saved', subtitle: 'Record saved successfully' },
       { id: 'b', subtitle: 'Defaults to error kind and title' },
     ]
-    render(<PageNotifications errors={{ x: 'should not render' }} notifications={notifications} />)
+    render(
+      <PageNotifications
+        errors={{ x: 'Could not reload' }}
+        titleFor={() => 'Reload failed'}
+        notifications={notifications}
+      />,
+    )
+    const [error, success] = screen.getAllByRole('status')
+    expect(error).toHaveTextContent('Could not reload')
+    expect(success).toHaveTextContent('Record saved successfully')
     expect(screen.getByText('Saved')).toBeInTheDocument()
     expect(screen.getByText('Record saved successfully')).toBeInTheDocument()
-    expect(screen.queryByText('should not render')).not.toBeInTheDocument()
     // Missing kind/title fall back to error defaults
     expect(screen.getByText('Error')).toBeInTheDocument()
     expect(document.querySelector('.cds--inline-notification--success')).toBeInTheDocument()

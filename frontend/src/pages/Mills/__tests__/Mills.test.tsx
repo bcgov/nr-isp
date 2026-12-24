@@ -26,22 +26,6 @@ vi.mock('@/service/mills-service', () => ({
   exportMills: vi.fn(),
 }))
 
-const notifySuccess = vi.fn()
-const notifyWarning = vi.fn()
-const notifyInfo = vi.fn()
-const dismissToast = vi.fn()
-const toasts: { id: string }[] = []
-vi.mock('@/context/notification/useNotifications', () => ({
-  useNotifications: () => ({
-    toasts,
-    notifySuccess,
-    notifyError: vi.fn(),
-    notifyWarning,
-    notifyInfo,
-    dismissToast,
-  }),
-}))
-
 // Simplified stand-ins for the shared select widgets so tests can interact through plain buttons
 // instead of driving Carbon's floating menus.
 vi.mock('@/components/common/Dropdown/Dropdown', () => ({
@@ -244,17 +228,20 @@ const exportAs = (formatName: string) => {
   fireEvent.click(screen.getByRole('menuitem', { name: `Export as ${formatName}` }))
 }
 
-const expectSuccess = (title: string) =>
-  waitFor(() => expect(notifySuccess).toHaveBeenCalledExactlyOnceWith(title))
+const pageMessages = () => document.querySelector('.isp-page-notifications') as HTMLElement
+
+const expectSuccess = async (title: string) => {
+  const message = await within(pageMessages()).findByText(title)
+  expect(message.closest('[role="status"]')).toHaveClass('cds--inline-notification--success')
+}
 
 const expectReloadWarning = () =>
-  expect(notifyWarning).toHaveBeenCalledWith('Mill list not reloaded', expect.any(String))
+  expect(within(pageMessages()).getByText('Mill list not reloaded')).toBeInTheDocument()
 
 const changedElsewhere: MillModel = { ...millA, millName: 'Changed Elsewhere', revisionCount: 2 }
 
 beforeEach(() => {
   vi.clearAllMocks()
-  toasts.length = 0
   vi.mocked(getMills).mockResolvedValue([millA, millB])
   vi.mocked(getIspSellPriceZoneCodes).mockResolvedValue(zones)
   vi.mocked(createMill).mockResolvedValue({ ...millA, millId: 3, millNumber: 300 })
@@ -387,7 +374,7 @@ describe('MillsPage', () => {
     fillNewMill()
     save()
 
-    await expectSuccess('Mill added')
+    await expectSuccess('Mill 300 added')
     expect(createMill).toHaveBeenCalledExactlyOnceWith({
       millNumber: 300,
       millName: 'Gamma Mill',
@@ -475,7 +462,7 @@ describe('MillsPage', () => {
     fireEvent.click(screen.getByLabelText('New version of an existing mill number'))
     save()
 
-    await expectSuccess('Mill version added')
+    await expectSuccess('New version of mill 100 added')
     expect(addMillVersion).toHaveBeenCalledWith(
       expect.objectContaining({ millNumber: 300, millName: 'Gamma Mill' }),
     )
@@ -514,7 +501,7 @@ describe('MillsPage', () => {
     })
     save()
 
-    await expectSuccess('Mill version added')
+    await expectSuccess('New version of mill 100 added')
     expect(addMillVersion).toHaveBeenCalledWith(
       expect.objectContaining({
         millNumber: 100,
@@ -562,7 +549,7 @@ describe('MillsPage', () => {
     // the next attempt replaces the message
     vi.mocked(createMill).mockResolvedValue({ ...millA, millId: 3, millNumber: 300 })
     save()
-    await expectSuccess('Mill added')
+    await expectSuccess('Mill 300 added')
     expect(screen.queryByText(GENERAL_FAILURE_MESSAGE)).not.toBeInTheDocument()
   })
 
@@ -573,7 +560,7 @@ describe('MillsPage', () => {
     fillNewMill()
     save()
 
-    await expectSuccess('Mill added')
+    await expectSuccess('Mill 300 added')
     expectReloadWarning()
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
     expect(createMill).toHaveBeenCalledTimes(1)
@@ -593,7 +580,7 @@ describe('MillsPage', () => {
     chooseZone('Z2 - Zone Two')
     save()
 
-    await expectSuccess('Mill saved')
+    await expectSuccess('Mill 100 saved')
     expect(updateMill).toHaveBeenCalledExactlyOnceWith(1, {
       millName: 'Zed Mill',
       ispSellPriceZoneCode: 'Z2',
@@ -620,7 +607,7 @@ describe('MillsPage', () => {
     save()
 
     await within(table()).findByText('Zed Mill')
-    await expectSuccess('Mill saved')
+    await expectSuccess('Mill 100 saved')
     expectReloadWarning()
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
 
@@ -639,7 +626,7 @@ describe('MillsPage', () => {
     openEditPanel('Alpha Mill')
     save()
 
-    await expectSuccess('Mill saved')
+    await expectSuccess('Mill 100 saved')
     expect(within(table()).getByText('Alpha Mill')).toBeInTheDocument()
     expect(screen.getByText('2 results found')).toBeInTheDocument()
   })
@@ -746,12 +733,21 @@ describe('MillsPage', () => {
     expect(screen.getByRole('button', { name: 'Save mill' })).toBeInTheDocument()
   })
 
-  it('dismisses the last confirmation when another action starts', async () => {
-    toasts.push({ id: 'mill-saved' })
+  it('keeps a success on the page until it is dismissed or another action starts', async () => {
     await renderPage()
+    await searchAll()
+    openEditPanel('Alpha Mill')
+    save()
+    await expectSuccess('Mill 100 saved')
     openAddPanel()
+    expect(screen.queryByText('Mill 100 saved')).not.toBeInTheDocument()
 
-    expect(dismissToast).toHaveBeenCalledExactlyOnceWith('mill-saved')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    openEditPanel('Alpha Mill')
+    save()
+    await expectSuccess('Mill 100 saved')
+    fireEvent.click(screen.getByRole('button', { name: 'close notification' }))
+    expect(screen.queryByText('Mill 100 saved')).not.toBeInTheDocument()
   })
 
   it('asks before closing an editor with changes, and not without', async () => {
@@ -810,7 +806,7 @@ describe('MillsPage', () => {
     openDeleteDialog('Alpha Mill')
     confirmDelete()
 
-    await expectSuccess('Mill deleted')
+    await expectSuccess('Mill 100 deleted')
     expect(deleteMill).toHaveBeenCalledExactlyOnceWith(1, 1)
     expect(screen.queryByRole('dialog', { name: /delete this mill/ })).not.toBeInTheDocument()
     await waitFor(() => expect(within(table()).queryByText('Alpha Mill')).not.toBeInTheDocument())
@@ -823,7 +819,7 @@ describe('MillsPage', () => {
     openDeleteDialog('Alpha Mill')
     confirmDelete()
 
-    await expectSuccess('Mill deleted')
+    await expectSuccess('Mill 100 deleted')
     expectReloadWarning()
     await waitFor(() => expect(within(table()).queryByText('Alpha Mill')).not.toBeInTheDocument())
     expect(screen.queryByText('Unable to delete mill')).not.toBeInTheDocument()
@@ -837,11 +833,9 @@ describe('MillsPage', () => {
     openDeleteDialog('Alpha Mill')
     confirmDelete()
 
-    await waitFor(() =>
-      expect(notifyInfo).toHaveBeenCalledWith('Mill already deleted', expect.any(String)),
-    )
+    expect(await screen.findByText('Mill 100 already deleted')).toBeInTheDocument()
     await waitFor(() => expect(within(table()).queryByText('Alpha Mill')).not.toBeInTheDocument())
-    expect(notifySuccess).not.toHaveBeenCalled()
+    expect(screen.queryByText('Mill 100 deleted')).not.toBeInTheDocument()
     expect(screen.queryByText('Unable to delete mill')).not.toBeInTheDocument()
     expect(within(table()).getByText('Beta Mill')).toBeInTheDocument()
   })
@@ -881,7 +875,7 @@ describe('MillsPage', () => {
     expect(screen.getByText('Unable to delete mill')).toBeInTheDocument()
     expect(await within(table()).findByText('Changed Elsewhere')).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: /delete this mill/ })).not.toBeInTheDocument()
-    expect(notifySuccess).not.toHaveBeenCalled()
+    expect(screen.queryByText('Mill 100 deleted')).not.toBeInTheDocument()
   })
 
   it('exports the table', async () => {
