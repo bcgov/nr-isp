@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page, type Response } from '@playwright/test'
+import type { ResultPage, SearchSubmission } from '../../src/interfaces/SubmissionList'
 import { NAVIGATION_ITEMS } from '../../src/routes/navigation'
 import { guardApiCalls, type ApiCalls } from './api-guard'
 import {
@@ -128,6 +129,9 @@ test.describe('TEST IDIR staff regression', () => {
 
     const searched = await apiResponseTo(page, '/api/isp-search', () => pressSearch(page))
     expect(searched.status()).toBe(200)
+    const { content: reports } = (await searched.json()) as ResultPage<SearchSubmission>
+    // Fails if the search ignored the chosen status, or found nothing.
+    expect([...new Set(reports.map((report) => report.millReportStatusCode))]).toEqual(['APP'])
     await expect(page.getByRole('link', { name: /^Details of submission/ }).first()).toBeVisible()
   })
 })

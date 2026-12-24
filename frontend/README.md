@@ -84,7 +84,7 @@ are:
 - every page in the staff menu opens;
 - mills are listed;
 - the Inbox loads and an Inbox search runs;
-- a Search for approved reports returns some.
+- a Search for approved reports returns some, and no others.
 
 Any API call that answers 401, 403 or 5xx, or fails to connect, fails the test it happens in, or the
 next one if it comes between two tests. Writes (any API call other than GET) are blocked before they
