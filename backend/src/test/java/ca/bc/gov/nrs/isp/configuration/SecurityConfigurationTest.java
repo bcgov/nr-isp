@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.empty;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -15,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import ca.bc.gov.nrs.isp.security.IspRoles;
 import java.util.Arrays;
+import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -25,6 +27,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
@@ -189,7 +192,7 @@ class SecurityConfigurationTest {
   }
 
   @Test
-  void submittersReachOnlyTheirSession() throws Exception {
+  void submittersReachTheirSession() throws Exception {
     mvc.perform(get("/api/session/me").with(submitter()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.identityProvider").value("bceidbusiness"))
@@ -199,6 +202,56 @@ class SecurityConfigurationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.roles", empty()))
         .andExpect(jsonPath("$.clientNumbers", empty()));
+  }
+
+  /** Without the oracle profile the preview answers 503 once security lets the request through. */
+  @Test
+  void onlySubmittersMayPreviewAMillReport() throws Exception {
+    String preview = "/api/mill-report-submissions/preview";
+    MockMultipartFile file =
+        new MockMultipartFile("file", "report.xml", "application/xml", "<x/>".getBytes());
+
+    mvc.perform(multipart(preview).file(file).with(submitter())).andExpect(passesSecurity());
+
+    mvc.perform(multipart(preview).file(file)).andExpect(status().isUnauthorized());
+    mvc.perform(multipart(preview).file(file).with(admin())).andExpect(status().isForbidden());
+    mvc.perform(multipart(preview).file(file).with(approver())).andExpect(status().isForbidden());
+    mvc.perform(multipart(preview).file(file).with(user())).andExpect(status().isForbidden());
+    mvc.perform(multipart(preview).file(file).with(industryUserWithoutRole()))
+        .andExpect(status().isForbidden());
+
+    // The rule opens this one method and path to submitters, and nothing around it.
+    for (HttpMethod method :
+        List.of(HttpMethod.GET, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE)) {
+      mvc.perform(request(method, preview).with(submitter())).andExpect(status().isForbidden());
+    }
+    for (String path : List.of("/api/mill-report-submissions", preview + "/1")) {
+      mvc.perform(multipart(path).file(file).with(submitter())).andExpect(status().isForbidden());
+    }
+  }
+
+  /**
+   * A submitter role with no forest-client grant has no clients to report for. Provider binding
+   * never issues one; if it did, the preview refuses it before reading the file.
+   */
+  @Test
+  void aSubmitterWithoutAForestClientGrantCannotPreview() throws Exception {
+    JwtRequestPostProcessor submitterWithoutClient =
+        jwt()
+            .jwt(
+                token ->
+                    token
+                        .claim("bceid_username", "CLERK3")
+                        .claim("identity_provider", "bceidbusiness"))
+            .authorities(new SimpleGrantedAuthority(IspRoles.ISP_SUBMITTER));
+
+    mvc.perform(
+            multipart("/api/mill-report-submissions/preview")
+                .file(
+                    new MockMultipartFile(
+                        "file", "report.xml", "application/xml", "<x/>".getBytes()))
+                .with(submitterWithoutClient))
+        .andExpect(status().isForbidden());
   }
 
   @Test

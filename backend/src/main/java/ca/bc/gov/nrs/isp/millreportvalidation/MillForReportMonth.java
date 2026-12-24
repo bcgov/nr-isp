@@ -12,8 +12,14 @@ public sealed interface MillForReportMonth {
    * submitter may report for it.
    *
    * @param millId the {@code MILL_ID} of that version, which owns the whole month's report
+   * @param anotherVersionHasReportForMonth whether another version of the same mill number already
+   *     has a report for the month. A new report would then make two for one mill and month, which
+   *     only ministry staff can sort out. When the other version belongs to another account, the
+   *     answer is {@link NotAvailableToSubmitter} instead, so saying so discloses nothing about
+   *     another account.
    */
-  record InEffect(long millId) implements MillForReportMonth {}
+  record InEffect(long millId, boolean anotherVersionHasReportForMonth)
+      implements MillForReportMonth {}
 
   /** No version of the mill number is in effect on the last day of the month. */
   record NoneInEffect() implements MillForReportMonth {}
