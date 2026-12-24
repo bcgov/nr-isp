@@ -34,7 +34,9 @@ jobs:
         shell: bash
         working-directory: frontend
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # A run takes about 8 minutes. When the preview refuses connections for a while, the retries
+    # wait for it, and that has taken runs past 15.
+    timeout-minutes: 30
     permissions:
       contents: read
     strategy:
