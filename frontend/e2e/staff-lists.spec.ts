@@ -322,6 +322,30 @@ test.describe('staff lists with a mocked API', () => {
     ])
   })
 
+  test('a column sorted at the far right of a scrolled list stays in view', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await openList(page, SEARCH)
+    await chooseOption(page, SEARCH.statusLabel, SEARCH.statusOption)
+    await searchButton(page).click()
+    await dataRows(page).first().hover()
+    await page.mouse.wheel(5000, 0)
+    const modifiedBy = columnHeader(page, 'Modified by')
+    // The Sales summary column stays at the right edge, and the others scroll under it.
+    const pixelsUnderSalesSummary = () =>
+      modifiedBy.evaluate(
+        (header) =>
+          header.getBoundingClientRect().right -
+          header.parentElement!.lastElementChild!.getBoundingClientRect().left,
+      )
+    await expect.poll(pixelsUnderSalesSummary).toBeLessThanOrEqual(1)
+
+    await modifiedBy.getByRole('button').click()
+
+    await expect(modifiedBy).toHaveAttribute('aria-sort', 'ascending')
+    await expect(dataRows(page).first()).toBeVisible()
+    expect(await pixelsUnderSalesSummary()).toBeLessThanOrEqual(1)
+  })
+
   test('Search asks for a filter before it sends anything', async ({ page }) => {
     const lists = await openList(page, SEARCH)
     await searchButton(page).click()

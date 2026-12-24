@@ -1,5 +1,13 @@
 import { Form, TableCell, TextInput } from '@carbon/react'
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
 import { Link } from 'react-router-dom'
 import ClearButton from '@/components/common/ClearButton/ClearButton'
 import Dropdown from '@/components/common/Dropdown/Dropdown'
@@ -319,6 +327,10 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
   )
   const isLoading = query !== null && loaded?.query !== query
   const result = query ? (loaded?.page ?? null) : null
+  const resultsRef = useRef<HTMLElement>(null)
+  // Placeholder rows are narrower than most content. The table keeps this width while they show, so
+  // one scrolled sideways stays where it is and the header just sorted stays in view.
+  const [tableWidthBeforeLoading, setTableWidthBeforeLoading] = useState(0)
 
   const [millOptions, setMillOptions] = useState<SelectOption[]>([])
   const [zoneOptions, setZoneOptions] = useState<SelectOption[]>([])
@@ -410,6 +422,8 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
 
   /** Runs a search, sort or page change. Whatever went wrong with the last one no longer applies. */
   const load = (nextQuery: ListQuery) => {
+    const table = resultsRef.current?.querySelector('table')
+    setTableWidthBeforeLoading(table?.getBoundingClientRect().width ?? 0)
     setErrors((previous) => ({ ...previous, form: null, list: null }))
     setQuery(nextQuery)
   }
@@ -655,7 +669,11 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
         onDismiss={(key) => setError(key, null)}
       />
 
-      <section aria-label={`${title} results`}>
+      <section
+        ref={resultsRef}
+        aria-label={`${title} results`}
+        style={{ '--table-width-before-loading': `${tableWidthBeforeLoading}px` } as CSSProperties}
+      >
         {query && !hasFailed && (
           <TableResultsToolbar totalItems={result?.totalElements} isLoading={isLoading}>
             {!isLoading && rows.length > 0 && <ExportMenu onExport={handleExport} />}

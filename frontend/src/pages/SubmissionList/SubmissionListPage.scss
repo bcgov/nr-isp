@@ -82,6 +82,10 @@
     table-layout: auto;
   }
 
+  .cds--data-table[aria-busy] {
+    min-width: max(100%, var(--table-width-before-loading));
+  }
+
   .cds--data-table th,
   .cds--data-table td {
     font-size: 0.875rem;
