@@ -1,4 +1,5 @@
 import type { SearchSubmission } from '@/interfaces/SubmissionList'
+import StatusTag from '@/pages/SubmissionList/StatusTag'
 import SubmissionListPage, {
   leadingColumns,
   trailingColumns,
@@ -9,14 +10,19 @@ const COLUMNS: SubmissionListColumn<SearchSubmission>[] = [
   ...leadingColumns<SearchSubmission>(),
   {
     key: 'millReportStatusCode',
-    header: 'Report Status',
+    header: 'Report status',
     isSortable: true,
-    render: (row) => row.millReportStatusCode,
+    render: ({ millReportStatusCode }, statusDescriptions) => (
+      <StatusTag
+        code={millReportStatusCode}
+        description={statusDescriptions.get(millReportStatusCode)}
+      />
+    ),
   },
   ...trailingColumns<SearchSubmission>(),
   {
     key: 'millReportUpdateUserid',
-    header: 'Modified By',
+    header: 'Modified by',
     isSortable: true,
     render: (row) => row.millReportUpdateUserid,
   },
@@ -27,7 +33,8 @@ const SearchPage = () => (
   <SubmissionListPage
     kind="search"
     title="ISP Search"
-    statusLabel="Report Status"
+    subtitle="Find mill reports by mill, zone, status or month."
+    statusLabel="Report status"
     columns={COLUMNS}
   />
 )

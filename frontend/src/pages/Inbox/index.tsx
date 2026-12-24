@@ -1,4 +1,5 @@
 import type { InboxSubmission } from '@/interfaces/SubmissionList'
+import StatusTag from '@/pages/SubmissionList/StatusTag'
 import SubmissionListPage, {
   leadingColumns,
   trailingColumns,
@@ -9,18 +10,21 @@ const COLUMNS: SubmissionListColumn<InboxSubmission>[] = [
   ...leadingColumns<InboxSubmission>(),
   {
     key: 'submissionStatusCode',
-    header: 'Submission Status',
+    header: 'Submission status',
     isSortable: true,
-    render: (row) => row.submissionStatusCode,
+    render: ({ submissionStatusCode }, statusDescriptions) => (
+      <StatusTag
+        code={submissionStatusCode}
+        description={statusDescriptions.get(submissionStatusCode)}
+      />
+    ),
   },
   ...trailingColumns<InboxSubmission>(),
   {
     key: 'flagMessages',
-    header: 'Flag Messages',
+    header: 'Flag messages',
     // One line a flag. The same message can appear once for each line it was raised on.
-    render: (row) => (
-      <span className="isp-submission-list__flags">{row.flagMessages.join('\n')}</span>
-    ),
+    render: (row) => row.flagMessages.join('\n'),
   },
 ]
 
@@ -29,7 +33,8 @@ const InboxPage = () => (
   <SubmissionListPage
     kind="inbox"
     title="ISP Inbox"
-    statusLabel="Submission Status"
+    subtitle="Review mill report submissions and the flags raised on them."
+    statusLabel="Submission status"
     columns={COLUMNS}
     openingFilters={{ statusCode: 'INB' }}
   />

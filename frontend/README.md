@@ -21,7 +21,7 @@ React single-page application for ISP, served in OpenShift by Caddy with the Cor
 | `npm run typecheck` / `lint` / `format:check` | Quality checks run in CI |
 | `npm run test:unit` | Vitest in watch mode |
 | `npm run test:cov` | Vitest once with coverage thresholds |
-| `npm run e2e` | Playwright smoke suite, plus sign-in and sign-out against mocked SSO (`e2e/support/mock-sso.ts`); starts Vite unless `CI` and `E2E_BASE_URL` are set |
+| `npm run e2e` | Playwright smoke suite, plus sign-in and sign-out against mocked SSO (`e2e/support/mock-sso.ts`) and the staff lists against a mocked API; starts Vite unless `CI` and `E2E_BASE_URL` are set |
 
 ## Runtime configuration
 

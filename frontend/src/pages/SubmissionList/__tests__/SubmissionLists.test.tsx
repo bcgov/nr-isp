@@ -282,23 +282,37 @@ describe('Inbox and Search', () => {
       'ESF',
       '01',
       '1001 - Alpha Sawmill',
-      'INB',
+      'Inbox',
       'Mar 2024',
       'Pat Example',
       '2505550100',
       'Total volume does not match the lines\nGrade 1\nGrade 1',
       'Details',
     ])
-    expect(within(row).getByRole('link', { name: 'Details' })).toHaveAttribute(
+    expect(within(row).getByRole('link', { name: 'Details of submission 5000' })).toHaveAttribute(
       'href',
       '/sales-summary/5000',
     )
-    // A rejection detached from its report keeps its numbers but has no report, month or mill.
+    // A rejection detached from its report keeps its numbers but has no report, month or mill. Its
+    // status has no description here, so the code is shown.
     expect(
       within(rowFor('5200'))
         .getAllByRole('cell')
         .map((cell) => cell.textContent),
-    ).toEqual(['5200', '', '777004', 'ESF', '', '', 'REJ', '', 'Ash Example', '', '', 'Details'])
+    ).toEqual([
+      '5200',
+      '—',
+      '777004',
+      'ESF',
+      '—',
+      '—',
+      'REJ',
+      '—',
+      'Ash Example',
+      '—',
+      '—',
+      'Details',
+    ])
     // A second report for the same mill and month is its own row, labelled by its source.
     expect(within(rowFor('5300')).getByText('Direct upload')).toBeInTheDocument()
     expect(within(rowFor('5300')).getByText('5000000')).toBeInTheDocument()
@@ -310,7 +324,7 @@ describe('Inbox and Search', () => {
     await renderInbox()
     await screen.findByText('No results found')
 
-    choose('inbox-status-select', 'Select...')
+    choose('inbox-status-select', 'All')
     type('inbox-tracking-number', '777a004')
     choose('inbox-from-month', 'January')
     type('inbox-from-year', '2024')
@@ -359,7 +373,7 @@ describe('Inbox and Search', () => {
         }),
       )
     await renderInbox()
-    await screen.findByRole('button', { name: 'Export to CSV' })
+    await screen.findByRole('button', { name: 'Export table' })
 
     type('inbox-tracking-number', '5000000')
     search()
@@ -367,14 +381,15 @@ describe('Inbox and Search', () => {
 
     finishSearch(pageOf([directUpload]))
     await within(table()).findByText('5300')
-    expect(screen.getByRole('button', { name: 'Export to CSV' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Export table' })).toBeInTheDocument()
   })
 
   it('offers the CSV alternative if a PDF cannot be generated', async () => {
     vi.mocked(getSubmissionListPage).mockResolvedValue(pageOf([flagged]))
     vi.mocked(exportSubmissionList).mockRejectedValueOnce(new ApiError(400, 'Unsupported text'))
     await renderInbox()
-    fireEvent.click(await screen.findByRole('button', { name: 'Export to PDF' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Export table' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Export as PDF' }))
     expect(await screen.findByText(/Try exporting as CSV/)).toBeInTheDocument()
   })
 
@@ -431,7 +446,8 @@ describe('Inbox and Search', () => {
       ),
     )
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Export to CSV' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Export table' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Export as CSV' }))
     await waitFor(() =>
       expect(exportSubmissionList).toHaveBeenCalledWith(
         'search',
@@ -454,8 +470,10 @@ describe('Inbox and Search', () => {
     type('search-from-year', '2023')
     search()
     await screen.findByText('IDIR\\APPROVERB')
-    fireEvent.click(within(table()).getByRole('button', { name: /^Contact Name/ }))
-    fireEvent.click(screen.getAllByRole('button', { name: 'Next page' })[0])
+    fireEvent.click(within(table()).getByRole('button', { name: /^Contact name/ }))
+    await waitFor(() => expect(getSubmissionListPage).toHaveBeenCalledTimes(2))
+    expect(screen.getByText('1 – 100 of 150 submissions')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
     await waitFor(() => expect(getSubmissionListPage).toHaveBeenCalledTimes(3))
     unmount()
     vi.mocked(getSubmissionListPage).mockClear()
@@ -497,10 +515,12 @@ describe('Inbox and Search', () => {
     vi.mocked(getSubmissionListPage).mockResolvedValue(pageOf([flagged]))
     await renderInbox()
     await within(table()).findByText('5000')
+    expect(screen.getByText('1 result found')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
 
     expect(screen.getByText('No search performed')).toBeInTheDocument()
+    expect(screen.queryByText(/results? found$/)).not.toBeInTheDocument()
     expect(window.sessionStorage.getItem('isp-inbox-list')).toBeNull()
   })
 
@@ -514,6 +534,110 @@ describe('Inbox and Search', () => {
     expect(
       await screen.findByText('Report months cannot be earlier than 1990.'),
     ).toBeInTheDocument()
+    expect(screen.getByText('Search failed')).toBeInTheDocument()
     expect(screen.getByText('Something went wrong')).toBeInTheDocument()
+    expect(screen.queryByText(/results? found/)).not.toBeInTheDocument()
+
+    // Closing the message does not make the failed search look like an empty one.
+    fireEvent.click(screen.getByRole('button', { name: 'close notification' }))
+    expect(screen.queryByText('Search failed')).not.toBeInTheDocument()
+    expect(screen.getByText('Something went wrong')).toBeInTheDocument()
+  })
+
+  it('moves to the message of a failed search, but not when the page opens on a failure', async () => {
+    vi.mocked(getSubmissionListPage).mockRejectedValue(new Error('The list could not be loaded.'))
+    await renderInbox()
+    expect(await screen.findByText('Search failed')).toBeInTheDocument()
+    const notifications = document.querySelector('.isp-page-notifications')
+    expect(notifications).not.toHaveFocus()
+
+    search()
+
+    await waitFor(() => expect(notifications).toHaveFocus())
+  })
+
+  it('leaves the focus alone when the page opens past the last page and that page fails', async () => {
+    window.sessionStorage.setItem(
+      'isp-inbox-list',
+      JSON.stringify({ filters: NO_FILTERS, sort: null, page: 4, pageSize: 100 }),
+    )
+    vi.mocked(getSubmissionListPage)
+      .mockResolvedValueOnce({ ...pageOf([], 120), page: 3 })
+      .mockRejectedValue(new Error('The list could not be loaded.'))
+    await renderInbox()
+
+    expect(await screen.findByText('Search failed')).toBeInTheDocument()
+    const notifications = document.querySelector('.isp-page-notifications')
+    expect(notifications).not.toHaveFocus()
+
+    fireEvent.click(within(table()).getByRole('button', { name: /^Mill/ }))
+
+    await waitFor(() => expect(notifications).toHaveFocus())
+  })
+
+  it('removes the last failure as soon as another search starts', async () => {
+    vi.mocked(getSubmissionListPage)
+      .mockRejectedValueOnce(new Error('The list could not be loaded. (HTTP 500)'))
+      .mockReturnValueOnce(new Promise(() => {}))
+    await renderInbox()
+    await screen.findByText('Search failed')
+
+    search()
+
+    expect(screen.queryByText('Search failed')).not.toBeInTheDocument()
+    expect(screen.queryByText('Something went wrong')).not.toBeInTheDocument()
+    expect(screen.getByText('Loading results…')).toBeInTheDocument()
+  })
+
+  it('shows placeholder rows while a sorted list loads, with the headers and count in place', async () => {
+    let answer: (page: ResultPage<InboxSubmission>) => void = () => {}
+    vi.mocked(getSubmissionListPage)
+      .mockResolvedValueOnce(pageOf([flagged], 130))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          answer = resolve as typeof answer
+        }),
+      )
+    await renderInbox()
+    await within(table()).findByText('5000')
+    const sortByMill = within(table()).getByRole('button', { name: /^Mill/ })
+    sortByMill.focus()
+
+    fireEvent.click(sortByMill)
+
+    expect(table()).toHaveAttribute('aria-busy', 'true')
+    expect(within(table()).queryByText('5000')).not.toBeInTheDocument()
+    expect(screen.getByText('130 results found')).toBeInTheDocument()
+    expect(sortByMill).toHaveFocus()
+
+    answer(pageOf([directUpload], 130))
+
+    expect(await within(table()).findByText('5300')).toBeInTheDocument()
+    expect(table()).not.toHaveAttribute('aria-busy')
+    expect(sortByMill).toHaveFocus()
+    expect(sortByMill.closest('th')).toHaveAttribute('aria-sort', 'ascending')
+  })
+
+  it('moves to the first field to correct and drops each message once it is corrected', async () => {
+    await renderSearch()
+    choose('search-from-month', 'May')
+    type('search-to-year', '1989')
+
+    search()
+
+    expect(document.getElementById('search-from-year')).toHaveFocus()
+    type('search-from-year', '2024')
+    expect(screen.queryByText('Enter a year for the selected month.')).not.toBeInTheDocument()
+    expect(screen.getByText('Enter a four-digit year from 1990.')).toBeInTheDocument()
+  })
+
+  it('drops the request for a filter as soon as one is chosen', async () => {
+    await renderSearch()
+    search()
+    expect(await screen.findByText('Choose a filter')).toBeInTheDocument()
+
+    choose('search-status-select', 'APP - Approved')
+
+    expect(screen.queryByText('Choose a filter')).not.toBeInTheDocument()
   })
 })
