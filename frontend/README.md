@@ -58,9 +58,8 @@ because deployments already refuse an issuer from another environment.
 | `src/routes/navigation.ts` | Side-navigation entries: each page's path and label |
 | `src/routes/AppRoutes.tsx` | Signed-out, no-access, error, submitter and staff route sets |
 | `src/pages/` | One folder per page; `NotPorted` stands in for pages still to port |
-| `src/components/Layout/` | Carbon header with the profile panel, side navigation, logout and action toasts |
+| `src/components/Layout/` | Carbon header with the profile panel, side navigation and logout |
 | `src/components/common/` | Components shared by the maintenance pages (`ReusableDataTable`, `MultiSelectWithTags`, `PageNotifications`...) |
-| `src/context/notification/` | Toasts confirming completed actions (`useNotifications().notifySuccess`) |
 | `src/hooks/`, `src/utils/` | Shared hooks and helpers |
 | `src/scss/` | Global styles; `_forms.scss` holds the styles of the forms in side panels |
 

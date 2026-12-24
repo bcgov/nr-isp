@@ -260,7 +260,7 @@ Done:
   allocate. A delete writes a `DELETE` row to `MILL_AUDIT` in the same transaction, because the
   `MILL_B_I_U` trigger audits only inserts and updates; a mill with sales summary reports cannot be
   deleted (`MREP_MILL_FK`). Mills SQL names the `THE` schema. Built with it: `ReusableDataTable`,
-  `MultiSelectWithTags`, `Dropdown`, `PageNotifications`, the toast region and their hooks and
+  `MultiSelectWithTags`, `Dropdown`, `PageNotifications` and their hooks and
   helpers. CSV exports quote every text field, so a comma in a mill name or comment does not shift
   the columns; exports send `Content-Disposition: attachment`; a failed initial load shows an error
   rather than an empty page; and new effective dates use the browser's local date rather than UTC.
