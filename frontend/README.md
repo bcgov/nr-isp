@@ -10,7 +10,7 @@ React single-page application for ISP, served in OpenShift by Caddy with the Cor
 | React Router | Routing |
 | `oidc-client-ts` | BC Gov SSO sign-in (authorization code with PKCE) |
 | Vitest, Testing Library | Unit tests |
-| Playwright | Smoke tests against a running frontend |
+| Playwright | Smoke tests against a running frontend, and the weekly TEST regression |
 
 ## Scripts
 
@@ -22,6 +22,7 @@ React single-page application for ISP, served in OpenShift by Caddy with the Cor
 | `npm run test:unit` | Vitest in watch mode |
 | `npm run test:cov` | Vitest once with coverage thresholds |
 | `npm run e2e` | Playwright smoke suite, plus sign-in and sign-out against mocked SSO (`e2e/support/mock-sso.ts`) and the staff lists against a mocked API; starts Vite unless `CI` and `E2E_BASE_URL` are set |
+| `npm run e2e:regression` | The [weekly TEST regression](#weekly-test-regression), against TEST with a real IDIR |
 
 ## Runtime configuration
 
@@ -70,3 +71,52 @@ the `NotPorted` placeholder. `src/pages/Mills` is the
 worked example: its API client calls `apiFetch`, `useAuth().isAdmin` decides whether the write
 actions show, and styles use Carbon tokens so both themes work. Add a shared component to
 `src/components/common` with its tests when the first page needs it.
+
+## Weekly TEST regression
+
+`e2e/regression/` signs in to TEST as a real IDIR and checks the staff pages. The other browser tests
+mock SSO and the API, so this is what shows that sign-in and TEST's own data keep working. It uses an
+account shared with other applications' regressions, which holds only `ISP_APPROVER` in FAM TEST. It
+is read-only: it opens pages, lists and searches, and never saves, approves or uploads. The checks
+are:
+
+- the account signs in and `ISP_APPROVER` is its only role;
+- every page in the staff menu opens;
+- mills are listed;
+- the Inbox loads and an Inbox search runs;
+- a Search for approved reports returns some.
+
+Any API call that answers 401, 403 or 5xx, or fails to connect, fails the test it happens in. Writes
+(any API call other than GET) are blocked before they leave the browser, and a blocked write also
+fails the test. Service workers are off in the suite's browser, so every API call passes that guard.
+
+- The `Regression` workflow runs it on Tuesdays at 11:00 UTC, and by manual dispatch, on `main` only.
+  It reads `E2E_IDIR_USER`, `E2E_IDIR_PASSWORD` and `E2E_IDIR_TOTP_SECRET` from the `test`
+  environment's secrets. The other applications' regressions run on Wednesdays and Thursdays. Don't
+  schedule two together, because Microsoft accepts each sign-in code only once.
+- Sign-in goes from the welcome page's IDIR button, through BC Gov SSO, to Microsoft. The helper types
+  the credentials and the authenticator code on `login.microsoftonline.com` only. The code comes from
+  `E2E_IDIR_TOTP_SECRET`, following BC Gov SSO's
+  [Automating MFA with TOTP](https://bcgov.github.io/sso-docs/advanced/automating-mfa-totp). Keep the
+  secret only in a masked secret, because it is the second factor itself.
+- The logs are public. `e2e/regression/safe-reporter.ts` prints only test names, counts, failure
+  categories and source lines. Traces, screenshots, videos, page snapshots and artifacts are off,
+  because a sign-in page snapshot would hold the typed password. Keep business data out of test names,
+  and don't override the reporter in CI.
+- All the tests share one browser session, so the account signs in once. A failed test ends that
+  session, and the next test signs in again. The exception is a sign-in that fails after the password
+  went in. The run then doesn't sign in again, because Microsoft words its refusals in many ways, and
+  every refused attempt counts towards locking the shared account. There are no retries.
+- In CI, a run in which no test passed, for example because every test was skipped, fails.
+- The menu check reads `src/routes/navigation.ts`, so a page added there is checked without a change
+  here.
+- The container image tag in `.github/workflows/regression.yml` must match the `@playwright/test`
+  version in `package-lock.json`.
+- `npm run e2e` skips this folder. The helpers' own tests run with the unit tests, and
+  `e2e/regression-api-guard.spec.ts` tests the write block with the other browser tests.
+
+To run it locally, export the three variables from an approved secure source and run:
+
+```bash
+npm run e2e:regression
+```

@@ -216,6 +216,9 @@ Route templates).
 - A merge to `main` deploys the merged PR's images to TEST, pinned by digest, only if the PR head
   has the merged commit's tree, so TEST never runs images missing part of the commit it deploys.
   It then runs the smoke suite and records a release candidate with that tree.
+- **Regression** signs in to TEST as a real IDIR every week and checks the staff pages without
+  changing anything. The smoke suite mocks SSO, so only this covers real sign-in and TEST's own data.
+  See the [frontend README](../frontend/README.md#weekly-test-regression).
 - **Release PROD** deploys the exact tested digests for a tagged commit. It never rebuilds images.
 - PROD uses `https://isp.nrs.gov.bc.ca` (`VANITY_HOST`) through the edge Route in
   `frontend/openshift.vanity-route.yml`; DEV and TEST use the generated Gold Route.
