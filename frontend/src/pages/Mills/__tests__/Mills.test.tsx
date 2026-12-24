@@ -628,6 +628,19 @@ describe('MillsPage', () => {
     expect(field('Mill name')).toHaveValue('Beta Mill')
   })
 
+  it('refuses an edit whose effective date is after its expiry date', async () => {
+    await renderPage()
+    await searchAll()
+    openEditPanel('Alpha Mill')
+    typeDate('Effective date', '2030-05-01')
+    typeDate('Expiry date', '2020-01-01')
+    save()
+
+    expect(screen.getByText('Effective date cannot be after expiry date.')).toBeInTheDocument()
+    expect(field('Effective date')).toHaveFocus()
+    expect(updateMill).not.toHaveBeenCalled()
+  })
+
   it('tells the user to reload a mill someone else changed, then edits its current values', async () => {
     vi.mocked(updateMill).mockRejectedValueOnce(
       new ApiError(409, 'Mill 100 was changed by BJONES after you opened it.'),
