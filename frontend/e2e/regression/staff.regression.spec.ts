@@ -62,11 +62,8 @@ test.describe('TEST IDIR staff regression', () => {
     sharedPage = await context.newPage()
   })
 
-  test.beforeEach(() => {
-    apiCalls.failures.length = 0
-    apiCalls.blockedWrites.length = 0
-  })
-
+  // The lists are never cleared, so a call that comes between two tests fails the next one. A failure
+  // is not reported twice, because Playwright starts a new worker, with new lists, after it.
   test.afterEach(async () => {
     // A page can render before all its requests are answered. Those answers belong to this test, not
     // the next one.

@@ -86,9 +86,10 @@ are:
 - the Inbox loads and an Inbox search runs;
 - a Search for approved reports returns some.
 
-Any API call that answers 401, 403 or 5xx, or fails to connect, fails the test it happens in. Writes
-(any API call other than GET) are blocked before they leave the browser, and a blocked write also
-fails the test. Service workers are off in the suite's browser, so every API call passes that guard.
+Any API call that answers 401, 403 or 5xx, or fails to connect, fails the test it happens in, or the
+next one if it comes between two tests. Writes (any API call other than GET) are blocked before they
+leave the browser, and a blocked write fails the test in the same way. Service workers are off in the
+suite's browser, so every API call passes that guard.
 
 - The `Regression` workflow runs it on Tuesdays at 11:00 UTC, and by manual dispatch, on `main` only.
   It reads `E2E_IDIR_USER`, `E2E_IDIR_PASSWORD` and `E2E_IDIR_TOTP_SECRET` from the `test`
