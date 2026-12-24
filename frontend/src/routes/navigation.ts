@@ -48,6 +48,19 @@ export const NAVIGATION: NavigationSection[] = [
 
 export const NAVIGATION_ITEMS: NavigationItem[] = NAVIGATION.flatMap((section) => section.items)
 
-/** Whether a signed-out visitor's path names an ISP page worth returning to after sign-in. */
+export const UPLOAD_MILL_REPORTS_PATH = '/upload-mill-reports'
+
+/** The side navigation for a submitter, who sees none of the staff pages. */
+export const SUBMITTER_NAVIGATION: NavigationSection[] = [
+  { items: [{ path: UPLOAD_MILL_REPORTS_PATH, label: 'Upload mill reports' }] },
+]
+
+export const SUBMITTER_NAVIGATION_ITEMS: NavigationItem[] = SUBMITTER_NAVIGATION.flatMap(
+  (section) => section.items,
+)
+
+/** Whether a path names an ISP page, whichever kind of user it is for. */
 export const isKnownAppPath = (pathname: string): boolean =>
-  NAVIGATION_ITEMS.some((item) => pathname === item.path || pathname.startsWith(`${item.path}/`))
+  [...NAVIGATION_ITEMS, ...SUBMITTER_NAVIGATION_ITEMS].some(
+    (item) => pathname === item.path || pathname.startsWith(`${item.path}/`),
+  )

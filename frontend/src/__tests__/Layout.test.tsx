@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router-dom'
@@ -56,14 +56,17 @@ describe('Layout', () => {
 
     expect(screen.getByRole('navigation', { name: 'Side navigation' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Mill names' })).toHaveAttribute('href', '/mills')
+    expect(screen.queryByRole('link', { name: 'Upload mill reports' })).not.toBeInTheDocument()
   })
 
-  it('offers a submitter no navigation to staff pages', async () => {
+  it('offers a submitter the upload page and no staff pages', async () => {
     const auth = authValue({ status: 'signed-in', user: submitter, isSubmitter: true })
     renderLayout(auth)
 
-    expect(screen.queryByRole('navigation', { name: 'Side navigation' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /menu/ })).not.toBeInTheDocument()
+    const navigation = screen.getByRole('navigation', { name: 'Side navigation' })
+    const links = within(navigation).getAllByRole('link')
+    expect(links.map((link) => link.textContent)).toEqual(['Upload mill reports'])
+    expect(links[0]).toHaveAttribute('href', '/upload-mill-reports')
     expect(screen.getByText('Clerk, One')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Interior Selling Price/ })).toHaveAttribute(
       'href',

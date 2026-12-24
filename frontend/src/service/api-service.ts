@@ -1,5 +1,6 @@
 import { notifySessionExpired } from '@/context/auth/session-events'
 import { getOidcUser, isSessionEnded } from '@/service/oidc-service'
+import { downloadBlob } from '@/utils/downloadBlob'
 
 const API_BASE = '/api'
 
@@ -77,12 +78,5 @@ export const apiDownload = async (path: string, fileName: string): Promise<void>
   if (!response.ok) {
     throw new ApiError(response.status, `GET ${path} failed with HTTP ${response.status}`)
   }
-  const url = URL.createObjectURL(await response.blob())
-  const link = document.createElement('a')
-  link.href = url
-  link.download = fileName
-  document.body.append(link)
-  link.click()
-  link.remove()
-  URL.revokeObjectURL(url)
+  downloadBlob(await response.blob(), fileName)
 }
