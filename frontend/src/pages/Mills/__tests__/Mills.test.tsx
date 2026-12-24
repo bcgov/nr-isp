@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { approver, authValue, renderWithProviders } from '@/__tests__/test-utils'
 import type { MillModel } from '@/interfaces/Mill'
@@ -303,6 +303,36 @@ describe('MillsPage', () => {
     expect(within(table()).getByText('Nov 14, 2023')).toBeInTheDocument()
   })
 
+  it('shows the matching mills once they load when Search is pressed before then', async () => {
+    let finishLoading: (mills: MillModel[]) => void = () => {}
+    vi.mocked(getMills).mockReturnValue(
+      new Promise((resolve) => {
+        finishLoading = resolve
+      }),
+    )
+    renderWithProviders(<MillsPage />, { auth: admin })
+    fireEvent.click(within(screen.getByTestId('active-filter-select')).getByText('Active'))
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+
+    expect(screen.queryByText('No results found')).not.toBeInTheDocument()
+
+    await act(async () => finishLoading([millA, millB]))
+    expect(await within(table()).findByText('Alpha Mill')).toBeInTheDocument()
+    expect(within(table()).queryByText('Beta Mill')).not.toBeInTheDocument()
+    expect(screen.getByText('1 result found')).toBeInTheDocument()
+  })
+
+  it('does not say that nothing matches when the mills could not be loaded', async () => {
+    vi.mocked(getMills).mockRejectedValue(new Error('nope'))
+    renderWithProviders(<MillsPage />, { auth: admin })
+    await screen.findByText('Unable to load mills')
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+
+    expect(screen.getByText('Something went wrong')).toBeInTheDocument()
+    expect(screen.queryByText('No results found')).not.toBeInTheDocument()
+    expect(screen.queryByText(/results? found/)).not.toBeInTheDocument()
+  })
+
   it('filters by mill number, name and zone', async () => {
     await renderPage()
     fireEvent.click(within(screen.getByTestId('mill-number-select')).getByText('100'))
@@ -600,6 +630,18 @@ describe('MillsPage', () => {
     await waitFor(() =>
       expect(updateMill).toHaveBeenLastCalledWith(1, expect.objectContaining({ revisionCount: 2 })),
     )
+  })
+
+  it('keeps the results of the last search after a save, whatever the filters say since', async () => {
+    await renderPage()
+    await searchAll()
+    fireEvent.click(within(screen.getByTestId('mill-name-select')).getByText('Beta Mill'))
+    openEditPanel('Alpha Mill')
+    save()
+
+    await expectSuccess('Mill saved')
+    expect(within(table()).getByText('Alpha Mill')).toBeInTheDocument()
+    expect(screen.getByText('2 results found')).toBeInTheDocument()
   })
 
   it('sends a mill without comments back without any', async () => {

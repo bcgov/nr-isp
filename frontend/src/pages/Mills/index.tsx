@@ -106,6 +106,32 @@ const withDatesOnly = (mill: MillModel): MillModel => ({
 
 const loadMills = async (): Promise<MillModel[]> => (await getMills()).map(withDatesOnly)
 
+type MillFilters = {
+  millNumbers: string[]
+  millNames: string[]
+  zoneCodes: string[]
+  active: string
+}
+
+const millsMatching = (
+  mills: MillModel[],
+  { millNumbers, millNames, zoneCodes, active }: MillFilters,
+): MillModel[] => {
+  const today = toIsoLocalDate(new Date())
+  const isActive = (mill: MillModel) =>
+    !!mill.effectiveDate &&
+    mill.effectiveDate <= today &&
+    (!mill.expiryDate || mill.expiryDate >= today)
+  return mills.filter(
+    (mill) =>
+      (millNumbers.length === 0 || millNumbers.includes(String(mill.millNumber))) &&
+      (millNames.length === 0 || millNames.includes(mill.millName)) &&
+      (zoneCodes.length === 0 || zoneCodes.includes(mill.ispSellPriceZoneCode || '')) &&
+      (active !== 'active' || isActive(mill)) &&
+      (active !== 'inactive' || !isActive(mill)),
+  )
+}
+
 /** Banner heading for each key the page's errors can hold. */
 const ERROR_TITLES: Record<string, string> = {
   load: 'Unable to load mills',
@@ -146,8 +172,14 @@ const MillsPage = () => {
   const [selectedZones, setSelectedZones] = useState<string[]>([])
   const [activeFilter, setActiveFilter] = useState<string>('all')
 
-  const [filtered, setFiltered] = useState<MillModel[]>([])
-  const [hasSearched, setHasSearched] = useState(false)
+  // The results follow the mills, so a search made while they load shows its matches once they have.
+  const [loadStatus, setLoadStatus] = useState<'loading' | 'loaded' | 'failed'>('loading')
+  const [searchedFilters, setSearchedFilters] = useState<MillFilters | null>(null)
+  const hasSearched = searchedFilters !== null
+  const filtered = useMemo(
+    () => (searchedFilters ? millsMatching(mills, searchedFilters) : []),
+    [mills, searchedFilters],
+  )
 
   const [editor, setEditor] = useState<MillEditor | null>(null)
   const [deletion, setDeletion] = useState<MillDeletion | null>(null)
@@ -166,6 +198,7 @@ const MillsPage = () => {
       .then(([millsData, zonesData]) => {
         if (!mounted) return
         setMills(millsData)
+        setLoadStatus('loaded')
         setZones(
           zonesData
             .map((z) => ({ code: z.ispSellPriceZoneCode, description: z.description }))
@@ -173,7 +206,9 @@ const MillsPage = () => {
         )
       })
       .catch(() => {
-        if (mounted) setLoadError('The mills could not be loaded. Refresh the page to try again.')
+        if (!mounted) return
+        setLoadStatus('failed')
+        setLoadError('The mills could not be loaded. Refresh the page to try again.')
       })
     return () => {
       mounted = false
@@ -205,29 +240,14 @@ const MillsPage = () => {
     [zones],
   )
 
-  const applyFilters = (millsData: MillModel[]): MillModel[] => {
-    let res = millsData.slice()
-    if (selectedMillNumbers.length > 0) {
-      res = res.filter((r) => selectedMillNumbers.includes(String(r.millNumber)))
-    }
-    if (selectedMillNames.length > 0)
-      res = res.filter((r) => selectedMillNames.includes(r.millName))
-    if (selectedZones.length > 0) {
-      res = res.filter((r) => selectedZones.includes(r.ispSellPriceZoneCode || ''))
-    }
-    if (activeFilter === 'active' || activeFilter === 'inactive') {
-      const today = toIsoLocalDate(new Date())
-      const isActive = (r: MillModel) =>
-        !!r.effectiveDate && r.effectiveDate <= today && (!r.expiryDate || r.expiryDate >= today)
-      res = res.filter((r) => (activeFilter === 'active' ? isActive(r) : !isActive(r)))
-    }
-    return res
-  }
-
   const handleSearch = (e: FormEvent) => {
     e.preventDefault()
-    setFiltered(applyFilters(mills))
-    setHasSearched(true)
+    setSearchedFilters({
+      millNumbers: selectedMillNumbers,
+      millNames: selectedMillNames,
+      zoneCodes: selectedZones,
+      active: activeFilter,
+    })
     clearPinned()
   }
 
@@ -236,8 +256,7 @@ const MillsPage = () => {
     setSelectedMillNames([])
     setSelectedZones([])
     setActiveFilter('all')
-    setFiltered([])
-    setHasSearched(false)
+    setSearchedFilters(null)
     clearPinned()
   }
 
@@ -250,7 +269,7 @@ const MillsPage = () => {
   const refreshMills = async (): Promise<MillModel[]> => {
     const reloaded = await loadMills()
     setMills(reloaded)
-    if (hasSearched) setFiltered(applyFilters(reloaded))
+    setLoadStatus('loaded')
     return reloaded
   }
 
@@ -265,11 +284,6 @@ const MillsPage = () => {
       notifyWarning('Mill list not reloaded', 'Reload the page to see the current mills.')
       return undefined
     }
-  }
-
-  const changeShownMills = (change: (rows: MillModel[]) => MillModel[]) => {
-    setMills(change)
-    setFiltered(change)
   }
 
   const openEditor = (editedMill?: MillModel) => {
@@ -309,7 +323,7 @@ const MillsPage = () => {
     const saved = withDatesOnly(await updateMill(millId, update))
     // Show the saved row at its new revision now, so the next edit starts from it even if the
     // reload fails.
-    changeShownMills((rows) => rows.map((mill) => (mill.millId === millId ? saved : mill)))
+    setMills((rows) => rows.map((mill) => (mill.millId === millId ? saved : mill)))
     await reloadMillsOrWarn()
     notifySuccess('Mill saved')
   }
@@ -351,7 +365,7 @@ const MillsPage = () => {
   const confirmDelete = async ({ mill }: MillDeletion) => {
     if (mill.millId === undefined) return
     const dropDeletedMill = async () => {
-      changeShownMills((rows) => rows.filter((row) => row.millId !== mill.millId))
+      setMills((rows) => rows.filter((row) => row.millId !== mill.millId))
       await reloadMillsOrWarn()
       setDeletion(null)
     }
@@ -402,12 +416,15 @@ const MillsPage = () => {
 
   const rowsToDisplay = useMemo(
     () =>
-      (hasSearched ? filtered : [])
+      filtered
         .slice()
         .sort((a, b) => a.millName.localeCompare(b.millName))
         .map((r) => ({ ...r, id: millRowId(r) })),
-    [filtered, hasSearched],
+    [filtered],
   )
+
+  const isLoadingResults = hasSearched && loadStatus === 'loading'
+  const tableState = !hasSearched ? 'initial' : loadStatus === 'failed' ? 'error' : 'no-results'
 
   const renderActions = (row: TypedDataTableRow, cell: DataTableCell) => {
     const mill = filtered.find((candidate) => millRowId(candidate) === row.id)
@@ -502,8 +519,11 @@ const MillsPage = () => {
             titleFor={(key) => ERROR_TITLES[key]}
             onDismiss={(key) => (key === 'load' ? setLoadError(null) : setActionErrors({}))}
           />
-          <TableResultsToolbar totalItems={hasSearched ? filtered.length : undefined}>
-            {hasSearched && filtered.length > 0 && <ExportMenu onExport={handleExport} />}
+          <TableResultsToolbar
+            totalItems={hasSearched && loadStatus === 'loaded' ? filtered.length : undefined}
+            isLoading={isLoadingResults}
+          >
+            {filtered.length > 0 && <ExportMenu onExport={handleExport} />}
             {canWrite && (
               <Button
                 size="md"
@@ -526,9 +546,8 @@ const MillsPage = () => {
               renderCell={renderActions}
               pinnedRowId={justAddedId}
               onSortChange={() => clearPinned()}
-              tableState={
-                !hasSearched ? 'initial' : rowsToDisplay.length === 0 ? 'no-results' : undefined
-              }
+              isLoading={isLoadingResults}
+              tableState={tableState}
             />
           </div>
         </Column>
