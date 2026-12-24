@@ -159,15 +159,16 @@ for and whether the user may report for it:
 - A missing or empty file, or more than one file, is a 400. The API refuses a file over
   `isp.mill-report-xml.max-file-size` with a 413 that names the limit. The proxy refuses a request
   more than 64 KiB over it, the room left for multipart framing, before the API sees it, and that
-  response has no text. A page should check a file's size before sending it. Without a schema
-  bundle or the database the preview answers 503.
+  response has no text. Without a schema bundle or the database the preview answers 503.
 
 The upload page (`/upload-mill-reports`) sends the chosen files to that endpoint one at a time, one
 file per request, and shows each result as it returns. It refuses a file that is not `.xml`, is
-empty or is over 1 MiB without sending it; keep its limit (`MAX_FILE_BYTES` in
-`pages/UploadMillReports/uploads.ts`) equal to the backend's. Blocking errors and staff-review flags
-are listed apart. Files and results are held in memory only: removing or replacing a file, leaving
-the page or a change of account cancels the request and drops the result.
+empty or is over 1 MiB without sending it, so a submitter hears about an oversized file from the
+page and not from the proxy's empty response; keep its limit (`MAX_FILE_BYTES` in
+`pages/UploadMillReports/uploads.ts`) equal to the backend's. A request that is refused or gets no
+answer is explained against its file, and the files after it are still checked. Blocking errors and
+staff-review flags are listed apart. Files and results are held in memory only: removing or
+replacing a file, leaving the page or a change of account cancels the request and drops the result.
 
 The month-end, date-only and location rules are provisional until the business owner confirms them.
 
