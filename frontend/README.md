@@ -21,7 +21,7 @@ React single-page application for ISP, served in OpenShift by Caddy with the Cor
 | `npm run typecheck` / `lint` / `format:check` | Quality checks run in CI |
 | `npm run test:unit` | Vitest in watch mode |
 | `npm run test:cov` | Vitest once with coverage thresholds |
-| `npm run e2e` | Playwright smoke suite, plus sign-in and sign-out against mocked SSO (`e2e/support/mock-sso.ts`) and the staff lists against a mocked API; starts Vite unless `CI` and `E2E_BASE_URL` are set |
+| `npm run e2e` | Playwright smoke suite, plus sign-in and sign-out against mocked SSO (`e2e/support/mock-sso.ts`) and the staff lists and Mills against a mocked API; starts Vite unless `CI` and `E2E_BASE_URL` are set |
 
 ## Runtime configuration
 
@@ -58,11 +58,10 @@ because deployments already refuse an issuer from another environment.
 | `src/routes/navigation.ts` | Side-navigation entries: each page's path and label |
 | `src/routes/AppRoutes.tsx` | Signed-out, no-access, error, submitter and staff route sets |
 | `src/pages/` | One folder per page; `NotPorted` stands in for pages still to port |
-| `src/components/Layout/` | Carbon header with the profile panel, side navigation, logout and action toasts |
+| `src/components/Layout/` | Carbon header with the profile panel, side navigation and logout |
 | `src/components/common/` | Components shared by the maintenance pages (`ReusableDataTable`, `MultiSelectWithTags`, `PageNotifications`...) |
-| `src/context/notification/` | Toasts confirming completed actions (`useNotifications().notifySuccess`) |
 | `src/hooks/`, `src/utils/` | Shared hooks and helpers |
-| `src/scss/` | Global styles; `_forms.scss` holds the shared "Add New Row" layout |
+| `src/scss/` | Global styles; `_forms.scss` holds the styles of the forms in side panels |
 
 To port a page, add it under `src/pages/` and register it in `PAGES` in `src/routes/AppRoutes.tsx`
 under its navigation path, imported with `lazy()` so it loads as its own chunk; it then replaces
@@ -70,3 +69,13 @@ the `NotPorted` placeholder. `src/pages/Mills` is the
 worked example: its API client calls `apiFetch`, `useAuth().isAdmin` decides whether the write
 actions show, and styles use Carbon tokens so both themes work. Add a shared component to
 `src/components/common` with its tests when the first page needs it.
+
+Maintenance pages share one way of adding, editing and deleting, which `src/pages/Mills` shows:
+
+- `DetailSidePanel` holds the form, with `RequiredFieldsLegend` above its fields and `RequiredLabel`
+  on each required one. A refused field shows its message and takes the focus.
+- `ConfirmationModal` names the record before it is deleted.
+- `RefusalMessage` says in the panel or dialog why the API refused, and `failureMessageFor` keeps
+  technical text out of it. `PageNotifications` says what was done, and shows a failure that no open
+  panel or dialog can show. Its messages stay until they are dismissed or another action starts.
+- `useDiscardChangesPrompt` asks before unsaved changes are lost.

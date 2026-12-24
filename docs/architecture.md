@@ -254,13 +254,15 @@ Done:
   page reloads the current values, and deleting a version that is already gone gets a 404 and the
   page drops the row. A new mill number must be from 0 to 9999, the numbers a report
   file can name; mills already recorded under other numbers can still get new versions.
+  Adding or editing a mill requires comments, as in the original ISP. A mill recorded without any
+  still lists, and is given some when it is next edited.
   Versions of one number may not share a day, counting both the effective and the expiry date and
   comparing dates only; this rule is provisional until the business owner confirms it. New
   `MILL_ID`s are `MILL_SEQ.NEXTVAL * 50`, outside the blocks of 50 that other writers of the table
   allocate. A delete writes a `DELETE` row to `MILL_AUDIT` in the same transaction, because the
   `MILL_B_I_U` trigger audits only inserts and updates; a mill with sales summary reports cannot be
   deleted (`MREP_MILL_FK`). Mills SQL names the `THE` schema. Built with it: `ReusableDataTable`,
-  `MultiSelectWithTags`, `Dropdown`, `PageNotifications`, the toast region and their hooks and
+  `MultiSelectWithTags`, `Dropdown`, `PageNotifications` and their hooks and
   helpers. CSV exports quote every text field, so a comma in a mill name or comment does not shift
   the columns; exports send `Content-Disposition: attachment`; a failed initial load shows an error
   rather than an empty page; and new effective dates use the browser's local date rather than UTC.

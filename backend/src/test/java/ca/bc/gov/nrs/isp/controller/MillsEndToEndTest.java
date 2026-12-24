@@ -3,6 +3,7 @@ package ca.bc.gov.nrs.isp.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -42,6 +43,7 @@ import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequ
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -188,6 +190,29 @@ class MillsEndToEndTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$").isEmpty());
     assertThat(auditActions(millId)).containsExactly("DELETE");
+  }
+
+  @Test
+  void listsAMillRecordedWithoutCommentsAndAsksForSomeWhenItIsEdited() throws Exception {
+    Object millId =
+        body(createMill(newMill("Old Mill", "00012345", "01", "2020-01-01"))).get("millId");
+    jdbcTemplate.update("UPDATE THE.MILL SET COMMENTS = NULL WHERE MILL_ID = ?", millId);
+
+    MvcResult listed =
+        mvc.perform(get("/api/mills").with(admin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].comments").value(nullValue()))
+            .andReturn();
+    Map<String, Object> mill = JsonPath.read(listed.getResponse().getContentAsString(), "$[0]");
+    String withComments = edit(mill, "Old Mill Renamed", "9999-12-31");
+
+    updateMill(millId, withComments.replace("\"Edited\"", "null"))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string("comments: must not be blank"));
+    updateMill(millId, withComments)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.millName").value("Old Mill Renamed"))
+        .andExpect(jsonPath("$.comments").value("Edited"));
   }
 
   @Test
@@ -427,7 +452,7 @@ class MillsEndToEndTest {
             """
             {"millName": "First Owner Renamed", "clientNumber": "00012345",
              "clientLocnCode": "01", "effectiveDate": "2020-01-01",
-             "expiryDate": "2024-12-31", "revisionCount": 1}
+             "expiryDate": "2024-12-31", "comments": "Renamed", "revisionCount": 1}
             """)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.entryUserid").value("SYSTEM"))

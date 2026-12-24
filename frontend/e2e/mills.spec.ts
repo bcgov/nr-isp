@@ -1,0 +1,262 @@
+import type { Page } from '@playwright/test'
+import { MockMillsApi } from './support/mock-mills-api'
+import { MockSso, staffApprover, type Persona } from './support/mock-sso'
+import { expect, test } from './support/test'
+
+const staffAdministrator: Persona = {
+  subject: 'staff-administrator@azureidir',
+  session: { ...staffApprover.session, roles: ['ISP_ADMIN'] },
+}
+
+const openMills = async (page: Page): Promise<MockMillsApi> => {
+  await MockSso.install(page, staffAdministrator)
+  const api = await MockMillsApi.install(page)
+  await page.goto('/mills')
+  await page.getByRole('button', { name: 'Log in with IDIR', exact: true }).click()
+  await page.getByRole('button', { name: 'Search', exact: true }).click()
+  await expect(millRow(page, 'Alder Creek Sawmill')).toBeVisible()
+  return api
+}
+
+const millRow = (page: Page, text: string) => page.getByRole('row').filter({ hasText: text })
+
+const panel = (page: Page) => page.getByRole('complementary')
+
+const field = (page: Page, name: string) => panel(page).getByRole('textbox', { name, exact: true })
+
+const saveButton = (page: Page) => page.getByRole('button', { name: 'Save mill' })
+
+const discardPrompt = (page: Page) => page.getByRole('dialog', { name: 'Discard changes?' })
+
+const message = (page: Page, title: string) => page.getByRole('status').filter({ hasText: title })
+
+const addMillButton = (page: Page) => page.getByRole('button', { name: 'Add mill' })
+
+test.describe('Mills maintenance with a mocked API', () => {
+  test('adds a mill after correcting what is missing', async ({ page }) => {
+    const api = await openMills(page)
+    await addMillButton(page).click()
+    await expect(panel(page).getByText('Required fields')).toBeVisible()
+
+    await saveButton(page).click()
+    await expect(page.getByText('Mill number is required.')).toBeVisible()
+    await expect(field(page, 'Mill number')).toBeFocused()
+    expect(api.writes).toHaveLength(0)
+
+    await field(page, 'Mill number').fill('104')
+    await field(page, 'Mill name').fill('Douglas Lake Sawmill')
+    await panel(page).getByRole('combobox', { name: 'Zone' }).click()
+    await page.getByRole('option', { name: '02 - Northern Interior' }).click()
+    await field(page, 'Client number').fill('00012345')
+    await field(page, 'Client location').fill('00')
+    await field(page, 'Comments').fill('Opened in spring')
+    // Typed and left with a click on Save, which is when a date picker could lose it.
+    await field(page, 'Effective date').fill('2026-4-1')
+    await saveButton(page).click()
+
+    await expect(message(page, 'Mill 104 added')).toBeVisible()
+    await expect(panel(page)).toHaveCount(0)
+    await expect(millRow(page, 'Douglas Lake Sawmill')).toBeVisible()
+    await expect(addMillButton(page)).toBeFocused()
+    expect(api.writes).toEqual([
+      {
+        method: 'POST',
+        path: '/api/mills',
+        search: '',
+        body: {
+          millNumber: 104,
+          millName: 'Douglas Lake Sawmill',
+          ispSellPriceZoneCode: '02',
+          clientNumber: '00012345',
+          clientLocnCode: '00',
+          effectiveDate: '2026-04-01',
+          expiryDate: '9999-12-31',
+          comments: 'Opened in spring',
+        },
+      },
+    ])
+  })
+
+  test('shows why the API refused a mill, then adds it as a new version', async ({ page }) => {
+    const api = await openMills(page)
+    await addMillButton(page).click()
+    await field(page, 'Mill number').fill('101')
+    await field(page, 'Mill name').fill('Alder Creek Sawmill')
+    await field(page, 'Client number').fill('00067890')
+    await field(page, 'Client location').fill('00')
+    await field(page, 'Effective date').fill('2030-01-01')
+    await field(page, 'Comments').fill('New owner')
+    await saveButton(page).click()
+
+    await expect(
+      panel(page).getByRole('alert').filter({ hasText: 'Mill number 101 already exists.' }),
+    ).toBeInViewport()
+    await panel(page).getByText('New version of an existing mill number').click()
+    await saveButton(page).click()
+
+    await expect(message(page, 'New version of mill 101 added')).toBeVisible()
+    expect(api.writes.map((write) => write.path)).toEqual(['/api/mills', '/api/mills/101/versions'])
+  })
+
+  test('edits a mill with the keyboard and returns focus to its row', async ({ page }) => {
+    const api = await openMills(page)
+    const editButton = page.getByRole('button', { name: /^Edit mill 101,/ })
+    await editButton.focus()
+    await page.keyboard.press('Enter')
+
+    await expect(field(page, 'Mill number')).not.toBeEditable()
+    await expect(field(page, 'Mill name')).toBeFocused()
+    await page.keyboard.press('ControlOrMeta+a')
+    await page.keyboard.type('Alder Creek Planer')
+    await saveButton(page).focus()
+    await page.keyboard.press('Enter')
+
+    await expect(message(page, 'Mill 101 saved')).toBeInViewport()
+    await expect(millRow(page, 'Alder Creek Planer')).toBeVisible()
+    await expect(editButton).toBeFocused()
+    expect(api.writes).toEqual([
+      {
+        method: 'PUT',
+        path: '/api/mills/50',
+        search: '',
+        body: {
+          millName: 'Alder Creek Planer',
+          ispSellPriceZoneCode: '01',
+          clientNumber: '00012345',
+          clientLocnCode: '00',
+          effectiveDate: '2015-04-01',
+          expiryDate: '9999-12-31',
+          comments: 'Two shifts',
+          revisionCount: 1,
+        },
+      },
+    ])
+  })
+
+  test('refuses a stale edit until the mill is refreshed', async ({ page }) => {
+    await page.clock.install()
+    const api = await openMills(page)
+    await page.getByRole('button', { name: /^Edit mill 101,/ }).click()
+    api.changeAsAnotherUser(50, { clientLocnCode: '07' })
+    await field(page, 'Mill name').fill('Alder Creek Planer')
+    await saveButton(page).click()
+
+    const refusal = panel(page).getByRole('alert').filter({ hasText: 'This mill was updated' })
+    await expect(refusal).toContainText('was changed by IDIR\\MBROWN')
+    await expect(refusal).toContainText('Refresh to load the latest version')
+    await expect(saveButton(page)).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Refresh' }).click()
+    await expect(refusal).toHaveCount(0)
+    await expect(field(page, 'Mill name')).toHaveValue('Alder Creek Sawmill')
+    await expect(field(page, 'Client location')).toHaveValue('07')
+
+    await field(page, 'Mill name').fill('Alder Creek Planer')
+    await saveButton(page).click()
+    await expect(message(page, 'Mill 101 saved')).toBeInViewport()
+    // It is still there well after a passing message would have gone, until the next action.
+    await page.clock.fastForward('01:00')
+    await expect(message(page, 'Mill 101 saved')).toBeVisible()
+    await addMillButton(page).click()
+    await expect(message(page, 'Mill 101 saved')).toHaveCount(0)
+    expect(api.mills.find((mill) => mill.millId === 50)).toMatchObject({
+      millName: 'Alder Creek Planer',
+      clientLocnCode: '07',
+    })
+  })
+
+  test('deletes a mill only after it is named and confirmed', async ({ page }) => {
+    const api = await openMills(page)
+    const deleteButton = page.getByRole('button', {
+      name: 'Delete mill 102, in effect from Apr 1, 2022',
+    })
+    const dialog = page.getByRole('dialog', { name: /delete this mill/ })
+    await deleteButton.click()
+    await expect(dialog).toContainText(
+      'Mill 102 (Birch Valley Lumber), in effect from Apr 1, 2022, will be deleted.',
+    )
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(deleteButton).toBeFocused()
+    expect(api.writes).toHaveLength(0)
+
+    await page.keyboard.press('Enter')
+    await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+
+    await expect(message(page, 'Mill 102 deleted')).toBeInViewport()
+    // The row and its button are gone, so the next Tab continues from the page.
+    await expect(page.getByRole('main')).toBeFocused()
+    await expect(deleteButton).toHaveCount(0)
+    // The other version of the mill number is untouched.
+    await expect(millRow(page, 'Birch Valley Lumber')).toHaveCount(1)
+    expect(api.writes).toEqual([
+      { method: 'DELETE', path: '/api/mills/150', search: '?revisionCount=1', body: null },
+    ])
+  })
+
+  test('says in the dialog why a mill cannot be deleted', async ({ page }) => {
+    await openMills(page)
+    await page.getByRole('button', { name: /^Delete mill 103,/ }).click()
+    const dialog = page.getByRole('dialog', { name: /delete this mill/ })
+    await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+
+    await expect(dialog.getByRole('alert')).toContainText('it cannot be deleted')
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(millRow(page, 'Cedar Flats Chipping')).toBeVisible()
+  })
+
+  test('asks before unsaved edits are lost by leaving the page', async ({ page }) => {
+    const api = await openMills(page)
+    await page.getByRole('button', { name: /^Edit mill 101,/ }).click()
+    await field(page, 'Mill name').fill('Half typed')
+
+    await page.getByRole('link', { name: 'Inbox', exact: true }).click()
+    await expect(discardPrompt(page)).toBeVisible()
+    await page.getByRole('button', { name: 'Keep editing' }).click()
+    await expect(page).toHaveURL(/\/mills$/)
+    await expect(field(page, 'Mill name')).toHaveValue('Half typed')
+
+    await page.getByRole('link', { name: 'Inbox', exact: true }).click()
+    await page.getByRole('button', { name: 'Discard changes' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Inbox' })).toBeVisible()
+    expect(api.writes).toHaveLength(0)
+  })
+
+  test('asks before unsaved edits are lost by closing the editor or the tab', async ({ page }) => {
+    await openMills(page)
+    await addMillButton(page).click()
+    await page.keyboard.press('Escape')
+    await expect(panel(page)).toHaveCount(0)
+
+    await addMillButton(page).click()
+    await field(page, 'Mill name').fill('Half typed')
+    const browserPrompt = page.waitForEvent('dialog')
+    await page.close({ runBeforeUnload: true })
+    const prompt = await browserPrompt
+    expect(prompt.type()).toBe('beforeunload')
+    await prompt.dismiss()
+
+    await expect(field(page, 'Mill name')).toHaveValue('Half typed')
+    await field(page, 'Mill name').press('Escape')
+    await page.getByRole('button', { name: 'Discard changes' }).click()
+    await expect(panel(page)).toHaveCount(0)
+    await expect(addMillButton(page)).toBeFocused()
+  })
+
+  test('logging out is never held by unsaved edits', async ({ page }) => {
+    await openMills(page)
+    await addMillButton(page).click()
+    await field(page, 'Mill name').fill('Half typed')
+    const prompts: string[] = []
+    page.on('dialog', (dialog) => {
+      prompts.push(dialog.type())
+      void dialog.accept()
+    })
+
+    await page.getByRole('button', { name: 'Log out' }).click()
+
+    await expect(page.getByRole('button', { name: 'Log in with IDIR', exact: true })).toBeVisible()
+    expect(prompts).toEqual([])
+  })
+})

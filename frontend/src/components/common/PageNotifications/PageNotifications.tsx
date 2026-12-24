@@ -7,13 +7,13 @@ export interface PageNotification {
   id: string
   kind?: PageNotificationKind
   title?: string
-  subtitle: string
+  subtitle?: string
 }
 
 interface PageNotificationsProps {
   /** The keyed error map most pages already hold (`Record<rowId, message | null>`). */
   errors?: Record<string, string | null | undefined>
-  /** Explicit list, for pages whose messages aren't keyed by row. Wins over `errors`. */
+  /** What the user's last action did, such as a success. Shown below any errors. */
   notifications?: PageNotification[]
   /** Banner heading for a given key. Defaults to 'Error'. */
   titleFor?: (key: string) => string
@@ -22,8 +22,9 @@ interface PageNotificationsProps {
 }
 
 /**
- * The single error region every page renders above its heading, and the scroll/focus
- * target for useScrollToTopOnError.
+ * The one place a page says what its actions did, failures and successes alike, and the scroll and
+ * focus target for useScrollToTopOnError. A message stays until it is dismissed or the page removes
+ * it, so nobody has to read it against a clock.
  */
 const PageNotifications = ({
   errors,
@@ -32,16 +33,17 @@ const PageNotifications = ({
   onDismiss,
   ref,
 }: PageNotificationsProps) => {
-  const items: PageNotification[] =
-    notifications ??
-    Object.entries(errors ?? {})
+  const items: PageNotification[] = [
+    ...Object.entries(errors ?? {})
       .filter(([, message]) => !!message)
       .map(([key, message]) => ({
         id: key,
         kind: 'error' as const,
         title: titleFor?.(key) ?? 'Error',
         subtitle: message ?? '',
-      }))
+      })),
+    ...(notifications ?? []),
+  ]
 
   // Rendered even when empty so it stays a stable scroll and focus target — pages
   // capture the ref before the first error ever appears.
@@ -51,10 +53,10 @@ const PageNotifications = ({
         <div key={item.id} style={{ marginBottom: '1rem' }}>
           <InlineNotification
             kind={item.kind ?? 'error'}
+            lowContrast
             title={item.title ?? 'Error'}
             subtitle={item.subtitle}
             onClose={(): void => onDismiss?.(item.id)}
-            style={{ maxWidth: '100%' }}
           />
         </div>
       ))}

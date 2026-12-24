@@ -20,7 +20,6 @@ import ReusableDataTable, {
 } from '@/components/common/ReusableDataTable/ReusableDataTable'
 import SearchButton from '@/components/common/SearchButton/SearchButton'
 import TableResultsToolbar from '@/components/common/TableResultsToolbar/TableResultsToolbar'
-import { useNotifications } from '@/context/notification/useNotifications'
 import { useScrollToTopOnError } from '@/hooks/useScrollToTopOnError'
 import type { ResultPage, StatusCode, SubmissionSource } from '@/interfaces/SubmissionList'
 import { getIspSellPriceZoneCodes, getMills } from '@/service/mills-service'
@@ -82,6 +81,8 @@ type FormValues = {
 type SelectOption = { id: string; name: string }
 
 const DEFAULT_PAGE_SIZE = 100
+
+const EXPORT_CONFIRMATION_ID = 'export-confirmation'
 
 const EARLIEST_REPORT_YEAR = 1990
 
@@ -336,7 +337,7 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
   const [zoneOptions, setZoneOptions] = useState<SelectOption[]>([])
   const [statusCodes, setStatusCodes] = useState<StatusCode[]>([])
 
-  const { notifySuccess } = useNotifications()
+  const [exportConfirmation, setExportConfirmation] = useState<string | null>(null)
   const notificationsRef = useRef<HTMLDivElement>(null)
   // Only a failure of something the user did moves the page and the focus to its message. What fails
   // as the page opens is shown without moving anyone who has just arrived.
@@ -470,6 +471,7 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
     setValues(toFormValues(NO_FILTERS))
     setIsShowingFieldErrors(false)
     setErrors({})
+    setExportConfirmation(null)
     setQuery(null)
     setLoaded(null)
   }
@@ -490,10 +492,11 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
 
   const handleExport = (format: 'csv' | 'pdf') => {
     if (!query) return
+    setExportConfirmation(null)
     exportSubmissionList(kind, format, query.filters, query.sort)
       .then(() => {
         setError('export', null)
-        notifySuccess(`${title} exported to ${format.toUpperCase()}`)
+        setExportConfirmation(`${title} exported to ${format.toUpperCase()}`)
       })
       .catch(() =>
         setError(
@@ -667,7 +670,14 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
         ref={notificationsRef}
         errors={errors}
         titleFor={errorTitle}
-        onDismiss={(key) => setError(key, null)}
+        notifications={
+          exportConfirmation
+            ? [{ id: EXPORT_CONFIRMATION_ID, kind: 'success', title: exportConfirmation }]
+            : []
+        }
+        onDismiss={(key) =>
+          key === EXPORT_CONFIRMATION_ID ? setExportConfirmation(null) : setError(key, null)
+        }
       />
 
       <section

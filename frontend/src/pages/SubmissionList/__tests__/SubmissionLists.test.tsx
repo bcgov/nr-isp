@@ -25,18 +25,6 @@ vi.mock('@/service/submission-list-service', () => ({
   getStatusCodes: vi.fn(),
 }))
 
-const notifySuccess = vi.fn()
-vi.mock('@/context/notification/useNotifications', () => ({
-  useNotifications: () => ({
-    toasts: [],
-    notifySuccess,
-    notifyError: vi.fn(),
-    notifyWarning: vi.fn(),
-    notifyInfo: vi.fn(),
-    dismissToast: vi.fn(),
-  }),
-}))
-
 // Plain buttons in place of Carbon's floating menus, as in the Mills tests.
 vi.mock('@/components/common/Dropdown/Dropdown', () => ({
   default: ({
@@ -456,7 +444,10 @@ describe('Inbox and Search', () => {
         { field: 'millNumber', direction: 'ASC' },
       ),
     )
-    expect(notifySuccess).toHaveBeenCalledWith('ISP Search exported to CSV')
+    expect(await screen.findByText('ISP Search exported to CSV')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'close notification' }))
+    expect(screen.queryByText('ISP Search exported to CSV')).not.toBeInTheDocument()
   })
 
   it('restores the filters, sort and page after a visit to a sales summary', async () => {
