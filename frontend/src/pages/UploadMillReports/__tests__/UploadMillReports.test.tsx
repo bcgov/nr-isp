@@ -73,14 +73,19 @@ describe('UploadMillReports', () => {
     Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
   })
 
-  it('says that files are only checked and offers no way to submit', async () => {
+  it('says that files are uploaded only to be checked and offers no way to submit', async () => {
     renderPage()
-    expect(screen.getByText(/does not send them to the ministry/)).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Files you add are uploaded to ISP to be checked, but they are not saved or submitted.',
+      ),
+    ).toBeInTheDocument()
 
     chooseFiles(xmlFile('october.xml'))
     await answerCheck('october.xml', acceptablePreview)
 
     expect(await screen.findByText('No errors found in this file.')).toBeInTheDocument()
+    expect(screen.getByText('It was not saved or submitted.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /submit/i })).not.toBeInTheDocument()
   })
 

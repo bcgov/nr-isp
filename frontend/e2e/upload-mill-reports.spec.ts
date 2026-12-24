@@ -85,7 +85,9 @@ test.describe('mill report upload with a mocked preview API', () => {
     page,
   }) => {
     const previewApi = await openUploadPage(page)
-    await expect(page.getByText(/does not send them to the ministry/)).toBeVisible()
+    await expect(
+      page.getByText(/are uploaded to ISP to be checked, but they are not saved or submitted/),
+    ).toBeVisible()
 
     await pickFiles(page, [xmlFile('valid.xml'), xmlFile('blocked.xml'), xmlFile('flagged.xml')])
 

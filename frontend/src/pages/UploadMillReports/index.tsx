@@ -32,7 +32,7 @@ const summarizeChecks = (uploads: Upload[]) => {
   return {
     kind: 'success' as const,
     title: total === 1 ? 'No errors found in this file.' : `No errors found in ${total} files.`,
-    subtitle: 'Nothing was sent to the ministry.',
+    subtitle: `${total === 1 ? 'It was' : 'They were'} not saved or submitted.`,
   }
 }
 
@@ -86,8 +86,8 @@ const AccountUploads = () => {
         kind="info"
         lowContrast
         hideCloseButton
-        title="This page only checks your files. It does not send them to the ministry."
-        subtitle="Nothing is saved. Keep submitting your mill reports the way you do now."
+        title="Files you add are uploaded to ISP to be checked, but they are not saved or submitted."
+        subtitle="Keep submitting your mill reports the way you do now."
       />
       <section className="isp-upload__panel" aria-labelledby="mill-report-files-title">
         <h2 id="mill-report-files-title">Mill report files</h2>
