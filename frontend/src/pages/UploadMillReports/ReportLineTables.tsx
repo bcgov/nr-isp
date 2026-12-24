@@ -1,8 +1,7 @@
 import { TableCell } from '@carbon/react'
-import { useId } from 'react'
-import ReusableDataTable, {
-  type DataTableCell,
-  type TypedDataTableRow,
+import type {
+  DataTableCell,
+  TypedDataTableRow,
 } from '@/components/common/ReusableDataTable/ReusableDataTable'
 import type {
   ChipLine,
@@ -12,6 +11,7 @@ import type {
   MillReportPreview,
 } from '@/interfaces/MillReportPreview'
 import { formatDecimal } from '@/utils/numberFormatter'
+import ResultTable from './ResultTable'
 import { IssueCounts } from './UploadStatus'
 
 type ReportLine = LumberLine | ChipLine
@@ -25,7 +25,6 @@ type LineColumn<Line extends ReportLine> = {
 }
 
 const RESULT_COLUMN_KEY = 'result'
-const MOST_LINES_WITHOUT_PAGES = 10
 
 const volumeColumn: LineColumn<ReportLine> = {
   key: 'volume',
@@ -128,7 +127,6 @@ const LineTable = <Line extends ReportLine>({
   lines,
   columns,
 }: LineTableProps<Line>) => {
-  const titleId = useId()
   const errorCountOf = countByLine(preview.blockingErrors, detailType)
   const flagCountOf = countByLine(preview.reviewFlags, detailType)
   const allColumns: LineColumn<Line>[] = [
@@ -181,29 +179,19 @@ const LineTable = <Line extends ReportLine>({
   }
 
   return (
-    <section className="isp-upload__card" aria-labelledby={titleId}>
-      <div className="isp-upload__card-header">
-        <h3 id={titleId}>
-          {title} ({lines.length})
-        </h3>
-        {lines.length === 0 && <p>{emptyMessage}</p>}
-      </div>
-      {lines.length > 0 && (
-        <div className="isp-upload__lines">
-          <ReusableDataTable
-            headers={allColumns.map(({ key, header }) => ({ key, header, isSortable: true }))}
-            rows={lines.map((line) => ({
-              id: String(line.positionInFile),
-              ...Object.fromEntries(allColumns.map(({ key, valueOf }) => [key, valueOf(line)])),
-            }))}
-            isSortable
-            renderCell={renderCell}
-            getRowClassName={rowClassName}
-            showPagination={lines.length > MOST_LINES_WITHOUT_PAGES}
-          />
-        </div>
-      )}
-    </section>
+    <ResultTable
+      title={`${title} (${lines.length})`}
+      explanation={lines.length === 0 ? emptyMessage : undefined}
+      itemName="lines"
+      headers={allColumns.map(({ key, header }) => ({ key, header, isSortable: true }))}
+      rows={lines.map((line) => ({
+        id: String(line.positionInFile),
+        ...Object.fromEntries(allColumns.map(({ key, valueOf }) => [key, valueOf(line)])),
+      }))}
+      isSortable
+      renderCell={renderCell}
+      getRowClassName={rowClassName}
+    />
   )
 }
 

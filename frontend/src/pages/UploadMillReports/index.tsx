@@ -27,7 +27,6 @@ const summarizeChecks = (uploads: Upload[]) => {
         total === 1
           ? 'This file needs attention.'
           : `${failedCount} of ${total} files ${failedCount === 1 ? 'needs' : 'need'} attention.`,
-      subtitle: 'Select a file name to see why. Correct the file, then add it again.',
     }
   }
   return {
@@ -128,6 +127,8 @@ const AccountUploads = () => {
       </section>
       {selectedUpload && (
         <SelectedFileResult
+          // Each file starts on the first page of its own tables, in the file's order.
+          key={selectedUpload.id}
           upload={selectedUpload}
           isBeingChecked={selectedUpload === uploadBeingChecked}
         />

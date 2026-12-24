@@ -3,9 +3,15 @@ import { Button, InlineNotification } from '@carbon/react'
 import type { FiledMillReport, MillReportPreview } from '@/interfaces/MillReportPreview'
 import { downloadBlob } from '@/utils/downloadBlob'
 import { FILE_PICKER_ID, SELECTED_FILE_HEADING_ID } from './elementIds'
-import IssueTable from './IssueTable'
 import MillReportDetails from './MillReportDetails'
-import { blockingIssues, issuesToCsv, staffReviewIssues } from './uploadIssues'
+import ResultTable from './ResultTable'
+import {
+  blockingIssues,
+  formatXmlLocation,
+  issuesToCsv,
+  staffReviewIssues,
+  type UploadIssue,
+} from './uploadIssues'
 import type { Upload } from './uploads'
 import UploadStatus from './UploadStatus'
 
@@ -28,24 +34,46 @@ const ReplacementWarning = ({ report }: { report: FiledMillReport }) => (
   />
 )
 
+const ISSUE_HEADERS = [
+  { key: 'subject', header: 'Applies to' },
+  { key: 'location', header: 'Location in XML file' },
+  { key: 'message', header: 'Detail' },
+]
+
+const toIssueRows = (issues: UploadIssue[]) =>
+  issues.map((issue, index) => ({
+    id: String(index),
+    subject: issue.subject,
+    location: formatXmlLocation(issue),
+    message: issue.message,
+  }))
+
 const PreviewResult = ({ fileName, preview }: { fileName: string; preview: MillReportPreview }) => {
   const errors = blockingIssues(preview)
   const flags = staffReviewIssues(preview)
   return (
     <>
       {preview.reportToBeReplaced && <ReplacementWarning report={preview.reportToBeReplaced} />}
-      <IssueTable
-        severity="error"
-        title="Errors to correct"
-        explanation="The report cannot be accepted until these are corrected. Correct the XML file, then add it again."
-        issues={errors}
-      />
-      <IssueTable
-        severity="flag"
-        title="Flagged for staff review"
-        explanation="These do not stop the report from being accepted. Ministry staff look at them before they approve it. Change a value only if it is wrong."
-        issues={flags}
-      />
+      {errors.length > 0 && (
+        <ResultTable
+          severity="error"
+          title={`Errors to correct (${errors.length})`}
+          explanation="The report cannot be accepted until these are corrected. Correct the XML file, then add it again."
+          itemName="errors"
+          headers={ISSUE_HEADERS}
+          rows={toIssueRows(errors)}
+        />
+      )}
+      {flags.length > 0 && (
+        <ResultTable
+          severity="flag"
+          title={`Flagged for staff review (${flags.length})`}
+          explanation="These do not stop the report from being accepted. Ministry staff look at them before they approve it. Change a value only if it is wrong."
+          itemName="flags"
+          headers={ISSUE_HEADERS}
+          rows={toIssueRows(flags)}
+        />
+      )}
       {errors.length + flags.length > 0 && (
         <Button
           kind="tertiary"

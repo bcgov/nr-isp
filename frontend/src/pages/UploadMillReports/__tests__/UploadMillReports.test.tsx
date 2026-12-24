@@ -143,7 +143,7 @@ describe('UploadMillReports', () => {
     expect(within(result).getByText('4200 Synthetic Spruce Mill')).toBeInTheDocument()
     expect(within(result).getByText('00012345')).toBeInTheDocument()
 
-    const totals = within(result).getByRole('table', { name: 'Totals' })
+    const totals = within(result).getByRole('region', { name: 'Totals' })
     expect(within(totals).getByRole('row', { name: 'CLS lumber 1 56,000.00 80.000' })).toBeVisible()
     expect(
       within(totals).getByRole('row', { name: 'Non-CLS lumber 1 6,000.00 8.950' }),
@@ -173,12 +173,12 @@ describe('UploadMillReports', () => {
     chooseFiles(xmlFile('october.xml'))
     await answerCheck('october.xml', blockedPreview)
 
-    const errors = await screen.findByRole('table', { name: 'Errors to correct (2)' })
+    const errors = await screen.findByRole('region', { name: 'Errors to correct (2)' })
     expect(within(errors).getByRole('row', { name: /^Report Line 45 Contact phone/ })).toBeVisible()
     expect(
       within(errors).getByRole('row', { name: /^Lumber line 2 Line 23 Species FI/ }),
     ).toBeVisible()
-    const flags = screen.getByRole('table', { name: 'Flagged for staff review (1)' })
+    const flags = screen.getByRole('region', { name: 'Flagged for staff review (1)' })
     expect(within(flags).getByRole('row', { name: /^Chip line 1 Line 34/ })).toBeVisible()
     expect(screen.getByText(/do not stop the report from being accepted/)).toBeInTheDocument()
 
@@ -212,7 +212,8 @@ describe('UploadMillReports', () => {
 
     expect(await screen.findByText(/shown only when your account can report/)).toBeInTheDocument()
     expect(screen.getByText(/Totals are worked out once/)).toBeInTheDocument()
-    expect(screen.queryByRole('table', { name: 'Totals' })).not.toBeInTheDocument()
+    const totals = screen.getByRole('region', { name: 'Totals' })
+    expect(within(totals).queryByRole('table')).not.toBeInTheDocument()
     const lumber = screen.getByRole('region', { name: 'Lumber lines (1)' })
     expect(within(lumber).getByRole('row', { name: /^1 Not checked 12 —/ })).toBeVisible()
     expect(screen.getByText('This file has no chip lines.')).toBeInTheDocument()
@@ -270,6 +271,31 @@ describe('UploadMillReports', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Back to files' }))
     expect(screen.getByRole('button', { name: /Drag and drop files/ })).toHaveFocus()
+  })
+
+  it('pages a long list of errors and starts each file on its first page', async () => {
+    const previewWithErrors = (firstMessage: string): MillReportPreview => ({
+      ...blockedPreview,
+      blockingErrors: Array.from({ length: 11 }, (_, index) => ({
+        ...blockedPreview.blockingErrors[0],
+        message: index === 0 ? firstMessage : `Problem ${index + 1}.`,
+      })),
+    })
+    renderPage()
+    chooseFiles(xmlFile('a.xml'), xmlFile('b.xml'))
+    await answerCheck('a.xml', previewWithErrors('First problem of a.'))
+    await answerCheck('b.xml', previewWithErrors('First problem of b.'))
+    await screen.findByText('2 of 2 files need attention.')
+
+    const errors = () => screen.getByRole('region', { name: 'Errors to correct (11)' })
+    expect(within(errors()).getByText('1 – 10 of 11 errors')).toBeInTheDocument()
+    await userEvent.click(within(errors()).getByRole('button', { name: 'Next page' }))
+    expect(within(errors()).getByText('Problem 11.')).toBeInTheDocument()
+    expect(within(errors()).queryByText('First problem of a.')).not.toBeInTheDocument()
+
+    await userEvent.click(within(fileList()).getByRole('button', { name: 'b.xml' }))
+
+    expect(within(errors()).getByText('First problem of b.')).toBeInTheDocument()
   })
 
   it('cancels and ignores the check of a file removed while it runs', async () => {

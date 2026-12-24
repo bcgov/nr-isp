@@ -208,42 +208,19 @@
   }
 }
 
-.isp-upload__table {
-  width: 100%;
-  font-size: 0.875rem;
-
-  th,
-  td {
-    padding: 0.75rem 1rem;
-    text-align: start;
-    border-block-start: 1px solid var(--cds-border-subtle-01);
-    overflow-wrap: anywhere;
-    vertical-align: top;
-  }
-
-  thead th {
-    background: var(--cds-layer-accent-01);
-    font-weight: 600;
-  }
-
-  tbody th {
-    font-weight: 400;
-  }
-}
-
-.isp-upload__table--amounts td,
-.isp-upload__table--amounts th:not(:first-child) {
-  text-align: end;
-}
-
-// The line tables have many columns. Each is as wide as its content, so no number breaks across two
+// A report line has many columns. Each is as wide as its content, so no number breaks across two
 // lines, and a table wider than the page scrolls.
-.isp-upload__lines .reusable-table-container {
+.isp-upload .reusable-table-container {
   overflow-x: auto;
 
   .cds--data-table {
     min-width: 100%;
     table-layout: auto;
+  }
+
+  .cds--data-table th,
+  .cds--data-table td {
+    font-size: 0.875rem;
   }
 
   .cds--data-table td {
@@ -257,6 +234,11 @@
 
   .isp-upload__number {
     text-align: end;
+  }
+
+  // The card ends at the page controls.
+  + .cds--pagination {
+    margin-bottom: 0;
   }
 }
 

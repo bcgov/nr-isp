@@ -6,6 +6,7 @@ import type {
 import { formatMonthYear } from '@/utils/dateFormatter'
 import { formatDecimal } from '@/utils/numberFormatter'
 import { ChipLineTable, LumberLineTable } from './ReportLineTables'
+import ResultTable from './ResultTable'
 
 const ReportSummary = ({ preview }: { preview: MillReportPreview }) => {
   const { mill, reportMonth, reportYear } = preview
@@ -37,44 +38,41 @@ const ReportSummary = ({ preview }: { preview: MillReportPreview }) => {
   )
 }
 
-const TotalsRow = ({ group, totals }: { group: string; totals: GroupTotals | null }) => (
-  <tr>
-    <th scope="row">{group}</th>
-    <td>{totals?.lineCount ?? '—'}</td>
-    <td>{formatDecimal(totals?.totalSales ?? null, 2)}</td>
-    <td>{formatDecimal(totals?.totalConvertedVolume ?? null, 3)}</td>
-  </tr>
-)
+const TOTALS_HEADERS = [
+  { key: 'group', header: 'Group' },
+  { key: 'lineCount', header: 'Lines', align: 'right' as const },
+  { key: 'totalSales', header: 'Total sales ($)', align: 'right' as const },
+  { key: 'totalConvertedVolume', header: 'Converted volume', align: 'right' as const },
+]
+
+const toTotalsRow = (group: string, totals: GroupTotals | null) => ({
+  id: group,
+  group,
+  lineCount: totals?.lineCount ?? '—',
+  totalSales: formatDecimal(totals?.totalSales ?? null, 2),
+  totalConvertedVolume: formatDecimal(totals?.totalConvertedVolume ?? null, 3),
+})
 
 const ReportTotals = ({ totals }: { totals: MillReportTotals | null }) => (
-  <section className="isp-upload__card">
-    <div className="isp-upload__card-header">
-      <h3 id="report-totals-title">Totals</h3>
-      {!totals && (
-        <p>Totals are worked out once the errors about the whole report are corrected.</p>
-      )}
-    </div>
-    {totals && (
-      <table
-        className="isp-upload__table isp-upload__table--amounts"
-        aria-labelledby="report-totals-title"
-      >
-        <thead>
-          <tr>
-            <th scope="col">Group</th>
-            <th scope="col">Lines</th>
-            <th scope="col">Total sales ($)</th>
-            <th scope="col">Converted volume</th>
-          </tr>
-        </thead>
-        <tbody>
-          <TotalsRow group="CLS lumber" totals={totals.clsLumber} />
-          <TotalsRow group="Non-CLS lumber" totals={totals.nonClsLumber} />
-          <TotalsRow group="Chips" totals={totals.chips} />
-        </tbody>
-      </table>
-    )}
-  </section>
+  <ResultTable
+    title="Totals"
+    explanation={
+      totals
+        ? undefined
+        : 'Totals are worked out once the errors about the whole report are corrected.'
+    }
+    itemName="groups"
+    headers={TOTALS_HEADERS}
+    rows={
+      totals
+        ? [
+            toTotalsRow('CLS lumber', totals.clsLumber),
+            toTotalsRow('Non-CLS lumber', totals.nonClsLumber),
+            toTotalsRow('Chips', totals.chips),
+          ]
+        : []
+    }
+  />
 )
 
 /** The report as ISP read it: its mill and month, its totals, and every line. */
