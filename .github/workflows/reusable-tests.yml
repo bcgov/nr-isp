@@ -90,13 +90,14 @@ jobs:
             exit 1
           fi
 
+      # Only the smoke tests need a deployed site; the PR workflow runs every browser test.
       - name: Run basic Playwright smoke suite
         id: playwright
         env:
           E2E_BASE_URL: https://${{ env.PREFIX }}.${{ env.DOMAIN }}
           CI: "true"
         run: |
-          npx playwright test --project=${{ matrix.project }} --reporter=html,list
+          npx playwright test --project=${{ matrix.project }} --grep @smoke --reporter=html,list
 
       - uses: actions/upload-artifact@v7
         if: >-
