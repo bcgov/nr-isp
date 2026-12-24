@@ -404,7 +404,9 @@ describe('MillsPage', () => {
     ]) {
       expect(field(name)).toBeRequired()
       expect(field(name)).toBeInvalid()
-      expect(screen.getByText(`${name} is required.`)).toBeInTheDocument()
+      expect(
+        screen.getByText(`${name} ${name === 'Comments' ? 'are' : 'is'} required.`),
+      ).toBeInTheDocument()
     }
     expect(field('Expiry date')).not.toBeRequired()
     expect(field('Expiry date')).toBeValid()
@@ -421,6 +423,7 @@ describe('MillsPage', () => {
     expect(field('Mill number')).toHaveAttribute('maxlength', '10')
     expect(field('Mill name')).toHaveAttribute('maxlength', '100')
     expect(field('Client location')).toHaveAttribute('maxlength', '2')
+    expect(field('Comments')).toHaveAttribute('maxlength', '4000')
   })
 
   it('shows and pins an added mill while a search is active', async () => {
@@ -574,7 +577,7 @@ describe('MillsPage', () => {
     expect(panel('Edit mill 100')).toBeInTheDocument()
     expect(field('Mill number')).toHaveAttribute('readonly')
     expect(field('Mill name')).toHaveFocus()
-    expect(field('Comments')).not.toBeRequired()
+    expect(field('Comments')).toBeRequired()
     type('Mill name', 'Zed Mill')
     type('Comments', 'updated comment')
     chooseZone('Z2 - Zone Two')
@@ -631,15 +634,21 @@ describe('MillsPage', () => {
     expect(screen.getByText('2 results found')).toBeInTheDocument()
   })
 
-  it('sends a mill without comments back without any', async () => {
+  it('lists a mill without comments, and asks for some when it is edited', async () => {
     await renderPage()
     await searchAll()
+    expect(rowFor('Beta Mill')).toBeInTheDocument()
     openEditPanel('Beta Mill')
-    expect(field('Comments')).toHaveValue('')
+    type('Comments', '  ')
     save()
+    expect(screen.getByText('Comments are required.')).toBeInTheDocument()
+    expect(field('Comments')).toHaveFocus()
+    expect(updateMill).not.toHaveBeenCalled()
 
+    type('Comments', 'Reviewed')
+    save()
     await waitFor(() =>
-      expect(updateMill).toHaveBeenCalledWith(2, expect.objectContaining({ comments: null })),
+      expect(updateMill).toHaveBeenCalledWith(2, expect.objectContaining({ comments: 'Reviewed' })),
     )
   })
 

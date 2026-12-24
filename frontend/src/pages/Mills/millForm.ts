@@ -54,7 +54,7 @@ export const millFormValuesFrom = (mill: MillModel): MillFormValues => ({
 
 const FIELDS_REFUSED_WHEN_EMPTY: Record<'add' | 'edit', (keyof MillFormValues)[]> = {
   add: ['millNumber', 'millName', 'clientNumber', 'clientLocnCode', 'effectiveDate', 'comments'],
-  edit: ['millName', 'clientNumber', 'clientLocnCode', 'effectiveDate', 'expiryDate'],
+  edit: ['millName', 'clientNumber', 'clientLocnCode', 'effectiveDate', 'expiryDate', 'comments'],
 }
 
 /**
@@ -80,7 +80,10 @@ export const validateMillForm = (
 ): MillFormErrors => {
   const errors: MillFormErrors = {}
   for (const field of FIELDS_REFUSED_WHEN_EMPTY[editedMill ? 'edit' : 'add']) {
-    if (!values[field]) errors[field] = `${MILL_FIELD_LABELS[field]} is required.`
+    // The API refuses a value of only spaces too.
+    if (!values[field].trim()) {
+      errors[field] = `${MILL_FIELD_LABELS[field]} ${field === 'comments' ? 'are' : 'is'} required.`
+    }
   }
 
   const keepsItsName =
@@ -125,8 +128,7 @@ export const toMillUpdate = (values: MillFormValues, editedMill: MillModel): Mil
   ispSellPriceZoneCode: values.ispSellPriceZoneCode || editedMill.ispSellPriceZoneCode,
   clientNumber: values.clientNumber,
   clientLocnCode: values.clientLocnCode,
-  // A mill that never had comments goes back without any, rather than with an empty text.
-  comments: values.comments || editedMill.comments ? values.comments : editedMill.comments,
+  comments: values.comments,
   effectiveDate: values.effectiveDate,
   expiryDate: values.expiryDate,
   revisionCount: editedMill.revisionCount,

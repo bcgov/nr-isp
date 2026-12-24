@@ -8,7 +8,8 @@ import java.time.LocalDate;
 /**
  * Body of {@code POST /mills}, which adds a new mill number, and of {@code POST
  * /mills/{millNumber}/versions}, which adds a version of an existing one. A missing expiry date
- * leaves the version open-ended. Limits match the {@code MILL} columns.
+ * leaves the version open-ended. Limits match the {@code MILL} columns. Comments are required, as
+ * in the original ISP, although their column allows none.
  */
 public record NewMill(
     @NotNull Long millNumber,
@@ -18,4 +19,4 @@ public record NewMill(
     @NotBlank @Size(max = 2) String clientLocnCode,
     @NotNull LocalDate effectiveDate,
     LocalDate expiryDate,
-    @Size(max = 4000) String comments) {}
+    @NotBlank @Size(max = 4000) String comments) {}
