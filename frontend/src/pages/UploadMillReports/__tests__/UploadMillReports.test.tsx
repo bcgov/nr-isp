@@ -97,10 +97,10 @@ describe('UploadMillReports', () => {
     expect(checks.map(({ fileName }) => fileName)).toEqual(['a.xml'])
     expect(within(fileEntry('a.xml')).getByText('Checking…')).toBeInTheDocument()
     expect(within(fileEntry('b.xml')).getByText('Waiting')).toBeInTheDocument()
-    expect(screen.getByText('Checking files: 0 of 3 checked.')).toBeInTheDocument()
+    expect(screen.getByText('Checking files: 3 left.')).toBeInTheDocument()
 
     await answerCheck('a.xml', acceptablePreview)
-    expect(await screen.findByText('Checking files: 1 of 3 checked.')).toBeInTheDocument()
+    expect(await screen.findByText('Checking files: 2 left.')).toBeInTheDocument()
     expect(within(fileEntry('a.xml')).getByText('No problems found')).toBeInTheDocument()
     expect(checks.map(({ fileName }) => fileName)).toEqual(['a.xml', 'b.xml'])
 
@@ -119,6 +119,9 @@ describe('UploadMillReports', () => {
     renderPage()
 
     chooseFiles(new File(['%PDF'], 'scan.pdf'), xmlFile('october.xml'))
+
+    // The refused file never counts as checked.
+    expect(screen.getByText('Checking files: 1 left.')).toBeInTheDocument()
     await answerCheck('october.xml', acceptablePreview)
 
     expect(await screen.findByText('1 of 2 files needs attention.')).toBeInTheDocument()

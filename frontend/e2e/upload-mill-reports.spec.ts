@@ -91,7 +91,7 @@ test.describe('mill report upload with a mocked preview API', () => {
 
     await pickFiles(page, [xmlFile('valid.xml'), xmlFile('blocked.xml'), xmlFile('flagged.xml')])
 
-    await expect(page.getByText('Checking files: 0 of 3 checked.')).toBeVisible()
+    await expect(page.getByText('Checking files: 3 left.')).toBeVisible()
     await previewApi.answer(1, acceptablePreview)
     await expect(fileEntry(page, 'valid.xml')).toContainText('No problems found')
     await expect(fileEntry(page, 'flagged.xml')).toContainText('Waiting')

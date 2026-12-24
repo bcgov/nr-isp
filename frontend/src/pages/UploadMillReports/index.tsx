@@ -14,10 +14,8 @@ const summarizeChecks = (uploads: Upload[]) => {
   const total = uploads.length
   const waitingCount = uploads.filter(isWaitingForCheck).length
   if (waitingCount > 0) {
-    return {
-      kind: 'info' as const,
-      title: `Checking files: ${total - waitingCount} of ${total} checked.`,
-    }
+    // Counts what is left, because a file that was refused is done without being checked.
+    return { kind: 'info' as const, title: `Checking files: ${waitingCount} left.` }
   }
   const failedCount = uploads.filter((upload) => !upload.preview?.acceptable).length
   if (failedCount > 0) {
