@@ -17,6 +17,7 @@ describe('reloadWhenPageIsMissing', () => {
     stopWatching()
     vi.useRealTimers()
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
     reload.mockClear()
   })
 
@@ -35,6 +36,13 @@ describe('reloadWhenPageIsMissing', () => {
     vi.advanceTimersByTime(1)
     failToLoadPage()
     expect(reload).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not reload while offline', () => {
+    vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false)
+    failToLoadPage()
+
+    expect(reload).not.toHaveBeenCalled()
   })
 
   it('stops watching', () => {
