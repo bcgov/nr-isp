@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { approver, authValue, renderWithProviders } from '@/__tests__/test-utils'
 import type { MillModel } from '@/interfaces/Mill'
@@ -31,16 +32,19 @@ vi.mock('@/service/mills-service', () => ({
 vi.mock('@/components/common/Dropdown/Dropdown', () => ({
   default: ({
     id,
+    titleText,
     items,
     itemToString,
     onChange,
   }: {
     id: string
+    titleText: ReactNode
     items: unknown[]
     itemToString: (item: unknown) => string
     onChange: (e: { selectedItem: unknown }) => void
   }) => (
     <div data-testid={id}>
+      <span data-testid={`${id}-label`}>{titleText}</span>
       {items.map((item) => (
         <button
           key={itemToString(item)}
@@ -412,6 +416,20 @@ describe('MillsPage', () => {
     expect(field('Expiry date')).toBeValid()
     expect(field('Mill number')).toHaveFocus()
     expect(createMill).not.toHaveBeenCalled()
+  })
+
+  it('adds a mill without a zone, which is not marked as required', async () => {
+    await renderPage()
+    openAddPanel()
+    expect(screen.getByTestId('mill-ispSellPriceZoneCode-label').textContent).toBe('Zone')
+    fillNewMill()
+    chooseZone('Select...')
+    save()
+
+    await expectSuccess('Mill 300 added')
+    expect(createMill).toHaveBeenCalledWith(
+      expect.objectContaining({ ispSellPriceZoneCode: undefined }),
+    )
   })
 
   it('accepts only digits in the new mill number', async () => {

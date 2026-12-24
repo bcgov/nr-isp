@@ -6,7 +6,7 @@ import RequiredLabel from '@/components/common/RequiredLabel/RequiredLabel'
 import type { MillModel } from '@/interfaces/Mill'
 import MillDateField from '@/pages/Mills/MillDateField'
 import {
-  isMarkedRequired,
+  isRequired,
   MILL_FIELD_LABELS,
   type MillFormErrors,
   type MillFormValues,
@@ -60,7 +60,7 @@ const MillFormFields = ({
   }, [errors])
 
   const labelFor = (field: keyof MillFormValues) =>
-    isMarkedRequired(field, editedMill) ? (
+    isRequired(field, editedMill) ? (
       <RequiredLabel>{MILL_FIELD_LABELS[field]}</RequiredLabel>
     ) : (
       MILL_FIELD_LABELS[field]
@@ -69,7 +69,7 @@ const MillFormFields = ({
   const textField = (field: keyof MillFormValues, maxLength: number, helperText?: string) => ({
     id: `mill-${field}`,
     labelText: labelFor(field),
-    'aria-required': isMarkedRequired(field, editedMill),
+    'aria-required': isRequired(field, editedMill),
     value: values[field],
     maxLength,
     readOnly: isReadOnly,
@@ -150,7 +150,7 @@ const MillFormFields = ({
             editedMill ? 'year-month-day' : 'year-month-day. Leave empty for a mill with no expiry.'
           }
           initialValue={initialDates.expiryDate}
-          isRequired={isMarkedRequired('expiryDate', editedMill)}
+          isRequired={isRequired('expiryDate', editedMill)}
           isReadOnly={isReadOnly}
           error={errors.expiryDate}
           onChange={(expiryDate) => onChange({ expiryDate })}

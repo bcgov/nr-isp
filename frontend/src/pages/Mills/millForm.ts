@@ -52,18 +52,13 @@ export const millFormValuesFrom = (mill: MillModel): MillFormValues => ({
   comments: mill.comments ?? '',
 })
 
-const FIELDS_REFUSED_WHEN_EMPTY: Record<'add' | 'edit', (keyof MillFormValues)[]> = {
+const REQUIRED_FIELDS: Record<'add' | 'edit', (keyof MillFormValues)[]> = {
   add: ['millNumber', 'millName', 'clientNumber', 'clientLocnCode', 'effectiveDate', 'comments'],
   edit: ['millName', 'clientNumber', 'clientLocnCode', 'effectiveDate', 'expiryDate', 'comments'],
 }
 
-/**
- * Whether the label carries the required mark. The zone carries it although neither this page nor
- * the API refuses a mill without one.
- */
-export const isMarkedRequired = (field: keyof MillFormValues, editedMill?: MillModel): boolean =>
-  field === 'ispSellPriceZoneCode' ||
-  FIELDS_REFUSED_WHEN_EMPTY[editedMill ? 'edit' : 'add'].includes(field)
+export const isRequired = (field: keyof MillFormValues, editedMill?: MillModel): boolean =>
+  REQUIRED_FIELDS[editedMill ? 'edit' : 'add'].includes(field)
 
 const normalizedName = (millName: string) => millName.trim().toLowerCase()
 
@@ -79,7 +74,7 @@ export const validateMillForm = (
   editedMill?: MillModel,
 ): MillFormErrors => {
   const errors: MillFormErrors = {}
-  for (const field of FIELDS_REFUSED_WHEN_EMPTY[editedMill ? 'edit' : 'add']) {
+  for (const field of REQUIRED_FIELDS[editedMill ? 'edit' : 'add']) {
     // The API refuses a value of only spaces too.
     if (!values[field].trim()) {
       errors[field] = `${MILL_FIELD_LABELS[field]} ${field === 'comments' ? 'are' : 'is'} required.`
