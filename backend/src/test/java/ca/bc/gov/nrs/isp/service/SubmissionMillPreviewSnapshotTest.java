@@ -58,7 +58,7 @@ class SubmissionMillPreviewSnapshotTest {
                       () -> {
                         jdbcTemplate.update("UPDATE THE.MILL SET CLIENT_NUMBER = '00067890'");
                         jdbcTemplate.update(
-                            "INSERT INTO THE.MILL_REPORT VALUES (1, 50, 'APP', 2026, 10)");
+                            "INSERT INTO THE.MILL_REPORT VALUES (1, 50, 'APP', 2026, 10, 1)");
                       })
                   .join();
               return versionsInEffect;
@@ -79,6 +79,7 @@ class SubmissionMillPreviewSnapshotTest {
 
     assertThat(resolved.clientNumber()).isEqualTo("00012345");
     assertThat(resolved.reportMonthApproved()).isFalse();
+    assertThat(resolved.reportsAlreadyFiledForMonth()).isEmpty();
   }
 
   @Test
@@ -87,5 +88,6 @@ class SubmissionMillPreviewSnapshotTest {
 
     assertThat(resolved.clientNumber()).isEqualTo("00012345");
     assertThat(resolved.reportMonthApproved()).isFalse();
+    assertThat(resolved.reportsAlreadyFiledForMonth()).isEmpty();
   }
 }

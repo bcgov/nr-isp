@@ -450,7 +450,7 @@ class MillsEndToEndTest {
         "INSERT INTO THE.MILL VALUES (7, 4200, 'Reported Mill', NULL, '00012345', '01', "
             + "DATE '2020-01-01', DATE '9999-12-31', NULL, 1, 'SYSTEM', CURRENT_TIMESTAMP, "
             + "'SYSTEM', CURRENT_TIMESTAMP)");
-    jdbcTemplate.update("INSERT INTO THE.MILL_REPORT VALUES (1, 7, 'PRO', 2024, 1)");
+    jdbcTemplate.update("INSERT INTO THE.MILL_REPORT VALUES (1, 7, 'PRO', 2024, 1, 1)");
 
     mvc.perform(delete("/api/mills/7?revisionCount=1").with(admin()))
         .andExpect(status().isBadRequest())

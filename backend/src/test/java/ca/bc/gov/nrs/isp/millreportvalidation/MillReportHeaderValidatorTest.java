@@ -87,7 +87,7 @@ class MillReportHeaderValidatorTest {
 
   private final MillReportHeaderValidator validator = validatorAt(NOON_15_DECEMBER_2026_IN_BC);
   private final RecordingHeaderFacts millInEffectAndMonthOpen =
-      new RecordingHeaderFacts(new MillForReportMonth.InEffect(MILL_ID), false);
+      new RecordingHeaderFacts(new MillForReportMonth.InEffect(MILL_ID, false), false);
 
   @Test
   void acceptsACompleteHeader() {
@@ -194,7 +194,7 @@ class MillReportHeaderValidatorTest {
     void reuploadForAnApprovedMonthGetsOnlyTheApprovedMonthMessage() {
       SubmittedMillReport report = parsed(fixtureBytes("07-duplicate-of-01.xml"));
       RecordingHeaderFacts approvedMonth =
-          new RecordingHeaderFacts(new MillForReportMonth.InEffect(MILL_ID), true);
+          new RecordingHeaderFacts(new MillForReportMonth.InEffect(MILL_ID, false), true);
 
       assertThat(validator.validateUploadedReportHeader(report, approvedMonth))
           .extracting(
@@ -425,7 +425,7 @@ class MillReportHeaderValidatorTest {
   class ApprovedMonth {
 
     private final RecordingHeaderFacts approvedMonth =
-        new RecordingHeaderFacts(new MillForReportMonth.InEffect(MILL_ID), true);
+        new RecordingHeaderFacts(new MillForReportMonth.InEffect(MILL_ID, false), true);
 
     @Test
     void refusesAnUploadForAnApprovedMonth() {
@@ -457,6 +457,67 @@ class MillReportHeaderValidatorTest {
               submitter(null, null, "not-an-email", null));
 
       assertThat(validator.validateUploadedReportHeader(emptyReportWithoutAPhone, approvedMonth))
+          .extracting(MillReportFinding::code)
+          .containsExactly(MillReportHeaderValidator.REPORT_MONTH_ALREADY_APPROVED);
+    }
+  }
+
+  @Nested
+  class MonthReportedUnderAnotherMillRecord {
+
+    private final RecordingHeaderFacts reportedUnderAnotherVersion =
+        new RecordingHeaderFacts(new MillForReportMonth.InEffect(MILL_ID, true), false);
+
+    @Test
+    void refusesAMonthAlreadyReportedUnderAnotherVersionOfTheMillNumber() {
+      assertThat(
+              validator.validateUploadedReportHeader(
+                  report(2026, 10, submitter()), reportedUnderAnotherVersion))
+          .extracting(
+              MillReportFinding::kind,
+              MillReportFinding::code,
+              MillReportFinding::xmlLineNumber,
+              MillReportFinding::message)
+          .containsExactly(
+              tuple(
+                  MillReportFinding.Kind.BLOCKING_ERROR,
+                  MillReportHeaderValidator.REPORT_MONTH_REPORTED_UNDER_ANOTHER_MILL_RECORD,
+                  REPORT_ELEMENT_LINE,
+                  "A report for 10/2026 is already recorded under another mill record of mill"
+                      + " number "
+                      + MILL_NUMBER
+                      + ". Please contact the ministry to correct the mill records before you"
+                      + " submit for this month."));
+    }
+
+    @Test
+    void isTheOnlyFindingBecauseNothingInTheFileCanBeAcceptedForThatMonth() {
+      SubmittedMillReport emptyReportWithoutAPhone =
+          new SubmittedMillReport(
+              REPORT_ELEMENT_LINE,
+              2026,
+              10,
+              null,
+              List.of(),
+              List.of(),
+              submitter(null, null, "not-an-email", null));
+
+      assertThat(
+              validator.validateUploadedReportHeader(
+                  emptyReportWithoutAPhone, reportedUnderAnotherVersion))
+          .extracting(MillReportFinding::code)
+          .containsExactly(
+              MillReportHeaderValidator.REPORT_MONTH_REPORTED_UNDER_ANOTHER_MILL_RECORD);
+    }
+
+    @Test
+    void anApprovedMonthKeepsItsOwnMessage() {
+      RecordingHeaderFacts approvedAndReportedUnderAnotherVersion =
+          new RecordingHeaderFacts(new MillForReportMonth.InEffect(MILL_ID, true), true);
+
+      assertThat(
+              validator.validateUploadedReportHeader(
+                  report(2026, 10, submitter()), approvedAndReportedUnderAnotherVersion))
           .extracting(MillReportFinding::code)
           .containsExactly(MillReportHeaderValidator.REPORT_MONTH_ALREADY_APPROVED);
     }
@@ -499,7 +560,7 @@ class MillReportHeaderValidatorTest {
             @Override
             public MillForReportMonth findMillForReportMonth(
                 int millNumber, LocalDate reportMonthLastDay) {
-              return new MillForReportMonth.InEffect(MILL_ID);
+              return new MillForReportMonth.InEffect(MILL_ID, false);
             }
 
             @Override
