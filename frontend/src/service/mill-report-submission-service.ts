@@ -1,8 +1,12 @@
 import type { MillReportPreview } from '@/interfaces/MillReportPreview'
 import { ApiError, apiFetch, readErrorMessage } from '@/service/api-service'
 
-// For a refusal without a message of its own. The API explains only what is wrong with the request,
-// and the proxy in front of it refuses a request over its own limit without any text.
+// The refusals the API explains in words meant for the submitter. Text in any other failed answer
+// comes from something else on the way, such as a proxy, and is never shown.
+const STATUSES_EXPLAINED_BY_API = [400, 413]
+
+// For a refusal without such an explanation. The proxy in front of the API also answers 413, without
+// any text, to a request over its own limit.
 const REFUSAL_MESSAGES: Partial<Record<number, string>> = {
   403: 'Your account is not allowed to check this file.',
   413: 'This file is too large for ISP to check.',
@@ -29,7 +33,12 @@ export const previewMillReport = async (
     const fallback =
       REFUSAL_MESSAGES[response.status] ??
       'ISP could not check this file. Add the file again later.'
-    throw new ApiError(response.status, await readErrorMessage(response, fallback))
+    throw new ApiError(
+      response.status,
+      STATUSES_EXPLAINED_BY_API.includes(response.status)
+        ? await readErrorMessage(response, fallback)
+        : `${fallback} (HTTP ${response.status})`,
+    )
   }
   return (await response.json()) as MillReportPreview
 }

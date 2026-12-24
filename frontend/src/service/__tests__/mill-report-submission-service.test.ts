@@ -72,4 +72,12 @@ describe('previewMillReport', () => {
       )
     })
   })
+
+  it.each([403, 500, 503])('never shows the text of a %s answer', async (status) => {
+    fetchMock.mockResolvedValue(new Response('upstream connect error', { status }))
+
+    await expect(previewMillReport(file, new AbortController().signal)).rejects.toThrow(
+      /^(Your account|ISP could not check|ISP cannot check).* \(HTTP \d+\)$/,
+    )
+  })
 })
