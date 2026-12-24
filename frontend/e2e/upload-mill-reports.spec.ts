@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 import type { MillReportPreview } from '../src/interfaces/MillReportPreview'
 import {
   acceptablePreview,
@@ -6,6 +6,7 @@ import {
   flaggedPreview,
 } from '../src/pages/UploadMillReports/__tests__/previewFixtures'
 import { clientSubmitter, MockSso, staffApprover } from './support/mock-sso'
+import { expect, test } from './support/test'
 
 const UPLOAD_PATH = '/upload-mill-reports'
 const PREVIEW_API_PATH = '/api/mill-report-submissions/preview'
@@ -28,16 +29,21 @@ class MockPreviewApi {
     return previewApi
   }
 
-  async answer(requestNumber: number, preview: MillReportPreview) {
+  /** The numbered request, once the page has sent it. */
+  async request(requestNumber: number): Promise<Route> {
     await expect.poll(() => this.requests.length).toBeGreaterThanOrEqual(requestNumber)
-    await this.requests[requestNumber - 1].fulfill({ json: preview })
+    return this.requests[requestNumber - 1]
+  }
+
+  async answer(requestNumber: number, preview: MillReportPreview) {
+    await (await this.request(requestNumber)).fulfill({ json: preview })
   }
 }
 
-const xmlFile = (name: string) => ({
+const xmlFile = (name: string, content: Buffer = Buffer.from('<report/>')) => ({
   name,
   mimeType: 'text/xml',
-  buffer: Buffer.from('<report/>'),
+  buffer: content,
 })
 
 const openUploadPage = async (page: Page): Promise<MockPreviewApi> => {
@@ -111,7 +117,7 @@ test.describe('mill report upload with a mocked preview API', () => {
     const result = page.getByRole('region', { name: 'Selected file: valid.xml' })
     await expect(result.getByText('October 2026')).toBeVisible()
     await expect(result.getByText('4200 Synthetic Spruce Mill')).toBeVisible()
-    await expect(result.getByRole('table', { name: 'Totals' })).toContainText('56,000.00')
+    await expect(result.getByRole('region', { name: 'Totals' })).toContainText('56,000.00')
     await expect(result.getByRole('heading', { name: 'Lumber lines (2)' })).toBeVisible()
     await expect(result.getByRole('heading', { name: 'Chip lines (1)' })).toBeVisible()
   })
@@ -125,11 +131,11 @@ test.describe('mill report upload with a mocked preview API', () => {
     await previewApi.answer(1, blockedPreview)
 
     await expect(page.getByText('This file needs attention.')).toBeVisible()
-    const errors = page.getByRole('table', { name: 'Errors to correct (2)' })
+    const errors = page.getByRole('region', { name: 'Errors to correct (2)' })
     await expect(
       errors.getByRole('row', { name: /Lumber line 2 Line 23 Species FI/ }),
     ).toBeVisible()
-    const flags = page.getByRole('table', { name: 'Flagged for staff review (1)' })
+    const flags = page.getByRole('region', { name: 'Flagged for staff review (1)' })
     await expect(flags.getByRole('row', { name: /Chip line 1 Line 34/ })).toBeVisible()
 
     const downloadStarted = page.waitForEvent('download')
@@ -146,8 +152,8 @@ test.describe('mill report upload with a mocked preview API', () => {
     await previewApi.answer(1, flaggedPreview)
 
     await expect(page.getByText('No errors found in this file.')).toBeVisible()
-    await expect(page.getByRole('table', { name: /Flagged for staff review \(2\)/ })).toBeVisible()
-    await expect(page.getByRole('table', { name: /Errors to correct/ })).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Flagged for staff review (2)' })).toBeVisible()
+    await expect(page.getByRole('region', { name: /Errors to correct/ })).toHaveCount(0)
     await expect(page.getByText(/would replace report 5001/)).toBeVisible()
   })
 
@@ -164,6 +170,80 @@ test.describe('mill report upload with a mocked preview API', () => {
     await expect(fileEntry(page, 'first.xml')).toContainText('No problems found')
     await expect(fileEntry(page, 'second.xml')).toContainText('No problems found')
     expect(previewApi.requests).toHaveLength(2)
+  })
+
+  test('a file over 1 MB is refused by the page and never sent', async ({ page }) => {
+    const previewApi = await openUploadPage(page)
+
+    await pickFiles(page, [
+      xmlFile('largest-allowed.xml', Buffer.alloc(1_048_576, ' ')),
+      xmlFile('too-large.xml', Buffer.alloc(1_048_577, ' ')),
+    ])
+    await previewApi.answer(1, acceptablePreview)
+
+    await expect(page.getByText('1 of 2 files needs attention.')).toBeVisible()
+    await page.getByRole('button', { name: 'too-large.xml', exact: true }).click()
+    await expect(page.getByText(/at most 1 MB \(1,048,576 bytes\)/)).toBeVisible()
+    expect(previewApi.requests).toHaveLength(1)
+  })
+
+  test('every way the API can turn a file away is explained against that file', async ({
+    page,
+  }) => {
+    const jsonError = (status: number) => ({ status, json: { status, error: 'Internal' } })
+    const textError = (status: number, body: string) => ({
+      status,
+      contentType: 'text/plain;charset=UTF-8',
+      body,
+    })
+    const refusals = [
+      {
+        name: 'bad-request.xml',
+        answer: textError(400, 'Upload one mill report file at a time.'),
+        message: 'Upload one mill report file at a time.',
+      },
+      {
+        name: 'forbidden.xml',
+        answer: jsonError(403),
+        message: /Your account is not allowed to check this file/,
+      },
+      {
+        name: 'over-the-limit.xml',
+        answer: textError(413, 'A mill report file may be at most 1,048,576 bytes.'),
+        message: 'A mill report file may be at most 1,048,576 bytes.',
+      },
+      {
+        name: 'refused-by-the-proxy.xml',
+        answer: { status: 413 },
+        message: /This file is too large for ISP to check/,
+      },
+      {
+        name: 'unavailable.xml',
+        answer: jsonError(503),
+        message: /ISP cannot check mill report files right now/,
+      },
+      { name: 'offline.xml', answer: null, message: /ISP could not be reached/ },
+    ]
+    const previewApi = await openUploadPage(page)
+
+    await pickFiles(
+      page,
+      refusals.map(({ name }) => xmlFile(name)),
+    )
+    for (const [index, { answer }] of refusals.entries()) {
+      const request = await previewApi.request(index + 1)
+      await (answer ? request.fulfill(answer) : request.abort('connectionfailed'))
+    }
+
+    await expect(page.getByText('6 of 6 files need attention.')).toBeVisible()
+    for (const { name, message } of refusals) {
+      await expect(fileEntry(page, name)).toContainText('Not checked')
+      await page.getByRole('button', { name, exact: true }).click()
+      const result = page.getByRole('region', { name: `Selected file: ${name}` })
+      await expect(result.getByText('This file was not checked.')).toBeVisible()
+      await expect(result.getByText(message)).toBeVisible()
+      await expect(result).not.toContainText('Internal')
+    }
   })
 
   test('removing a file while it is checked cancels its request', async ({ page }) => {

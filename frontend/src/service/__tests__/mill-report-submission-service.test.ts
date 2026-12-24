@@ -42,6 +42,7 @@ describe('previewMillReport', () => {
 
   it.each([
     [400, 'Choose a mill report XML file that is not empty.'],
+    [400, 'Upload one mill report file at a time.'],
     [413, 'The file is too large; a mill report file may be at most 1,048,576 bytes.'],
   ])('reports what the API says about a file it refuses with %s', async (status, message) => {
     fetchMock.mockResolvedValue(
@@ -53,12 +54,22 @@ describe('previewMillReport', () => {
     )
   })
 
-  it.each([
+  describe.each([
+    [400, 'ISP could not check this file. Add the file again later. (HTTP 400)'],
     [403, 'Your account is not allowed to check this file. (HTTP 403)'],
-    [503, 'ISP could not check this file. Try again later. (HTTP 503)'],
-  ])('keeps the internals of a %s answer off the screen', async (status, message) => {
-    fetchMock.mockResolvedValue(Response.json({ error: 'internal' }, { status }))
+    [413, 'This file is too large for ISP to check. (HTTP 413)'],
+    [500, 'ISP could not check this file. Add the file again later. (HTTP 500)'],
+    [503, 'ISP cannot check mill report files right now. Add the file again later. (HTTP 503)'],
+  ])('a %s answer without a message for the submitter', (status, message) => {
+    it.each([
+      ['no body', () => new Response(null, { status })],
+      ['a JSON error body', () => Response.json({ error: 'internal' }, { status })],
+    ])('is explained in plain words when it has %s', async (_body, answer) => {
+      fetchMock.mockResolvedValue(answer())
 
-    await expect(previewMillReport(file, new AbortController().signal)).rejects.toThrow(message)
+      await expect(previewMillReport(file, new AbortController().signal)).rejects.toEqual(
+        new ApiError(status, message),
+      )
+    })
   })
 })
