@@ -131,11 +131,15 @@ public class MillReportPreviewService {
         findings.add(missingZone.get());
       } else {
         lumberResult =
-            lumberLineValidator.validateUploadedLumberLines(report, zone, lumberReferenceFacts);
+            lumberLineValidator.validateUploadedLumberLines(
+                report,
+                zone,
+                RememberedAnswers.of(LumberReferenceFacts.class, lumberReferenceFacts));
         findings.addAll(lumberResult.findings());
       }
       derivedChipLines =
-          chipLineValidator.deriveAndValidateUploadedChipLines(report, zone, chipLineFacts);
+          chipLineValidator.deriveAndValidateUploadedChipLines(
+              report, zone, RememberedAnswers.of(ChipLineFacts.class, chipLineFacts));
       derivedChipLines.forEach(line -> findings.addAll(line.findings()));
     }
 

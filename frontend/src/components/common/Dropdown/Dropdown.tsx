@@ -5,6 +5,8 @@ import { useMenuWidth } from '@/hooks/useMenuWidth'
 interface DropdownProps<T> {
   id: string
   titleText?: React.ReactNode
+  /** Keeps titleText for screen readers only, for a field that a nearby heading or legend labels. */
+  hideLabel?: boolean
   label?: string
   items: T[]
   itemToString: (item: T | null) => string
@@ -31,6 +33,7 @@ interface DropdownProps<T> {
 function Dropdown<T>({
   id,
   titleText,
+  hideLabel,
   label = 'Select...',
   items,
   itemToString,
@@ -107,6 +110,7 @@ function Dropdown<T>({
         <CarbonDropdown
           id={id}
           titleText={titleText}
+          hideLabel={hideLabel}
           label={label}
           items={items}
           itemToString={itemToString}

@@ -94,10 +94,15 @@ public class ApiExceptionHandler {
                 millReportXmlProperties.maxFileSize().toBytes()));
   }
 
-  /** A multipart body the server could not take apart, such as one cut off in transit. */
+  /**
+   * A multipart body the server could not take apart, such as one cut off in transit. Uploads are
+   * held in memory, so the server's storage is never the reason. The logged cause describes the
+   * transfer and never quotes the file.
+   */
   @ExceptionHandler(MultipartException.class)
   public ResponseEntity<String> unreadableUpload(MultipartException exception) {
-    log.warn("Unreadable upload: {}", exception.getMessage());
+    log.warn(
+        "Unreadable upload: {}", NestedExceptionUtils.getMostSpecificCause(exception).getMessage());
     return badRequest("The upload could not be read. Choose the file and try again.");
   }
 

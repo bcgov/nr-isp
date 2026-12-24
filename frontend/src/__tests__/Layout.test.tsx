@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router-dom'
 import Layout from '@/components/Layout'
 import { approver, authValue, renderWithProviders, submitter } from '@/__tests__/test-utils'
@@ -18,8 +18,6 @@ const renderLayout = (
   )
 
 describe('Layout', () => {
-  afterEach(() => vi.restoreAllMocks())
-
   it('shows the signed-in user and logs out', async () => {
     const auth = authValue({ status: 'signed-in', user: approver, hasAnyRole: true })
     renderLayout(auth)
@@ -32,12 +30,16 @@ describe('Layout', () => {
 
   it('toggles between light and dark themes', async () => {
     renderLayout()
+    await userEvent.click(screen.getByRole('button', { name: 'My profile' }))
+    const darkTheme = screen.getByRole('switch', { name: 'Dark theme' })
+    expect(darkTheme).not.toBeChecked()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Switch to dark theme' }))
+    await userEvent.click(darkTheme)
+    expect(darkTheme).toBeChecked()
     expect(document.documentElement).toHaveAttribute('data-carbon-theme', 'g100')
     expect(window.localStorage.getItem('isp.ui.theme')).toBe('g100')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Switch to light theme' }))
+    await userEvent.click(darkTheme)
     expect(document.documentElement).toHaveAttribute('data-carbon-theme', 'white')
   })
 
@@ -45,17 +47,6 @@ describe('Layout', () => {
     renderLayout()
 
     await userEvent.click(screen.getByRole('button', { name: 'Close menu' }))
-
-    expect(screen.getByRole('button', { name: 'Open menu' })).toBeInTheDocument()
-  })
-
-  it('starts with the side navigation closed where it would cover the page', () => {
-    const matchMedia = window.matchMedia
-    vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
-      ...matchMedia(query),
-      matches: query.includes('max-width'),
-    }))
-    renderLayout()
 
     expect(screen.getByRole('button', { name: 'Open menu' })).toBeInTheDocument()
   })

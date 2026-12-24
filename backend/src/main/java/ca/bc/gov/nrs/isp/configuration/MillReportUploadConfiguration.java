@@ -11,6 +11,10 @@ import org.springframework.util.unit.DataSize;
  * Bounds uploads by the mill report file limit, {@code isp.mill-report-xml.max-file-size}, so the
  * server refuses a larger file before reading all of it, and the limit is set in one place. This
  * replaces the {@code spring.servlet.multipart.*} settings.
+ *
+ * An accepted file is held in memory and never written to disk. It is parsed from memory anyway,
+ * it holds a client's sales, and with nothing to store, a multipart failure always lies in the
+ * request and not in the server.
  */
 @Configuration
 public class MillReportUploadConfiguration {
@@ -29,6 +33,7 @@ public class MillReportUploadConfiguration {
     }
     MultipartConfigFactory factory = new MultipartConfigFactory();
     factory.setMaxFileSize(maxFileSize);
+    factory.setFileSizeThreshold(maxFileSize);
     factory.setMaxRequestSize(
         DataSize.ofBytes(maxFileSize.toBytes() + MULTIPART_FRAMING_ALLOWANCE.toBytes()));
     return factory.createMultipartConfig();

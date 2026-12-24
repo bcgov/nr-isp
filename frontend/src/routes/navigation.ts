@@ -55,13 +55,12 @@ export const SUBMITTER_NAVIGATION: NavigationSection[] = [
   { items: [{ path: UPLOAD_MILL_REPORTS_PATH, label: 'Upload mill reports' }] },
 ]
 
-const ALL_NAVIGATION_ITEMS = [
-  ...NAVIGATION_ITEMS,
-  ...SUBMITTER_NAVIGATION.flatMap((section) => section.items),
-]
+export const SUBMITTER_NAVIGATION_ITEMS: NavigationItem[] = SUBMITTER_NAVIGATION.flatMap(
+  (section) => section.items,
+)
 
 /** Whether a path names an ISP page, whichever kind of user it is for. */
 export const isKnownAppPath = (pathname: string): boolean =>
-  ALL_NAVIGATION_ITEMS.some(
+  [...NAVIGATION_ITEMS, ...SUBMITTER_NAVIGATION_ITEMS].some(
     (item) => pathname === item.path || pathname.startsWith(`${item.path}/`),
   )

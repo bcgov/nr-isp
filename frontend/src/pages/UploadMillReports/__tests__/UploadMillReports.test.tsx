@@ -59,6 +59,7 @@ const selectedFile = () => screen.getByRole('region', { name: /^Selected file/ }
 describe('UploadMillReports', () => {
   beforeEach(() => {
     checks = []
+    Element.prototype.scrollIntoView = vi.fn()
     vi.mocked(previewMillReport).mockImplementation(
       (file, signal) =>
         new Promise((answer, fail) => {
@@ -67,7 +68,10 @@ describe('UploadMillReports', () => {
     )
   })
 
-  afterEach(() => vi.clearAllMocks())
+  afterEach(() => {
+    vi.clearAllMocks()
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+  })
 
   it('says that files are only checked and offers no way to submit', async () => {
     renderPage()

@@ -16,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import ca.bc.gov.nrs.isp.security.IspRoles;
 import java.util.Arrays;
+import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -107,7 +108,28 @@ class SecurityConfigurationTest {
         Arguments.of(HttpMethod.PUT, "/api/sales-summary/1"),
         Arguments.of(HttpMethod.PATCH, "/api/sales-summary/1"),
         Arguments.of(HttpMethod.DELETE, "/api/sales-summary/1"),
-        Arguments.of(HttpMethod.GET, "/api/submissions"));
+        Arguments.of(HttpMethod.GET, "/api/submissions"),
+        Arguments.of(HttpMethod.GET, "/api/isp-inbox"),
+        Arguments.of(HttpMethod.GET, "/api/isp-inbox/export/csv"),
+        Arguments.of(HttpMethod.GET, "/api/isp-inbox/export/pdf"),
+        Arguments.of(HttpMethod.GET, "/api/isp-submission-status-codes"),
+        Arguments.of(HttpMethod.GET, "/api/isp-search"),
+        Arguments.of(HttpMethod.GET, "/api/isp-search/export/csv"),
+        Arguments.of(HttpMethod.GET, "/api/isp-search/export/pdf"),
+        Arguments.of(HttpMethod.GET, "/api/mill-report-status-codes"));
+  }
+
+  /** The staff Inbox and Search and the status choices they filter by. */
+  static Stream<String> staffListReads() {
+    return Stream.of(
+        "/api/isp-inbox?submissionStatusCode=INB",
+        "/api/isp-inbox/export/csv?submissionStatusCode=INB",
+        "/api/isp-inbox/export/pdf?submissionStatusCode=INB",
+        "/api/isp-submission-status-codes",
+        "/api/isp-search?millReportStatusCode=PRO",
+        "/api/isp-search/export/csv?millReportStatusCode=PRO",
+        "/api/isp-search/export/pdf?millReportStatusCode=PRO",
+        "/api/mill-report-status-codes");
   }
 
   private static JwtRequestPostProcessor approver() {
@@ -160,6 +182,15 @@ class SecurityConfigurationTest {
         .andExpect(status().isForbidden());
   }
 
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("staffListReads")
+  void staffListsNeedATokenAndAStaffRole(String path) throws Exception {
+    mvc.perform(get(path)).andExpect(status().isUnauthorized());
+    mvc.perform(get(path).with(submitter())).andExpect(status().isForbidden());
+    mvc.perform(get(path).with(approver())).andExpect(passesSecurity());
+    mvc.perform(get(path).with(admin())).andExpect(passesSecurity());
+  }
+
   @Test
   void submittersReachTheirSession() throws Exception {
     mvc.perform(get("/api/session/me").with(submitter()))
@@ -188,9 +219,15 @@ class SecurityConfigurationTest {
     mvc.perform(multipart(preview).file(file).with(user())).andExpect(status().isForbidden());
     mvc.perform(multipart(preview).file(file).with(industryUserWithoutRole()))
         .andExpect(status().isForbidden());
-    mvc.perform(get(preview).with(submitter())).andExpect(status().isForbidden());
-    mvc.perform(multipart("/api/mill-report-submissions").file(file).with(submitter()))
-        .andExpect(status().isForbidden());
+
+    // The rule opens this one method and path to submitters, and nothing around it.
+    for (HttpMethod method :
+        List.of(HttpMethod.GET, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE)) {
+      mvc.perform(request(method, preview).with(submitter())).andExpect(status().isForbidden());
+    }
+    for (String path : List.of("/api/mill-report-submissions", preview + "/1")) {
+      mvc.perform(multipart(path).file(file).with(submitter())).andExpect(status().isForbidden());
+    }
   }
 
   /**

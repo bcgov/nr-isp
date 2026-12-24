@@ -8,6 +8,7 @@ import ca.bc.gov.nrs.isp.millreportxml.MillReportXmlParser;
 import ca.bc.gov.nrs.isp.security.ClientScope;
 import ca.bc.gov.nrs.isp.service.MillReportPreviewService;
 import java.io.IOException;
+import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -41,7 +42,8 @@ public class MillReportSubmissionController {
    * Previews an uploaded mill report file for the signed-in submitter's forest clients.
    *
    * The answer is 200 whenever the file was looked at, including when it cannot be read or breaks
-   * a rule: those are the preview's result, in the body. A missing or empty file is a 400. The
+   * a rule: those are the preview's result, in the body. A missing or empty file is a 400, and so
+   * is more than one, because the preview covers one report and must not drop another unsaid. The
    * user's scope is taken before the file is read, so a user without a forest-client grant gets a
    * 403 and nothing is looked up.
    *
@@ -51,13 +53,16 @@ public class MillReportSubmissionController {
    */
   @PostMapping(path = "/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   public MillReportPreview previewMillReport(
-      @RequestPart(name = "file", required = false) MultipartFile file,
+      @RequestPart(name = "file", required = false) List<MultipartFile> files,
       JwtAuthenticationToken authentication)
       throws IOException {
     ClientScope clientScope = ClientScope.from(authentication.getAuthorities());
-    if (file == null || file.isEmpty()) {
+    if (files == null || files.getFirst().isEmpty()) {
       throw new ValidationConstraintViolationException(
           "Choose a mill report XML file that is not empty.");
+    }
+    if (files.size() > 1) {
+      throw new ValidationConstraintViolationException("Upload one mill report file at a time.");
     }
     MillReportPreviewService previewService = require(millReportPreviewService);
     MillReportXmlParser parser =
@@ -66,6 +71,7 @@ public class MillReportSubmissionController {
               throw new ResponseStatusException(
                   HttpStatus.SERVICE_UNAVAILABLE, "Mill report files cannot be read yet.");
             });
-    return previewService.previewUploadedMillReport(parser.parse(file.getBytes()), clientScope);
+    return previewService.previewUploadedMillReport(
+        parser.parse(files.getFirst().getBytes()), clientScope);
   }
 }

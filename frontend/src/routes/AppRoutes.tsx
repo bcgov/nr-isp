@@ -12,10 +12,19 @@ import NotPorted from '@/pages/NotPorted'
 import SessionError from '@/pages/SessionError'
 import SubmitterHome from '@/pages/SubmitterHome'
 import { AUTH_CALLBACK_PATH } from '@/service/oidc-service'
-import { NAVIGATION_ITEMS, UPLOAD_MILL_REPORTS_PATH, isKnownAppPath } from '@/routes/navigation'
+import {
+  NAVIGATION_ITEMS,
+  SUBMITTER_NAVIGATION_ITEMS,
+  UPLOAD_MILL_REPORTS_PATH,
+  isKnownAppPath,
+  type NavigationItem,
+} from '@/routes/navigation'
+import TitledPage from '@/routes/TitledPage'
 
-const UploadMillReportsPage = lazy(() => import('@/pages/UploadMillReports'))
 const MillsPage = lazy(() => import('@/pages/Mills'))
+const InboxPage = lazy(() => import('@/pages/Inbox'))
+const SearchPage = lazy(() => import('@/pages/Search'))
+const UploadMillReportsPage = lazy(() => import('@/pages/UploadMillReports'))
 
 /**
  * Ported pages by navigation path, each loaded on its first visit so the initial bundle stays
@@ -23,21 +32,52 @@ const MillsPage = lazy(() => import('@/pages/Mills'))
  */
 const PAGES: Partial<Record<string, ReactElement>> = {
   '/mills': <MillsPage />,
+  '/isp-inbox': <InboxPage />,
+  '/isp-search': <SearchPage />,
+  [UPLOAD_MILL_REPORTS_PATH]: <UploadMillReportsPage />,
 }
+
+const titled = (title: string, page: ReactElement) => <TitledPage title={title}>{page}</TitledPage>
 
 const SignedOutRoute = () => {
   const { pathname, search, hash } = useLocation()
   if (pathname === '/' || isKnownAppPath(pathname)) {
-    return <Landing loginDestination={`${pathname}${search}${hash}`} />
+    return titled('Log in', <Landing loginDestination={`${pathname}${search}${hash}`} />)
   }
-  return <NotFound />
+  return titled('Page not found', <NotFound />)
 }
+
+/** One route for each page of a side navigation, with the page's label as the browser-tab title. */
+const navigationRoutes = (items: NavigationItem[]) =>
+  items.map((item) => {
+    const page = PAGES[item.path]
+    return (
+      <Route
+        key={item.path}
+        path={`${item.path}/*`}
+        element={titled(
+          item.label,
+          page ? (
+            <Suspense fallback={<Loading withOverlay={false} description="Loading page…" />}>
+              {page}
+            </Suspense>
+          ) : (
+            <NotPorted title={item.label} />
+          ),
+        )}
+      />
+    )
+  })
 
 // Staff pages exist but are not a submitter's, and the other way round: a deep link to one, kept
 // through sign-in, lands on the user's own home rather than claiming the page does not exist.
 const OtherPath = () => {
   const { pathname } = useLocation()
-  return isKnownAppPath(pathname) ? <Navigate to="/" replace /> : <NotFound inLayout />
+  return isKnownAppPath(pathname) ? (
+    <Navigate to="/" replace />
+  ) : (
+    titled('Page not found', <NotFound inLayout />)
+  )
 }
 
 const AppRoutes = () => {
@@ -54,47 +94,23 @@ const AppRoutes = () => {
     <Routes>
       <Route path={AUTH_CALLBACK_PATH} element={<AuthCallback />} />
       {status === 'signed-out' && <Route path="*" element={<SignedOutRoute />} />}
-      {status === 'error' && <Route path="*" element={<SessionError />} />}
+      {status === 'error' && (
+        <Route path="*" element={titled('ISP is unavailable', <SessionError />)} />
+      )}
       {status === 'signed-in' && !hasAnyRole && !isSubmitter && (
-        <Route path="*" element={<NoAccess />} />
+        <Route path="*" element={titled('No ISP access', <NoAccess />)} />
       )}
       {status === 'signed-in' && isSubmitter && (
         <Route element={<Layout />}>
-          <Route index element={<SubmitterHome />} />
-          <Route
-            path={UPLOAD_MILL_REPORTS_PATH}
-            element={
-              <Suspense fallback={<Loading withOverlay={false} description="Loading page…" />}>
-                <UploadMillReportsPage />
-              </Suspense>
-            }
-          />
+          <Route index element={titled('Home', <SubmitterHome />)} />
+          {navigationRoutes(SUBMITTER_NAVIGATION_ITEMS)}
           <Route path="*" element={<OtherPath />} />
         </Route>
       )}
       {status === 'signed-in' && hasAnyRole && (
         <Route element={<Layout />}>
-          <Route index element={<Home />} />
-          {NAVIGATION_ITEMS.map((item) => {
-            const page = PAGES[item.path]
-            return (
-              <Route
-                key={item.path}
-                path={`${item.path}/*`}
-                element={
-                  page ? (
-                    <Suspense
-                      fallback={<Loading withOverlay={false} description="Loading page…" />}
-                    >
-                      {page}
-                    </Suspense>
-                  ) : (
-                    <NotPorted title={item.label} />
-                  )
-                }
-              />
-            )
-          })}
+          <Route index element={titled('Home', <Home />)} />
+          {navigationRoutes(NAVIGATION_ITEMS)}
           <Route path="*" element={<OtherPath />} />
         </Route>
       )}

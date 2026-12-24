@@ -1,5 +1,4 @@
-// Shared maintenance-table layout. Colours come from Carbon tokens and the Table's zebra rows, so
-// both themes work without overrides.
+// Shared table layout. Colours come from Carbon tokens, so both themes work.
 
 // Headers are always left-aligned (UI-ALIGN-3); cell alignment is set per cell.
 .left-aligned-header {
@@ -12,12 +11,25 @@
   }
 }
 
+.reusable-table-skeleton.cds--skeleton__text {
+  margin: 0;
+}
+
 .reusable-table-container {
   .cds--data-table {
     width: 100%;
     min-width: 100%;
     table-layout: fixed;
     overflow: visible;
+  }
+
+  // Every second row takes the page's own colour, a lighter stripe than Carbon's.
+  .cds--data-table--zebra tbody tr:not(:hover) td {
+    background-color: var(--cds-layer);
+  }
+
+  .cds--data-table--zebra tbody tr:nth-child(even):not(:hover) td {
+    background-color: var(--cds-background);
   }
 
   // overflow: visible lets dropdown menus and date pickers open over the rows below.
@@ -41,7 +53,7 @@
   .cds--data-table th {
     padding: 0;
     text-align: left;
-    vertical-align: top;
+    vertical-align: middle;
     white-space: normal;
     overflow-wrap: break-word;
   }
