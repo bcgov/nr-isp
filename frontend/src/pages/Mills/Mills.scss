@@ -9,8 +9,28 @@
   margin-block-end: 1.5rem;
 }
 
+// The side panel can take a third of the page, so the filters follow the width that is left.
+.isp-mills__form {
+  container-type: inline-size;
+}
+
 .isp-mills__filters {
-  row-gap: 1rem;
+  display: grid;
+  grid-template-columns: 3fr 6fr 4fr 3fr;
+  gap: 1rem;
+  align-items: start;
+}
+
+@container (max-width: 55rem) {
+  .isp-mills__filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 35rem) {
+  .isp-mills__filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .isp-mills__search-actions {

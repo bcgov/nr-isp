@@ -12,12 +12,13 @@ $header-block-size: 3rem;
   inline-size: $panel-inline-size;
   max-inline-size: 100%;
   border-inline-start: 1px solid var(--cds-border-subtle);
-  background-color: var(--cds-background);
+  // Lighter than the page in the dark theme, so the panel stands out from what it covers.
+  background-color: var(--cds-layer-02);
   box-shadow: 0 0.125rem 0.375rem rgb(0 0 0 / 30%);
 }
 
 // Wide screens have room for both, so the page moves over and nothing is covered.
-@media (min-width: 99rem) {
+@media (min-width: 82rem) {
   .detail-side-panel {
     box-shadow: none;
   }
@@ -32,12 +33,11 @@ $header-block-size: 3rem;
   align-items: center;
   justify-content: space-between;
   padding: 0.5rem 0.5rem 0.5rem 1rem;
-  border-block-end: 1px solid var(--cds-border-subtle);
+  border-block-end: 1px solid var(--cds-border-subtle-02);
 }
 
 .detail-side-panel__title {
   font-size: 1.25rem;
-  font-weight: 600;
   line-height: 1.4;
 }
 
@@ -61,7 +61,7 @@ $header-block-size: 3rem;
   grid-auto-flow: column;
   gap: 0.5rem;
   padding: 1rem;
-  border-block-start: 1px solid var(--cds-border-subtle);
+  border-block-start: 1px solid var(--cds-border-subtle-02);
 
   .cds--btn {
     inline-size: 100%;

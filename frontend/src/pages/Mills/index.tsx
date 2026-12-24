@@ -485,56 +485,48 @@ const MillsPage = () => {
           </p>
         </Column>
         <Column lg={16} md={8} sm={4}>
-          <Form onSubmit={handleSearch}>
-            <Grid className="isp-mills__filters">
-              <Column sm={4} md={4} lg={3}>
-                <MultiSelectWithTags
-                  id="mill-number-select"
-                  titleText="Mill Number"
-                  items={millNumberOptions}
-                  selectedIds={selectedMillNumbers}
-                  onChange={setSelectedMillNumbers}
-                  dropdownLabel="Filter by mill number"
-                  showClearButton={false}
-                  tagsLayout="inline"
-                />
-              </Column>
-              <Column sm={4} md={4} lg={6}>
-                <MultiSelectWithTags
-                  id="mill-name-select"
-                  titleText="Mill Name"
-                  items={millNameOptions}
-                  selectedIds={selectedMillNames}
-                  onChange={setSelectedMillNames}
-                  dropdownLabel="Filter by mill name"
-                  showClearButton={false}
-                  tagsLayout="inline"
-                />
-              </Column>
-              <Column sm={4} md={4} lg={4}>
-                <MultiSelectWithTags
-                  id="zone-select"
-                  titleText="Zone"
-                  items={zoneOptions}
-                  selectedIds={selectedZones}
-                  onChange={setSelectedZones}
-                  dropdownLabel="Filter by zone"
-                  showClearButton={false}
-                  tagsLayout="inline"
-                />
-              </Column>
-              <Column sm={4} md={4} lg={3}>
-                <Dropdown
-                  id="active-filter-select"
-                  titleText="Active?"
-                  label="Select..."
-                  items={ACTIVE_OPTIONS}
-                  itemToString={(item) => (item ? item.text : '')}
-                  selectedItem={ACTIVE_OPTIONS.find((o) => o.id === activeFilter) ?? null}
-                  onChange={({ selectedItem }) => setActiveFilter(selectedItem?.id ?? '')}
-                />
-              </Column>
-            </Grid>
+          <Form className="isp-mills__form" onSubmit={handleSearch}>
+            <div className="isp-mills__filters">
+              <MultiSelectWithTags
+                id="mill-number-select"
+                titleText="Mill Number"
+                items={millNumberOptions}
+                selectedIds={selectedMillNumbers}
+                onChange={setSelectedMillNumbers}
+                dropdownLabel="Filter by mill number"
+                showClearButton={false}
+                tagsLayout="inline"
+              />
+              <MultiSelectWithTags
+                id="mill-name-select"
+                titleText="Mill Name"
+                items={millNameOptions}
+                selectedIds={selectedMillNames}
+                onChange={setSelectedMillNames}
+                dropdownLabel="Filter by mill name"
+                showClearButton={false}
+                tagsLayout="inline"
+              />
+              <MultiSelectWithTags
+                id="zone-select"
+                titleText="Zone"
+                items={zoneOptions}
+                selectedIds={selectedZones}
+                onChange={setSelectedZones}
+                dropdownLabel="Filter by zone"
+                showClearButton={false}
+                tagsLayout="inline"
+              />
+              <Dropdown
+                id="active-filter-select"
+                titleText="Active?"
+                label="Select..."
+                items={ACTIVE_OPTIONS}
+                itemToString={(item) => (item ? item.text : '')}
+                selectedItem={ACTIVE_OPTIONS.find((o) => o.id === activeFilter) ?? null}
+                onChange={({ selectedItem }) => setActiveFilter(selectedItem?.id ?? '')}
+              />
+            </div>
             <div className="isp-mills__search-actions">
               <ClearButton onClick={handleClearFilters} kind="tertiary" label="Clear filters" />
               <SearchButton />
