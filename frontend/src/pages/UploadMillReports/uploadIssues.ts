@@ -62,10 +62,10 @@ const quoteCsvCell = (value: string): string => {
 
 const CSV_HEADERS = ['File', 'Severity', 'Applies to', 'XML line', 'XML column', 'Detail']
 
-export const issuesToCsv = (fileName: string, preview: MillReportPreview): string => {
+export const issuesToCsv = (fileLabel: string, preview: MillReportPreview): string => {
   const toCells = (severity: string, issues: UploadIssue[]) =>
     issues.map((issue) => [
-      fileName,
+      fileLabel,
       severity,
       issue.subject,
       String(issue.xmlLineNumber ?? ''),

@@ -260,6 +260,22 @@ describe('UploadMillReports', () => {
     expect(csv).not.toContain('other.xml')
   })
 
+  it('tells the downloads of same-named files apart', async () => {
+    renderPage()
+    chooseFiles(xmlFile('report.xml'), xmlFile('report.xml'))
+    checks[0].answer(blockedPreview)
+    await waitFor(() => expect(checks).toHaveLength(2))
+    checks[1].answer(unreadablePreview)
+    await screen.findByText('2 of 2 files need attention.')
+
+    await userEvent.click(within(fileList()).getByRole('button', { name: 'report.xml (2)' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Download issues (.csv)' }))
+
+    const [blob, fileName] = vi.mocked(downloadBlob).mock.calls[0]
+    expect(fileName).toBe('report.xml (2)-issues.csv')
+    expect(await blob.text()).toContain('"report.xml (2)","Error","File"')
+  })
+
   it('moves focus to the result when a file is selected, and back to the files', async () => {
     renderPage()
     chooseFiles(xmlFile('a.xml'), xmlFile('b.xml'))

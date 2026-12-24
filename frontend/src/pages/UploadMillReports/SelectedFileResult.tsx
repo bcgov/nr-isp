@@ -15,11 +15,11 @@ import {
 import type { Upload } from './uploads'
 import UploadStatus from './UploadStatus'
 
-const downloadIssues = (fileName: string, preview: MillReportPreview) =>
+const downloadIssues = (fileLabel: string, preview: MillReportPreview) =>
   downloadBlob(
     // Excel reads a CSV as UTF-8 only when it starts with a byte order mark.
-    new Blob(['\uFEFF', issuesToCsv(fileName, preview)], { type: 'text/csv;charset=utf-8' }),
-    `${fileName.replace(/\.xml$/i, '')}-issues.csv`,
+    new Blob(['\uFEFF', issuesToCsv(fileLabel, preview)], { type: 'text/csv;charset=utf-8' }),
+    `${fileLabel.replace(/\.xml$/i, '')}-issues.csv`,
   )
 
 const ReplacementWarning = ({ report }: { report: FiledMillReport }) => (
@@ -48,7 +48,13 @@ const toIssueRows = (issues: UploadIssue[]) =>
     message: issue.message,
   }))
 
-const PreviewResult = ({ fileName, preview }: { fileName: string; preview: MillReportPreview }) => {
+const PreviewResult = ({
+  fileLabel,
+  preview,
+}: {
+  fileLabel: string
+  preview: MillReportPreview
+}) => {
   const errors = blockingIssues(preview)
   const flags = staffReviewIssues(preview)
   return (
@@ -79,7 +85,7 @@ const PreviewResult = ({ fileName, preview }: { fileName: string; preview: MillR
           kind="tertiary"
           size="md"
           renderIcon={Download}
-          onClick={() => downloadIssues(fileName, preview)}
+          onClick={() => downloadIssues(fileLabel, preview)}
         >
           Download issues (.csv)
         </Button>
@@ -120,7 +126,7 @@ const SelectedFileResult = ({
         subtitle={upload.notCheckedReason}
       />
     )}
-    {upload.preview && <PreviewResult fileName={upload.file.name} preview={upload.preview} />}
+    {upload.preview && <PreviewResult fileLabel={upload.label} preview={upload.preview} />}
   </section>
 )
 
