@@ -111,12 +111,28 @@ describe('HeaderProfile', () => {
     expect(queryPanel()).not.toBeInTheDocument()
   })
 
-  it('stays open when its text is clicked', async () => {
+  it('stays open when its text is clicked, and Escape still closes it', async () => {
     renderProfile()
     const panel = await openPanel()
 
     await userEvent.click(panel.getByText('Role: Approver'))
-
     expect(queryPanel()).toBeInTheDocument()
+    expect(document.body).toHaveFocus()
+
+    await userEvent.keyboard('{Escape}')
+    expect(queryPanel()).not.toBeInTheDocument()
+    expect(profileButton()).toHaveFocus()
+  })
+
+  it('leaves the focus alone when Escape is pressed while closed', async () => {
+    renderProfile()
+    await openPanel()
+    await userEvent.click(profileButton())
+    const pageButton = screen.getByRole('button', { name: 'On the page' })
+    pageButton.focus()
+
+    await userEvent.keyboard('{Escape}')
+
+    expect(pageButton).toHaveFocus()
   })
 })

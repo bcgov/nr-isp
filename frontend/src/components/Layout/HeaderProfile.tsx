@@ -1,6 +1,6 @@
 import { Close, Logout, UserAvatar } from '@carbon/icons-react'
 import { Button, HeaderGlobalAction, HeaderPanel, IconButton, Toggle } from '@carbon/react'
-import { useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type FocusEvent } from 'react'
 import { useAuth } from '@/context/auth/useAuth'
 import { useTheme } from '@/context/theme/useTheme'
 import type { IspRole, SessionUser } from '@/interfaces/SessionUser'
@@ -34,18 +34,25 @@ const HeaderProfile = () => {
   const [isOpen, setIsOpen] = useState(false)
   const profileButtonRef = useRef<HTMLButtonElement>(null)
 
-  if (!user) return null
-
-  const name = user.displayName ?? user.username ?? ''
-
   const close = () => {
     setIsOpen(false)
     profileButtonRef.current?.focus()
   }
 
-  const closeOnEscape = (event: KeyboardEvent) => {
-    if (isOpen && event.key === 'Escape') close()
-  }
+  // On the document, because after a click on the panel's text no element in the panel has the focus.
+  // Capture, because an open tooltip keeps the Escape key to itself.
+  useEffect(() => {
+    if (!isOpen) return
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close()
+    }
+    document.addEventListener('keydown', closeOnEscape, { capture: true })
+    return () => document.removeEventListener('keydown', closeOnEscape, { capture: true })
+  }, [isOpen])
+
+  if (!user) return null
+
+  const name = user.displayName ?? user.username ?? ''
 
   // The open panel dims the page, so the focus must not move on to the page behind it.
   const closeWhenFocusLeaves = (event: FocusEvent) => {
@@ -53,8 +60,7 @@ const HeaderProfile = () => {
   }
 
   return (
-    // Capture, because an open tooltip keeps the Escape key to itself.
-    <div className="isp-profile" onKeyDownCapture={closeOnEscape} onBlur={closeWhenFocusLeaves}>
+    <div className="isp-profile" onBlur={closeWhenFocusLeaves}>
       <HeaderGlobalAction
         ref={profileButtonRef}
         aria-label="My profile"
