@@ -117,7 +117,8 @@ const AccountUploads = () => {
                 screen reader hears the progress and the outcome. */}
             <InlineNotification lowContrast hideCloseButton {...summarizeChecks(uploads)} />
             <p className="isp-upload__help">
-              Select a file name to see its result. Adding a file with the same name replaces it.
+              Select a file name to see its result. Adding a file with the same name replaces it,
+              unless several files in the list share that name.
             </p>
             <Button kind="tertiary" size="md" onClick={removeAll}>
               {uploads.length > 1 ? 'Clear all' : 'Clear'}

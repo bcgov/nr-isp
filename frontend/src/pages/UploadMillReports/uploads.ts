@@ -9,7 +9,7 @@ export const MAX_FILE_BYTES = 1_048_576
 export type Upload = {
   id: number
   file: File
-  /** The file name, numbered when one selection holds several files of the same name. */
+  /** The file name, numbered when another listed file has the same one. */
   label: string
   /** What the API found in the file. */
   preview?: MillReportPreview
@@ -30,33 +30,44 @@ const reasonNotToSend = (file: File): string | undefined => {
   return undefined
 }
 
-const nameKey = (file: File): string => file.name.toLowerCase()
+/** Turns one selection into uploads, each still labelled with its plain file name. */
+export const toUploads = (selectedFiles: File[], nextId: () => number): Upload[] =>
+  selectedFiles.map((file) => ({
+    id: nextId(),
+    file,
+    label: file.name,
+    notCheckedReason: reasonNotToSend(file),
+  }))
 
-/**
- * Turns one selection into uploads. Files that share a name within one selection come from
- * different folders, so all of them are kept and the later ones are numbered.
- */
-export const toUploads = (selectedFiles: File[], nextId: () => number): Upload[] => {
-  const countByName = new Map<string, number>()
-  return selectedFiles.map((file) => {
-    const occurrence = (countByName.get(nameKey(file)) ?? 0) + 1
-    countByName.set(nameKey(file), occurrence)
-    return {
-      id: nextId(),
-      file,
-      label: occurrence === 1 ? file.name : `${file.name} (${occurrence})`,
-      notCheckedReason: reasonNotToSend(file),
-    }
-  })
+const isSameName = (oneName: string, otherName: string): boolean =>
+  oneName.toLowerCase() === otherName.toLowerCase()
+
+/** The file name, or the first numbered form of it that no listed file has. */
+const unusedLabel = (fileName: string, uploads: Upload[]): string => {
+  let label = fileName
+  for (let number = 2; uploads.some((upload) => isSameName(upload.label, label)); number++) {
+    label = `${fileName} (${number})`
+  }
+  return label
 }
 
 /**
- * Adds uploads to those already listed. A file replaces an earlier one of the same name, which is
- * how a corrected file takes the place of the one it corrects.
+ * Adds uploads to those already listed. A file replaces the listed one of the same name, which is
+ * how a corrected file takes the place of the one it corrects. Files that share a name within one
+ * selection come from different folders, so all of them are listed. Once several listed files share
+ * a name, nothing says which of them a new one corrects, so none is replaced.
  */
 export const addOrReplace = (currentUploads: Upload[], addedUploads: Upload[]): Upload[] => {
-  const addedNames = new Set(addedUploads.map(({ file }) => nameKey(file)))
-  return [...currentUploads.filter(({ file }) => !addedNames.has(nameKey(file))), ...addedUploads]
+  const countSameName = (uploads: Upload[], { file }: Upload): number =>
+    uploads.filter((upload) => isSameName(upload.file.name, file.name)).length
+  const keptUploads = currentUploads.filter(
+    (upload) =>
+      countSameName(addedUploads, upload) === 0 || countSameName(currentUploads, upload) > 1,
+  )
+  return addedUploads.reduce(
+    (uploads, added) => [...uploads, { ...added, label: unusedLabel(added.file.name, uploads) }],
+    keptUploads,
+  )
 }
 
 /** Sends one file to be checked. A failure is a result too, so one file never stops the others. */

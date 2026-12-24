@@ -4,6 +4,7 @@ import {
   checkFile,
   MAX_FILE_BYTES,
   toUploads,
+  type Upload,
 } from '@/pages/UploadMillReports/uploads'
 import { ApiError } from '@/service/api-service'
 import { previewMillReport } from '@/service/mill-report-submission-service'
@@ -38,6 +39,17 @@ describe('toUploads', () => {
   it('accepts a file of exactly the largest size', () => {
     expect(uploadsOf(fileOfSize('a.xml', MAX_FILE_BYTES))[0].notCheckedReason).toBeUndefined()
   })
+})
+
+describe('addOrReplace', () => {
+  const labelsOf = (uploads: Upload[]) => uploads.map(({ label }) => label)
+
+  it('replaces the earlier file of the same name and keeps the others', () => {
+    const [first, other] = uploadsOf(fileOfSize('a.xml', 1), fileOfSize('b.xml', 2))
+    const [corrected] = uploadsOf(fileOfSize('A.XML', 3))
+
+    expect(addOrReplace([first, other], [corrected])).toEqual([other, corrected])
+  })
 
   it('keeps and numbers files that share a name within one selection', () => {
     const uploads = uploadsOf(
@@ -46,16 +58,27 @@ describe('toUploads', () => {
       fileOfSize('b.xml', 3),
     )
 
-    expect(uploads.map(({ label }) => label)).toEqual(['a.xml', 'A.xml (2)', 'b.xml'])
+    expect(labelsOf(addOrReplace([], uploads))).toEqual(['a.xml', 'A.xml (2)', 'b.xml'])
   })
-})
 
-describe('addOrReplace', () => {
-  it('replaces earlier files of the same name and keeps the others', () => {
-    const [first, other] = uploadsOf(fileOfSize('a.xml', 1), fileOfSize('b.xml', 2))
-    const [corrected] = uploadsOf(fileOfSize('A.XML', 3))
+  it('keeps every file of a name when it cannot tell which one is being replaced', () => {
+    const listed = addOrReplace([], uploadsOf(fileOfSize('a.xml', 1), fileOfSize('a.xml', 2)))
 
-    expect(addOrReplace([first, other], [corrected])).toEqual([other, corrected])
+    const uploads = addOrReplace(listed, uploadsOf(fileOfSize('A.xml', 3)))
+
+    expect(uploads.slice(0, 2)).toEqual(listed)
+    expect(labelsOf(uploads)).toEqual(['a.xml', 'a.xml (2)', 'A.xml (3)'])
+  })
+
+  it("never gives a listed file's number to another file", () => {
+    const [first, , third] = addOrReplace(
+      [],
+      uploadsOf(fileOfSize('a.xml', 1), fileOfSize('a.xml', 2), fileOfSize('a.xml', 3)),
+    )
+
+    const uploads = addOrReplace([first, third], uploadsOf(fileOfSize('a.xml', 4)))
+
+    expect(labelsOf(uploads)).toEqual(['a.xml', 'a.xml (3)', 'a.xml (2)'])
   })
 })
 

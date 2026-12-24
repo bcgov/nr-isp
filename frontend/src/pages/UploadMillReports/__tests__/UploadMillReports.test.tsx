@@ -348,6 +348,20 @@ describe('UploadMillReports', () => {
     expect(within(fileList()).getAllByRole('listitem')).toHaveLength(1)
   })
 
+  it('keeps same-named files and their checks when a corrected copy of one is added', async () => {
+    renderPage()
+    chooseFiles(xmlFile('report.xml'), xmlFile('report.xml'))
+    checks[0].answer(blockedPreview)
+    await waitFor(() => expect(checks).toHaveLength(2))
+
+    chooseFiles(xmlFile('report.xml'))
+
+    expect(checks[1].signal.aborted).toBe(false)
+    expect(within(fileEntry('report.xml')).getByText('2 errors')).toBeInTheDocument()
+    expect(within(fileEntry('report.xml (2)')).getByText('Checking…')).toBeInTheDocument()
+    expect(within(fileEntry('report.xml (3)')).getByText('Waiting')).toBeInTheDocument()
+  })
+
   it('clears every file and cancels the running check', async () => {
     renderPage()
     chooseFiles(xmlFile('a.xml'), xmlFile('b.xml'))
