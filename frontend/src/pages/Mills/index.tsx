@@ -651,7 +651,8 @@ const MillsPage = () => {
                 Mill {deletion.mill.millNumber} ({deletion.mill.millName})
               </strong>
               , in effect from {formatDateMedium(deletion.mill.effectiveDate ?? '')}, will be
-              deleted. This action cannot be undone.
+              deleted.{' '}
+              <span className="confirmation-modal__warning">This action cannot be undone.</span>
             </>
           }
           confirmLabel="Delete"

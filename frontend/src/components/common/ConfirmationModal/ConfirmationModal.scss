@@ -17,12 +17,17 @@
   font-weight: 600;
 }
 
+.confirmation-modal__warning {
+  display: block;
+  margin-block-start: 1rem;
+}
+
 .confirmation-modal__actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
   justify-content: flex-end;
-  margin-block-start: 0.5rem;
+  margin-block-start: 1.5rem;
 }
 
 // Tablet and up: every confirmation has the same width. Phones keep Carbon's full-width sheet.
