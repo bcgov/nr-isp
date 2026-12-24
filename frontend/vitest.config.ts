@@ -6,7 +6,7 @@ export default defineConfig({
     tsconfigPaths: true,
   },
   test: {
-    exclude: ['**/node_modules/**', '**/e2e/**'],
+    exclude: ['**/node_modules/**', '**/e2e/**/*.spec.ts'],
     globals: true,
     environment: 'jsdom',
     setupFiles: 'src/test-setup.ts',
