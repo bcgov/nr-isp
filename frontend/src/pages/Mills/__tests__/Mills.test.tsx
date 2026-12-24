@@ -697,7 +697,7 @@ describe('MillsPage', () => {
     expect(updateMill).not.toHaveBeenCalled()
   })
 
-  it('tells the user to reload a mill someone else changed, then edits its current values', async () => {
+  it('tells the user to refresh a mill someone else changed, then edits its current values', async () => {
     vi.mocked(updateMill).mockRejectedValueOnce(
       new ApiError(409, 'Mill 100 was changed by BJONES after you opened it.'),
     )
@@ -708,18 +708,18 @@ describe('MillsPage', () => {
     type('Mill name', 'My Edit')
     save()
 
-    const refusal = await findRefusal('This mill has changed')
+    const refusal = await findRefusal('This mill was updated')
     expect(refusal).toHaveTextContent('Mill 100 was changed by BJONES after you opened it.')
-    expect(refusal).toHaveTextContent(/Reload the mill/)
+    expect(refusal).toHaveTextContent(/Refresh to load the latest version/)
     // what was entered stays in view to copy from, and the table shows the current values
     expect(field('Mill name')).toHaveValue('My Edit')
     expect(await within(table()).findByText('Changed Elsewhere')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save mill' })).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reload mill' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
     expect(field('Mill name')).toHaveValue('Changed Elsewhere')
     expect(field('Mill name')).toHaveFocus()
-    expect(screen.queryByText('This mill has changed')).not.toBeInTheDocument()
+    expect(screen.queryByText('This mill was updated')).not.toBeInTheDocument()
 
     type('Mill name', 'My Edit')
     save()

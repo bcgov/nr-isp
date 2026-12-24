@@ -133,7 +133,7 @@ test.describe('Mills maintenance with a mocked API', () => {
     ])
   })
 
-  test('refuses a stale edit until the mill is reloaded', async ({ page }) => {
+  test('refuses a stale edit until the mill is refreshed', async ({ page }) => {
     await page.clock.install()
     const api = await openMills(page)
     await page.getByRole('button', { name: /^Edit mill 101,/ }).click()
@@ -141,12 +141,12 @@ test.describe('Mills maintenance with a mocked API', () => {
     await field(page, 'Mill name').fill('Alder Creek Planer')
     await saveButton(page).click()
 
-    const refusal = panel(page).getByRole('alert').filter({ hasText: 'This mill has changed' })
+    const refusal = panel(page).getByRole('alert').filter({ hasText: 'This mill was updated' })
     await expect(refusal).toContainText('was changed by IDIR\\MBROWN')
-    await expect(refusal).toContainText('Reload the mill')
+    await expect(refusal).toContainText('Refresh to load the latest version')
     await expect(saveButton(page)).toHaveCount(0)
 
-    await page.getByRole('button', { name: 'Reload mill' }).click()
+    await page.getByRole('button', { name: 'Refresh' }).click()
     await expect(refusal).toHaveCount(0)
     await expect(field(page, 'Mill name')).toHaveValue('Alder Creek Sawmill')
     await expect(field(page, 'Client location')).toHaveValue('07')

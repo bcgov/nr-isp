@@ -1,7 +1,7 @@
 import { ApiError } from '@/service/api-service'
 
 export const GENERAL_FAILURE_MESSAGE =
-  'Something went wrong. Try again, and contact your ISP administrator if it keeps happening.'
+  'Something went wrong. Please try again. If the problem persists, contact your administrator.'
 
 /** An Oracle error number, or the status the service adds when the API gave no reason. */
 const TECHNICAL_TEXT = /\bORA-\d{5}\b|\bHTTP \d{3}\b/

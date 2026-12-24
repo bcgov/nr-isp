@@ -157,7 +157,7 @@ const hasUnsavedChanges = (editor: MillEditor): boolean =>
   )
 
 const editorActionLabel = ({ isSaving, changedMill }: MillEditor): string => {
-  if (changedMill) return 'Reload mill'
+  if (changedMill) return 'Refresh'
   return isSaving ? 'Saving…' : 'Save mill'
 }
 
@@ -618,10 +618,10 @@ const MillsPage = () => {
           </p>
           {editor.refusal && (
             <RefusalMessage
-              title={editor.changedMill ? 'This mill has changed' : 'Mill not saved'}
+              title={editor.changedMill ? 'This mill was updated' : 'Mill not saved'}
               reason={
                 editor.changedMill
-                  ? `${editor.refusal} Reload the mill to do so. What you entered here will be cleared.`
+                  ? `${editor.refusal} Refresh to load the latest version. What you entered here will be cleared.`
                   : editor.refusal
               }
             />
