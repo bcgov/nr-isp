@@ -61,7 +61,12 @@ const COLUMNS: (DataTableHeader & { isSortable?: boolean; cellType?: CellType })
   { key: 'updateUserid', header: 'Update Id', isSortable: true, cellType: 'text' },
 ]
 
-const ACTIONS_COLUMN = { key: 'actions', header: '', cellType: 'custom' as const }
+const ACTIONS_COLUMN = {
+  key: 'rowActions',
+  header: 'Actions',
+  isSortable: false,
+  cellType: 'custom' as const,
+}
 
 const ACTIVE_OPTIONS = [
   { id: '', text: 'Select...' },

@@ -1,9 +1,16 @@
 .table-row-actions {
   display: flex;
+  gap: 0.25rem;
   white-space: nowrap;
 
   // Narrower than Carbon's, so that both labels fit in a table with many columns.
   .cds--btn {
     padding-inline: 0.5rem;
   }
+}
+
+// The buttons bring their own height, so the cell adds none and the rows stay compact.
+.cds--data-table tbody td:has(> .table-row-actions) {
+  padding-block: 0;
+  vertical-align: middle;
 }

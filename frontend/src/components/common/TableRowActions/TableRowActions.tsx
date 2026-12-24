@@ -16,7 +16,7 @@ const TableRowActions = ({ rowLabel, onEdit, onDelete, disabled }: TableRowActio
   <div className="table-row-actions">
     <Button
       kind="ghost"
-      size="sm"
+      size="md"
       renderIcon={Edit}
       disabled={disabled}
       aria-label={`Edit ${rowLabel}`}
@@ -26,7 +26,7 @@ const TableRowActions = ({ rowLabel, onEdit, onDelete, disabled }: TableRowActio
     </Button>
     <Button
       kind="danger--ghost"
-      size="sm"
+      size="md"
       renderIcon={TrashCan}
       disabled={disabled}
       aria-label={`Delete ${rowLabel}`}
