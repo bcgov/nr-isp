@@ -1,7 +1,6 @@
 import { Login } from '@carbon/icons-react'
-import { Button } from '@carbon/react'
+import { Button, InlineNotification } from '@carbon/react'
 import { useEffect, useState } from 'react'
-import AppNotification from '@/components/common/AppNotification/AppNotification'
 import PhotoPage from '@/components/common/PhotoPage/PhotoPage'
 import { clearLoginDestination, setLoginDestination } from '@/context/auth/login-destination'
 import { forgetSessionEnded, wasSessionEnded } from '@/context/auth/session-events'
@@ -11,7 +10,7 @@ import { useAuth } from '@/context/auth/useAuth'
 const Landing = ({ loginDestination }: { loginDestination?: string }) => {
   const { isConfigured, login } = useAuth()
   const [errorMessage, setErrorMessage] = useState('')
-  const [isSessionEndedShown, setIsSessionEndedShown] = useState(wasSessionEnded)
+  const [sessionEnded] = useState(wasSessionEnded)
 
   // Shown once: a later visit to this page is not the end of a session.
   useEffect(() => forgetSessionEnded(), [])
@@ -31,26 +30,28 @@ const Landing = ({ loginDestination }: { loginDestination?: string }) => {
   return (
     <PhotoPage title="ISP" subtitle="Interior Selling Price">
       <p className="photo-page__description">
-        Ministry staff log in with IDIR. Forest clients reporting mill sales log in with Business
-        BCeID.
+        Submit and review monthly mill sales summaries for lumber and wood chips.
       </p>
-      {isSessionEndedShown && (
-        <AppNotification
+      {sessionEnded && (
+        <InlineNotification
           kind="warning"
+          lowContrast
           title="Your session has ended"
           subtitle="Log in again to continue."
-          onClose={() => setIsSessionEndedShown(false)}
         />
       )}
-      {!isConfigured && (
-        <AppNotification
-          kind="info"
-          title="Login is unavailable"
-          subtitle="ISP login is not configured for this environment. Contact the system administrator."
+      {errorMessage && (
+        <InlineNotification
+          kind="error"
+          lowContrast
+          title="Login failed"
+          subtitle={errorMessage}
+          onCloseButtonClick={() => setErrorMessage('')}
         />
       )}
       <div className="photo-page__actions">
         <Button
+          kind="primary"
           size="lg"
           renderIcon={Login}
           onClick={() => void onLogin('idir')}
@@ -68,14 +69,10 @@ const Landing = ({ loginDestination }: { loginDestination?: string }) => {
           Log in with Business BCeID
         </Button>
       </div>
-      {errorMessage && (
-        <AppNotification
-          kind="error"
-          role="alert"
-          title="Login failed"
-          subtitle={errorMessage}
-          onClose={() => setErrorMessage('')}
-        />
+      {!isConfigured && (
+        <p className="photo-page__description">
+          ISP login is not configured for this environment. Contact the system administrator.
+        </p>
       )}
     </PhotoPage>
   )

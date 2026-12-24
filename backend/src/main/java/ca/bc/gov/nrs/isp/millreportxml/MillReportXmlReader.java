@@ -126,7 +126,7 @@ final class MillReportXmlReader {
             texts.remove("contactName"),
             texts.remove("contactEmail"),
             texts.remove("contactPhone"),
-            integerOrNull(texts.remove("contactPhoneExtension")));
+            contactPhoneExtensionDigits(texts.remove("contactPhoneExtension")));
     requireAllRead(texts, "isp:ISPSubmitter");
     return submitter;
   }
@@ -240,6 +240,20 @@ final class MillReportXmlReader {
 
   private static Integer integerOrNull(String text) {
     return text == null ? null : Integer.valueOf(text.trim());
+  }
+
+  /**
+   * The schema accepts a nonnegative integer, including a plus sign and signed zero. Only the
+   * digits are dialled, and leading zeros matter.
+   */
+  private static String contactPhoneExtensionDigits(String text) {
+    if (text == null) {
+      return null;
+    }
+    String extension = text.trim();
+    return extension.startsWith("+") || extension.matches("-0+")
+        ? extension.substring(1)
+        : extension;
   }
 
   private static BigDecimal decimalOrNull(String text) {

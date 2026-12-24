@@ -1,5 +1,9 @@
 import { ErrorResponse, UserManager, WebStorageStateStore, type User } from 'oidc-client-ts'
-import { rememberSignIn } from '@/context/auth/session-events'
+import {
+  rememberSignIn,
+  rememberTokensReceived,
+  wasSignedOutSinceSignIn,
+} from '@/context/auth/session-events'
 import type { LoginProvider } from '@/context/auth/types'
 import { env } from '@/env'
 
@@ -72,6 +76,7 @@ export const getOidcUser = async ({
       await getUserManager().removeUser()
       return null
     }
+    rememberTokensReceived()
     return refreshed
   })()
   renewal = attempt
@@ -102,6 +107,9 @@ export const completeOidcLogin = (): Promise<User> => {
   if (!callback) {
     const started = generation
     callback = (async () => {
+      // A tab that was away while its user signed out elsewhere still holds that user's tokens.
+      // Coming here must not keep them, whether or not this exchange succeeds.
+      if (wasSignedOutSinceSignIn()) await getUserManager().removeUser()
       // Before the tokens are stored, so they are never kept without it.
       rememberSignIn()
       const user = await getUserManager().signinRedirectCallback()
@@ -109,6 +117,7 @@ export const completeOidcLogin = (): Promise<User> => {
         await getUserManager().removeUser()
         throw new Error('The session ended during login.')
       }
+      rememberTokensReceived()
       return user
     })()
   }

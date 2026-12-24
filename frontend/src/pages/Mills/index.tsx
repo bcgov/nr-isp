@@ -1,16 +1,14 @@
 import { Add } from '@carbon/icons-react'
 import { Button, Column, Form, Grid, Loading, TableCell, type DataTableHeader } from '@carbon/react'
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import AppNotification from '@/components/common/AppNotification/AppNotification'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import ClearButton from '@/components/common/ClearButton/ClearButton'
 import ConfirmationModal from '@/components/common/ConfirmationModal/ConfirmationModal'
 import DetailSidePanel from '@/components/common/DetailSidePanel/DetailSidePanel'
 import Dropdown from '@/components/common/Dropdown/Dropdown'
 import ExportMenu from '@/components/common/ExportMenu/ExportMenu'
 import MultiSelectWithTags from '@/components/common/MultiSelectWithTags/MultiSelectWithTags'
-import PageNotifications, {
-  type PageNotification,
-} from '@/components/common/PageNotifications/PageNotifications'
+import PageNotifications from '@/components/common/PageNotifications/PageNotifications'
+import RefusalMessage from '@/components/common/RefusalMessage/RefusalMessage'
 import ReusableDataTable, {
   type CellType,
   type DataTableCell,
@@ -23,7 +21,8 @@ import { useAuth } from '@/context/auth/useAuth'
 import { useNotifications } from '@/context/notification/useNotifications'
 import { useDiscardChangesPrompt } from '@/hooks/useDiscardChangesPrompt'
 import { useNewlyAddedRowPin } from '@/hooks/useNewlyAddedRowPin'
-import type { MillModel } from '@/interfaces/Mill'
+import { useScrollToTopOnError } from '@/hooks/useScrollToTopOnError'
+import type { MillModel, MillUpdate } from '@/interfaces/Mill'
 import {
   EMPTY_MILL_FORM,
   millFormValuesFrom,
@@ -97,13 +96,23 @@ const millRowId = (mill: MillModel): string => String(mill.millId || mill.millNu
 /** The API sends ISO dates and date-times; the page works with YYYY-MM-DD. */
 const toDateOnly = (value?: string): string | undefined => value?.split('T')[0]
 
-const loadMills = async (): Promise<MillModel[]> =>
-  (await getMills()).map((mill) => ({
-    ...mill,
-    effectiveDate: toDateOnly(mill.effectiveDate),
-    expiryDate: toDateOnly(mill.expiryDate),
-    updateTimestamp: toDateOnly(mill.updateTimestamp),
-  }))
+/** A mill as the table shows it: its dates without a time. */
+const withDatesOnly = (mill: MillModel): MillModel => ({
+  ...mill,
+  effectiveDate: toDateOnly(mill.effectiveDate),
+  expiryDate: toDateOnly(mill.expiryDate),
+  updateTimestamp: toDateOnly(mill.updateTimestamp),
+})
+
+const loadMills = async (): Promise<MillModel[]> => (await getMills()).map(withDatesOnly)
+
+/** Banner heading for each key the page's errors can hold. */
+const ERROR_TITLES: Record<string, string> = {
+  load: 'Unable to load mills',
+  export: 'Unable to export',
+  save: 'Unable to save mill',
+  delete: 'Unable to delete mill',
+}
 
 /** Names one version of a mill: several can share a number, but not the date they take effect. */
 const describeMill = ({ millNumber, effectiveDate }: MillModel): string =>
@@ -128,7 +137,7 @@ const PendingIcon = () => <Loading small withOverlay={false} description="" />
  */
 const MillsPage = () => {
   const { isAdmin: canWrite } = useAuth()
-  const { notifySuccess } = useNotifications()
+  const { toasts, dismissToast, notifySuccess, notifyWarning, notifyInfo } = useNotifications()
   const [mills, setMills] = useState<MillModel[]>([])
   const [zones, setZones] = useState<Zone[]>([])
 
@@ -145,13 +154,11 @@ const MillsPage = () => {
   const { pinnedId: justAddedId, pinFromRows, clearPinned } = useNewlyAddedRowPin()
 
   const [loadError, setLoadError] = useState<string | null>(null)
-  // The outcome of the latest action. Starting another action clears it.
-  const [actionResult, setActionResult] = useState<PageNotification | null>(null)
-
-  const reportSuccess = (title: string) =>
-    setActionResult({ id: 'action-result', kind: 'success', title })
-  const reportFailure = (title: string, subtitle: string) =>
-    setActionResult({ id: 'action-result', kind: 'error', title, subtitle })
+  const [actionErrors, setActionErrors] = useState<Record<string, string | null>>({})
+  const notificationsRef = useRef<HTMLDivElement>(null)
+  // Only a failure of something the user did moves the page and the focus to its message. A failed
+  // load is shown without moving anyone who has just arrived.
+  useScrollToTopOnError(actionErrors, notificationsRef, 'element')
 
   useEffect(() => {
     let mounted = true
@@ -234,26 +241,40 @@ const MillsPage = () => {
     clearPinned()
   }
 
+  /** The last outcome no longer applies, and its toast would cover the panel's title and buttons. */
+  const clearLastOutcome = () => {
+    setActionErrors({})
+    toasts.forEach((toast) => dismissToast(toast.id))
+  }
+
+  const refreshMills = async (): Promise<MillModel[]> => {
+    const reloaded = await loadMills()
+    setMills(reloaded)
+    if (hasSearched) setFiltered(applyFilters(reloaded))
+    return reloaded
+  }
+
   /**
-   * Reads the mills again after a change. If that fails the change itself still stands, so it is
-   * reported on its own and the result is undefined.
+   * Reloads the mills after the API has answered a change. A failed reload is reported on its own:
+   * shown as a failed change, it would invite the user to make the same change twice.
    */
-  const refreshMills = async (): Promise<MillModel[] | undefined> => {
+  const reloadMillsOrWarn = async (): Promise<MillModel[] | undefined> => {
     try {
-      const reloaded = await loadMills()
-      setMills(reloaded)
-      if (hasSearched) setFiltered(applyFilters(reloaded))
-      setLoadError(null)
-      return reloaded
+      return await refreshMills()
     } catch {
-      setLoadError('The table may be out of date. Refresh the page to see the current mills.')
+      notifyWarning('Mill list not reloaded', 'Reload the page to see the current mills.')
       return undefined
     }
   }
 
+  const changeShownMills = (change: (rows: MillModel[]) => MillModel[]) => {
+    setMills(change)
+    setFiltered(change)
+  }
+
   const openEditor = (editedMill?: MillModel) => {
     const initialValues = editedMill ? millFormValuesFrom(editedMill) : EMPTY_MILL_FORM
-    setActionResult(null)
+    clearLastOutcome()
     setEditor({
       editedMill,
       initialValues,
@@ -270,14 +291,31 @@ const MillsPage = () => {
     discard: () => setEditor(null),
   })
 
-  const showAddedMill = (millsAfterAdding: MillModel[], added: MillModel) =>
-    pinFromRows(
-      millsAfterAdding.map((mill) => ({ ...mill, id: millRowId(mill) })),
-      (mill) => mill.millId === added.millId,
+  const addMill = async ({ values, isNewVersionOfExistingNumber }: MillEditor) => {
+    const added = await (isNewVersionOfExistingNumber ? addMillVersion : createMill)(
+      toNewMill(values),
     )
+    const reloaded = await reloadMillsOrWarn()
+    if (reloaded) {
+      pinFromRows(
+        reloaded.map((mill) => ({ ...mill, id: millRowId(mill) })),
+        (mill) => mill.millId === added.millId,
+      )
+    }
+    notifySuccess(isNewVersionOfExistingNumber ? 'Mill version added' : 'Mill added')
+  }
+
+  const editMill = async (millId: number, update: MillUpdate) => {
+    const saved = withDatesOnly(await updateMill(millId, update))
+    // Show the saved row at its new revision now, so the next edit starts from it even if the
+    // reload fails.
+    changeShownMills((rows) => rows.map((mill) => (mill.millId === millId ? saved : mill)))
+    await reloadMillsOrWarn()
+    notifySuccess('Mill saved')
+  }
 
   const saveMill = async (filledEditor: MillEditor) => {
-    const { editedMill, values, isNewVersionOfExistingNumber } = filledEditor
+    const { editedMill, values } = filledEditor
     const errors = validateMillForm(values, mills, editedMill)
     const attempt: MillEditor = {
       ...filledEditor,
@@ -291,32 +329,19 @@ const MillsPage = () => {
     }
 
     setEditor({ ...attempt, isSaving: true })
-    const millNumber = Number(values.millNumber)
     try {
-      if (editedMill?.millId !== undefined) {
-        await updateMill(editedMill.millId, toMillUpdate(values, editedMill))
-        await refreshMills()
-        reportSuccess(`Mill ${millNumber} saved.`)
-      } else {
-        const addMill = isNewVersionOfExistingNumber ? addMillVersion : createMill
-        const added = await addMill(toNewMill(values))
-        showAddedMill((await refreshMills()) ?? [], added)
-        reportSuccess(
-          isNewVersionOfExistingNumber
-            ? `New version of mill ${millNumber} added.`
-            : `Mill ${millNumber} added.`,
-        )
-      }
+      if (editedMill?.millId === undefined) await addMill(attempt)
+      else await editMill(editedMill.millId, toMillUpdate(values, editedMill))
       setEditor(null)
     } catch (error) {
       const refusal = failureMessageFor(error)
       const isStale = editedMill && error instanceof ApiError && error.status === 409
-      const currentMills = isStale ? await refreshMills() : undefined
+      const currentMills = isStale ? await reloadMillsOrWarn() : undefined
       const changedMill = currentMills?.find((mill) => mill.millId === editedMill?.millId)
       if (currentMills && !changedMill) {
         // The mill was deleted meanwhile, so there is nothing left to edit.
         setEditor(null)
-        reportFailure(`Unable to save mill ${millNumber}`, refusal)
+        setActionErrors({ save: refusal })
         return
       }
       setEditor({ ...attempt, refusal, changedMill })
@@ -325,44 +350,53 @@ const MillsPage = () => {
 
   const confirmDelete = async ({ mill }: MillDeletion) => {
     if (mill.millId === undefined) return
+    const dropDeletedMill = async () => {
+      changeShownMills((rows) => rows.filter((row) => row.millId !== mill.millId))
+      await reloadMillsOrWarn()
+      setDeletion(null)
+    }
+
     setDeletion({ mill, isPending: true })
     try {
       await deleteMill(mill.millId, mill.revisionCount)
-      await refreshMills()
-      setDeletion(null)
-      reportSuccess(`Mill ${mill.millNumber} deleted.`)
     } catch (error) {
       const status = error instanceof ApiError ? error.status : undefined
-      if (status === 409 || status === 404) {
-        // Someone else changed or deleted the mill, so the dialog no longer describes it. The table
-        // shows the current values to review.
-        await refreshMills()
+      if (status === 404) {
+        // Someone else deleted it first. It is gone, as the user asked, so drop the row rather than
+        // report a failure that every retry would repeat.
+        await dropDeletedMill()
+        notifyInfo('Mill already deleted', 'Someone else deleted this mill version first.')
+      } else if (status === 409) {
+        // Someone else changed the mill, so the dialog no longer describes it. The table shows its
+        // current values for the user to review.
+        await reloadMillsOrWarn()
         setDeletion(null)
-        reportFailure(
-          `Unable to delete mill ${mill.millNumber}`,
-          status === 404 ? 'It no longer exists.' : failureMessageFor(error),
-        )
-        return
+        setActionErrors({ delete: failureMessageFor(error) })
+      } else {
+        const hasReports =
+          error instanceof Error && error.message.includes(MILL_HAS_REPORTS_CONSTRAINT)
+        setDeletion({
+          mill,
+          isPending: false,
+          refusal: hasReports
+            ? 'This mill has sales summary reports, so it cannot be deleted.'
+            : failureMessageFor(error),
+        })
       }
-      const hasReports =
-        error instanceof Error && error.message.includes(MILL_HAS_REPORTS_CONSTRAINT)
-      setDeletion({
-        mill,
-        isPending: false,
-        refusal: hasReports
-          ? 'This mill has sales summary reports, so it cannot be deleted.'
-          : failureMessageFor(error),
-      })
+      return
     }
+    await dropDeletedMill()
+    notifySuccess('Mill deleted')
   }
 
   const handleExport = (format: 'csv' | 'pdf') => {
-    const formatName = format.toUpperCase()
-    setActionResult(null)
+    setActionErrors({})
     exportMills(format)
-      .then(() => notifySuccess(`Mill table exported to ${formatName}`))
-      .catch((error: unknown) =>
-        reportFailure(`Unable to export the mills to ${formatName}`, failureMessageFor(error)),
+      .then(() => notifySuccess(`Mill table exported to ${format.toUpperCase()}`))
+      .catch(() =>
+        setActionErrors({
+          export: `Failed to export the mill table as ${format.toUpperCase()}.`,
+        }),
       )
   }
 
@@ -385,7 +419,7 @@ const MillsPage = () => {
             disabled={editor !== null}
             onEdit={() => openEditor(mill)}
             onDelete={() => {
-              setActionResult(null)
+              clearLastOutcome()
               setDeletion({ mill, isPending: false })
             }}
           />
@@ -394,13 +428,8 @@ const MillsPage = () => {
     )
   }
 
-  const notifications: PageNotification[] = [
-    ...(loadError ? [{ id: 'load', title: 'Unable to load mills', subtitle: loadError }] : []),
-    ...(actionResult ? [actionResult] : []),
-  ]
-
   return (
-    <section className="isp-page isp-page--wide isp-mills detail-side-panel-page">
+    <section className="isp-page isp-page--wide detail-side-panel-page">
       <Grid>
         <Column lg={16} md={8} sm={4} className="isp-mills__title">
           <h1>Mill Table</h1>
@@ -408,13 +437,6 @@ const MillsPage = () => {
             The mills that report sales, who owns them, and the dates each version is in effect.
           </p>
         </Column>
-        <Column lg={16} md={8} sm={4}>
-          <PageNotifications
-            notifications={notifications}
-            onDismiss={(id) => (id === 'load' ? setLoadError(null) : setActionResult(null))}
-          />
-        </Column>
-
         <Column lg={16} md={8} sm={4}>
           <Form onSubmit={handleSearch}>
             <Grid className="isp-mills__filters">
@@ -474,6 +496,12 @@ const MillsPage = () => {
         </Column>
 
         <Column lg={16} md={8} sm={4}>
+          <PageNotifications
+            ref={notificationsRef}
+            errors={{ load: loadError, ...actionErrors }}
+            titleFor={(key) => ERROR_TITLES[key]}
+            onDismiss={(key) => (key === 'load' ? setLoadError(null) : setActionErrors({}))}
+          />
           <TableResultsToolbar totalItems={hasSearched ? filtered.length : undefined}>
             {hasSearched && filtered.length > 0 && <ExportMenu onExport={handleExport} />}
             {canWrite && (
@@ -542,11 +570,9 @@ const MillsPage = () => {
               : 'Add a mill number, or a new version of one for another owner or period.'}
           </p>
           {editor.refusal && (
-            <AppNotification
-              kind="error"
-              role="alert"
+            <RefusalMessage
               title={editor.changedMill ? 'This mill has changed' : 'Mill not saved'}
-              subtitle={
+              reason={
                 editor.changedMill
                   ? `${editor.refusal} Reload the mill to do so. What you entered here will be cleared.`
                   : editor.refusal

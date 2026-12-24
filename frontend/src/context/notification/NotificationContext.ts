@@ -11,11 +11,7 @@ export type Toast = {
 
 export type NotificationContextType = {
   toasts: Toast[]
-  /**
-   * Confirms something that leaves the page as it was, e.g. notifySuccess('Mill table exported to
-   * CSV'). A toast goes away by itself, so a page reports what it saved or deleted in
-   * PageNotifications, where it stays until dismissed.
-   */
+  /** Confirms a completed action, e.g. notifySuccess('Mill added'). */
   notifySuccess: (title: string, subtitle?: string) => void
   /**
    * Failures normally belong in a page-level InlineNotification (see PageNotifications) so they

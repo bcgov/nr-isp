@@ -27,8 +27,19 @@ vi.mock('@/service/mills-service', () => ({
 }))
 
 const notifySuccess = vi.fn()
+const notifyWarning = vi.fn()
+const notifyInfo = vi.fn()
+const dismissToast = vi.fn()
+const toasts: { id: string }[] = []
 vi.mock('@/context/notification/useNotifications', () => ({
-  useNotifications: () => ({ notifySuccess }),
+  useNotifications: () => ({
+    toasts,
+    notifySuccess,
+    notifyError: vi.fn(),
+    notifyWarning,
+    notifyInfo,
+    dismissToast,
+  }),
 }))
 
 // Simplified stand-ins for the shared select widgets so tests can interact through plain buttons
@@ -233,10 +244,17 @@ const exportAs = (formatName: string) => {
   fireEvent.click(screen.getByRole('menuitem', { name: `Export as ${formatName}` }))
 }
 
+const expectSuccess = (title: string) =>
+  waitFor(() => expect(notifySuccess).toHaveBeenCalledExactlyOnceWith(title))
+
+const expectReloadWarning = () =>
+  expect(notifyWarning).toHaveBeenCalledWith('Mill list not reloaded', expect.any(String))
+
 const changedElsewhere: MillModel = { ...millA, millName: 'Changed Elsewhere', revisionCount: 2 }
 
 beforeEach(() => {
   vi.clearAllMocks()
+  toasts.length = 0
   vi.mocked(getMills).mockResolvedValue([millA, millB])
   vi.mocked(getIspSellPriceZoneCodes).mockResolvedValue(zones)
   vi.mocked(createMill).mockResolvedValue({ ...millA, millId: 3, millNumber: 300 })
@@ -332,14 +350,14 @@ describe('MillsPage', () => {
     expect(within(table()).queryByText('Alpha Mill')).not.toBeInTheDocument()
   })
 
-  it('adds a mill with an open expiry date and says so', async () => {
+  it('adds a mill with an open expiry date', async () => {
     await renderPage()
     openAddPanel()
     expect(within(panel('Add mill')).getByText('Required fields')).toBeInTheDocument()
     fillNewMill()
     save()
 
-    expect(await screen.findByText('Mill 300 added.')).toBeInTheDocument()
+    await expectSuccess('Mill added')
     expect(createMill).toHaveBeenCalledExactlyOnceWith({
       millNumber: 300,
       millName: 'Gamma Mill',
@@ -427,7 +445,7 @@ describe('MillsPage', () => {
     fireEvent.click(screen.getByLabelText('New version of an existing mill number'))
     save()
 
-    expect(await screen.findByText('New version of mill 300 added.')).toBeInTheDocument()
+    await expectSuccess('Mill version added')
     expect(addMillVersion).toHaveBeenCalledWith(
       expect.objectContaining({ millNumber: 300, millName: 'Gamma Mill' }),
     )
@@ -466,7 +484,7 @@ describe('MillsPage', () => {
     })
     save()
 
-    expect(await screen.findByText('New version of mill 100 added.')).toBeInTheDocument()
+    await expectSuccess('Mill version added')
     expect(addMillVersion).toHaveBeenCalledWith(
       expect.objectContaining({
         millNumber: 100,
@@ -514,22 +532,24 @@ describe('MillsPage', () => {
     // the next attempt replaces the message
     vi.mocked(createMill).mockResolvedValue({ ...millA, millId: 3, millNumber: 300 })
     save()
-    expect(await screen.findByText('Mill 300 added.')).toBeInTheDocument()
+    await expectSuccess('Mill added')
     expect(screen.queryByText(GENERAL_FAILURE_MESSAGE)).not.toBeInTheDocument()
   })
 
-  it('reports an added mill as added even when the table cannot be reloaded', async () => {
+  it('closes the panel when the mill was added but the mills cannot be reloaded', async () => {
     await renderPage()
-    vi.mocked(getMills).mockRejectedValue(new Error('offline'))
+    vi.mocked(getMills).mockRejectedValue(new Error('Failed to load mills. (HTTP 503)'))
     openAddPanel()
     fillNewMill()
     save()
 
-    expect(await screen.findByText('Mill 300 added.')).toBeInTheDocument()
-    expect(screen.getByText(/table may be out of date/)).toBeInTheDocument()
+    await expectSuccess('Mill added')
+    expectReloadWarning()
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
+    expect(createMill).toHaveBeenCalledTimes(1)
   })
 
-  it('edits a mill and says so', async () => {
+  it('edits a mill and gives focus back to its row', async () => {
     await renderPage()
     await searchAll()
     openEditPanel('Alpha Mill')
@@ -543,7 +563,7 @@ describe('MillsPage', () => {
     chooseZone('Z2 - Zone Two')
     save()
 
-    expect(await screen.findByText('Mill 100 saved.')).toBeInTheDocument()
+    await expectSuccess('Mill saved')
     expect(updateMill).toHaveBeenCalledExactlyOnceWith(1, {
       millName: 'Zed Mill',
       ispSellPriceZoneCode: 'Z2',
@@ -557,6 +577,28 @@ describe('MillsPage', () => {
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
     await waitFor(() =>
       expect(within(rowFor('Alpha Mill')).getByRole('button', { name: /^Edit/ })).toHaveFocus(),
+    )
+  })
+
+  it('keeps a saved edit at its new revision when the mills cannot be reloaded', async () => {
+    vi.mocked(updateMill).mockResolvedValue({ ...millA, millName: 'Zed Mill', revisionCount: 2 })
+    await renderPage()
+    await searchAll()
+    openEditPanel('Alpha Mill')
+    vi.mocked(getMills).mockRejectedValue(new Error('Failed to load mills. (HTTP 503)'))
+    type('Mill name', 'Zed Mill')
+    save()
+
+    await within(table()).findByText('Zed Mill')
+    await expectSuccess('Mill saved')
+    expectReloadWarning()
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
+
+    // The next edit sends the revision the save returned, so it is not refused as stale.
+    openEditPanel('Zed Mill')
+    save()
+    await waitFor(() =>
+      expect(updateMill).toHaveBeenLastCalledWith(1, expect.objectContaining({ revisionCount: 2 })),
     )
   })
 
@@ -630,10 +672,11 @@ describe('MillsPage', () => {
     vi.mocked(getMills).mockResolvedValue([millB])
     save()
 
-    expect(await screen.findByText('Unable to save mill 100')).toBeInTheDocument()
+    expect(await screen.findByText('Unable to save mill')).toBeInTheDocument()
     expect(screen.getByText('The mill you edited (ID 1) no longer exists.')).toBeInTheDocument()
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
     await waitFor(() => expect(within(table()).queryByText('Alpha Mill')).not.toBeInTheDocument())
+    expect(document.querySelector('.isp-page-notifications')).toHaveFocus()
   })
 
   it('keeps the edit open when a refused edit cannot reload the mills', async () => {
@@ -646,6 +689,14 @@ describe('MillsPage', () => {
 
     expect(await findRefusal('Mill not saved')).toHaveTextContent('Mill 100 was changed.')
     expect(screen.getByRole('button', { name: 'Save mill' })).toBeInTheDocument()
+  })
+
+  it('dismisses the last confirmation when another action starts', async () => {
+    toasts.push({ id: 'mill-saved' })
+    await renderPage()
+    openAddPanel()
+
+    expect(dismissToast).toHaveBeenCalledExactlyOnceWith('mill-saved')
   })
 
   it('asks before closing an editor with changes, and not without', async () => {
@@ -697,20 +748,47 @@ describe('MillsPage', () => {
     expect(within(table()).getByText('Alpha Mill')).toBeInTheDocument()
   })
 
-  it('deletes a mill after confirmation and moves focus to the result', async () => {
+  it('deletes a mill after confirmation', async () => {
     await renderPage()
     await searchAll()
     vi.mocked(getMills).mockResolvedValue([millB])
-    within(rowFor('Alpha Mill'))
-      .getByRole('button', { name: /^Delete/ })
-      .focus()
     openDeleteDialog('Alpha Mill')
     confirmDelete()
 
-    expect(await screen.findByText('Mill 100 deleted.')).toBeInTheDocument()
+    await expectSuccess('Mill deleted')
     expect(deleteMill).toHaveBeenCalledExactlyOnceWith(1, 1)
+    expect(screen.queryByRole('dialog', { name: /delete this mill/ })).not.toBeInTheDocument()
     await waitFor(() => expect(within(table()).queryByText('Alpha Mill')).not.toBeInTheDocument())
-    await waitFor(() => expect(document.querySelector('.isp-page-notifications')).toHaveFocus())
+  })
+
+  it('reports a delete as done when the mills cannot be reloaded', async () => {
+    await renderPage()
+    await searchAll()
+    vi.mocked(getMills).mockRejectedValue(new Error('Failed to load mills. (HTTP 503)'))
+    openDeleteDialog('Alpha Mill')
+    confirmDelete()
+
+    await expectSuccess('Mill deleted')
+    expectReloadWarning()
+    await waitFor(() => expect(within(table()).queryByText('Alpha Mill')).not.toBeInTheDocument())
+    expect(screen.queryByText('Unable to delete mill')).not.toBeInTheDocument()
+  })
+
+  it('drops a mill that someone else already deleted, and says so', async () => {
+    vi.mocked(deleteMill).mockRejectedValue(new ApiError(404, 'Failed to delete mill. (HTTP 404)'))
+    await renderPage()
+    await searchAll()
+    vi.mocked(getMills).mockResolvedValue([millB])
+    openDeleteDialog('Alpha Mill')
+    confirmDelete()
+
+    await waitFor(() =>
+      expect(notifyInfo).toHaveBeenCalledWith('Mill already deleted', expect.any(String)),
+    )
+    await waitFor(() => expect(within(table()).queryByText('Alpha Mill')).not.toBeInTheDocument())
+    expect(notifySuccess).not.toHaveBeenCalled()
+    expect(screen.queryByText('Unable to delete mill')).not.toBeInTheDocument()
+    expect(within(table()).getByText('Beta Mill')).toBeInTheDocument()
   })
 
   it.each([
@@ -732,47 +810,49 @@ describe('MillsPage', () => {
     expect(screen.getByRole('dialog', { name: /delete this mill/ })).toContainElement(refusal)
   })
 
-  it.each([
-    [409, 'Mill 100 was changed by BJONES after you opened it.'],
-    [404, 'It no longer exists.'],
-  ])('shows the current mills when a delete answers %i', async (status, reason) => {
-    vi.mocked(deleteMill).mockRejectedValue(new ApiError(status, reason))
+  it('shows the current values when the mill changed before the delete', async () => {
+    vi.mocked(deleteMill).mockRejectedValue(
+      new ApiError(409, 'Mill 100 was changed by BJONES after you opened it.'),
+    )
     await renderPage()
     await searchAll()
     vi.mocked(getMills).mockResolvedValue([changedElsewhere, millB])
     openDeleteDialog('Alpha Mill')
     confirmDelete()
 
-    expect(await screen.findByText('Unable to delete mill 100')).toBeInTheDocument()
-    expect(screen.getByText(reason)).toBeInTheDocument()
+    expect(
+      await screen.findByText('Mill 100 was changed by BJONES after you opened it.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Unable to delete mill')).toBeInTheDocument()
     expect(await within(table()).findByText('Changed Elsewhere')).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: /delete this mill/ })).not.toBeInTheDocument()
+    expect(notifySuccess).not.toHaveBeenCalled()
   })
 
-  it('exports the table, and starting another action clears a failure', async () => {
+  it('exports the table', async () => {
     await renderPage()
     await searchAll()
 
     exportAs('CSV')
-    await waitFor(() => expect(notifySuccess).toHaveBeenCalledWith('Mill table exported to CSV'))
+    await expectSuccess('Mill table exported to CSV')
     expect(exportMills).toHaveBeenCalledWith('csv')
-
-    vi.mocked(exportMills).mockRejectedValue(new ApiError(500, 'failed with HTTP 500'))
-    exportAs('PDF')
-    expect(await screen.findByText('Unable to export the mills to PDF')).toBeInTheDocument()
-
-    openAddPanel()
-    expect(screen.queryByText('Unable to export the mills to PDF')).not.toBeInTheDocument()
   })
 
-  it('lets the user dismiss a result', async () => {
-    vi.mocked(getMills).mockRejectedValue(new Error('nope'))
-    renderWithProviders(<MillsPage />, { auth: admin })
-    await screen.findByText('Unable to load mills')
+  it('reports a failed export until it is dismissed or the user moves on', async () => {
+    vi.mocked(exportMills).mockRejectedValue(new Error('boom'))
+    await renderPage()
+    await searchAll()
 
+    exportAs('PDF')
+    expect(await screen.findByText('Failed to export the mill table as PDF.')).toBeInTheDocument()
+    expect(screen.getByText('Unable to export')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'close notification' }))
+    expect(screen.queryByText('Unable to export')).not.toBeInTheDocument()
 
-    expect(screen.queryByText('Unable to load mills')).not.toBeInTheDocument()
+    exportAs('PDF')
+    await screen.findByText('Unable to export')
+    openAddPanel()
+    expect(screen.queryByText('Unable to export')).not.toBeInTheDocument()
   })
 
   it('offers no changes to approvers', async () => {

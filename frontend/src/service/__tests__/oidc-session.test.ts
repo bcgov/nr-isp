@@ -141,6 +141,41 @@ describe('oidc-service sessions', () => {
     expect(callback).toHaveBeenCalledOnce()
   })
 
+  it('does not keep a signed-out user because the tab arrived at the callback', async () => {
+    const { service, manager } = await loadService()
+    const { announceSignOut, rememberSignIn } = await import('@/context/auth/session-events')
+    // This tab signed in, then another tab signed out while it was away.
+    rememberSignIn()
+    announceSignOut()
+    const removeUser = vi.spyOn(manager, 'removeUser').mockResolvedValue()
+    vi.spyOn(manager, 'signinRedirectCallback').mockRejectedValue(
+      new Error('No matching state found in storage'),
+    )
+
+    await expect(service.completeOidcLogin()).rejects.toThrow('No matching state found')
+    expect(removeUser).toHaveBeenCalledOnce()
+  })
+
+  it('tells the other tabs when it receives tokens, at sign-in and at each renewal', async () => {
+    const { service, manager } = await loadService()
+    const { haveOtherTabsReceivedTokensSince } = await import('@/context/auth/session-events')
+    vi.spyOn(manager, 'signinRedirectCallback').mockResolvedValue(storedUser())
+
+    await service.completeOidcLogin()
+    const afterSignIn = window.localStorage.getItem('isp.latest-tokens')
+    expect(afterSignIn).toBeTruthy()
+    expect(haveOtherTabsReceivedTokensSince()).toBe(false)
+
+    vi.spyOn(manager, 'getUser').mockResolvedValue(storedUser({ expires_in: 0 }))
+    vi.spyOn(manager, 'signinSilent').mockResolvedValue(storedUser({ access_token: 'renewed' }))
+    await service.getOidcUser()
+    expect(window.localStorage.getItem('isp.latest-tokens')).not.toBe(afterSignIn)
+    expect(haveOtherTabsReceivedTokensSince()).toBe(false)
+
+    window.localStorage.setItem('isp.latest-tokens', 'received-by-another-tab')
+    expect(haveOtherTabsReceivedTokensSince()).toBe(true)
+  })
+
   it('ties a sign-in to this tab, so a later sign-out in another tab ends it', async () => {
     const { service, manager } = await loadService()
     const { announceSignOut, wasSignedOutSinceSignIn } =

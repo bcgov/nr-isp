@@ -1,7 +1,7 @@
 import type { MillModel, MillUpdate, NewMill } from '@/interfaces/Mill'
 import { validateDateRange, validateNoDuplicate } from '@/utils/validations'
 
-export const OPEN_EXPIRY_DATE = '9999-12-31'
+const OPEN_EXPIRY_DATE = '9999-12-31'
 
 /** What the form fields hold. An empty field is an empty string. */
 export type MillFormValues = {

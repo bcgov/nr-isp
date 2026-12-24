@@ -1,14 +1,13 @@
 import type { Ref } from 'react'
-import AppNotification, {
-  type NotificationKind,
-} from '@/components/common/AppNotification/AppNotification'
-import './PageNotifications.scss'
+import { InlineNotification } from '@carbon/react'
+
+export type PageNotificationKind = 'error' | 'warning' | 'info' | 'success'
 
 export interface PageNotification {
   id: string
-  kind?: NotificationKind
+  kind?: PageNotificationKind
   title?: string
-  subtitle?: string
+  subtitle: string
 }
 
 interface PageNotificationsProps {
@@ -23,8 +22,8 @@ interface PageNotificationsProps {
 }
 
 /**
- * The one place a page reports what its actions did, successes and failures alike, and the
- * scroll and focus target for useScrollToTopOnError.
+ * The single error region every page renders above its heading, and the scroll/focus
+ * target for useScrollToTopOnError.
  */
 const PageNotifications = ({
   errors,
@@ -39,7 +38,8 @@ const PageNotifications = ({
       .filter(([, message]) => !!message)
       .map(([key, message]) => ({
         id: key,
-        title: titleFor?.(key),
+        kind: 'error' as const,
+        title: titleFor?.(key) ?? 'Error',
         subtitle: message ?? '',
       }))
 
@@ -48,13 +48,15 @@ const PageNotifications = ({
   return (
     <div ref={ref} tabIndex={-1} className="isp-page-notifications">
       {items.map((item) => (
-        <AppNotification
-          key={item.id}
-          kind={item.kind ?? 'error'}
-          title={item.title ?? 'Error'}
-          subtitle={item.subtitle}
-          onClose={onDismiss ? () => onDismiss(item.id) : undefined}
-        />
+        <div key={item.id} style={{ marginBottom: '1rem' }}>
+          <InlineNotification
+            kind={item.kind ?? 'error'}
+            title={item.title ?? 'Error'}
+            subtitle={item.subtitle}
+            onClose={(): void => onDismiss?.(item.id)}
+            style={{ maxWidth: '100%' }}
+          />
+        </div>
       ))}
     </div>
   )

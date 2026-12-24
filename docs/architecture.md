@@ -39,7 +39,9 @@ on demand, sharing one refresh between concurrent callers. A signed-out link to 
 kept through sign-in when it is a path on the same origin.
 
 A session ends when the user logs out, when SSO refuses the refresh token, or when the API still
-answers 401 to a freshly refreshed token. Each of these clears the tab's `sessionStorage` and sends
+answers 401 to a freshly refreshed token. A refused refresh token ends only that tab's session when
+another tab has received tokens since: the SSO session is then still in use there, and the tab's
+token lapsed only because it sat unused. Otherwise each of these clears the tab's `sessionStorage` and sends
 the browser to the SiteMinder logoff for the SSO environment (`logon7` for the production realm,
 `logontest7` otherwise), which returns it to Keycloak's logout and then to the ISP origin. Ending
 only the Keycloak session would leave the SiteMinder session behind Business BCeID, and the next
@@ -83,6 +85,7 @@ and a submitter's `clientNumbers`, so the frontend can show the right pages. `ro
 |---|---|
 | `GET /api/status`, `/actuator/health/**`, `/actuator/info`, `/actuator/prometheus` | Anyone |
 | `GET /api/session/**` | Any signed-in user, including submitters and users without an ISP role |
+| `POST /api/mill-report-submissions/preview` | Submitters with a forest-client grant |
 | `/api/internal/**` | Administrator |
 | Other `GET /api/**` | Administrator, Approver |
 | `POST /api/R10`–`R13`, `PATCH /api/sales-summary/approval`, `PATCH /api/sales-summary/mill-report-approval` | Administrator, Approver |
@@ -91,11 +94,73 @@ and a submitter's `clientNumbers`, so the frontend can show the right pages. `ro
 
 Submitters match none of the staff rules, so every staff resource (Mills, the zone list, exports,
 `/api/internal/**`, R10–R13, both approval routes and every write) answers 403 to them, as it does
-to users without a role. Each submitter endpoint needs its own rule ahead of the staff rules.
+to users without a role. Each submitter endpoint needs its own rule ahead of the staff rules. Staff
+cannot use the submitter endpoints.
 
-These rules carry forward the CGI rebuild's `SecurityConfig`, with one correction: its
-`/internal/**` admin rule never matched the `/api/internal/...` paths its controllers used, so a
-future internal `GET` would have been open to Approvers. Here the rule matches `/api/internal/**`.
+The admin rule matches `/api/internal/**`, the paths the controllers use, so an internal `GET` is
+never open to Approvers.
+
+A mill report names only a mill number, and one number can have several versions (`MILL` rows)
+with different owners and periods. `SubmissionMillResolver` decides which version a report stands
+for and whether the user may report for it:
+
+- The version in effect on the last day of the report month owns the whole month. A version is in
+  effect from its effective date to its expiry date, both included, comparing dates only. No
+  version or several versions in effect are answers of their own; the lookup never picks one.
+- A submitter may report for a version whose client is one of their granted clients. A grant
+  covers every location of that client.
+- The answer is one of: resolved, with the version's `MILL_ID`, client, location, zone and
+  revision, whether staff have approved its report for the month, and whether another version of
+  the number already has a report for that month; none in effect; several in effect; or not
+  available to this account.
+- A submitter gets "not available" for anything that cannot be tied to their own clients alone: an
+  unknown number, no version in effect, another client's version in effect alongside or instead of
+  theirs, or another client's version that already has a report for the month. The answer is the
+  same in each case, so it reveals nothing about other clients' mills. Staff see every state.
+- The final save resolves again inside its write transaction, after locking every version of the
+  mill number as Mills changes do, with the user's current grants. It is refused with a 409 when the
+  version, its client or its revision differs from the preview.
+- A failed query is a server error, never "no mill" or "not approved".
+- This lookup authorizes an upload for a mill and month. A mill version can be reassigned in
+  place, so its current client alone cannot establish who filed an earlier submission. Client
+  history must establish ownership at filing time before returning a submission.
+
+`POST /api/mill-report-submissions/preview` takes a mill report XML file as the multipart part
+`file` and checks it against every submission rule without saving anything:
+
+- The parser reads the file's original bytes: size limit, well-formedness, the ESF wrapper and the
+  schema. A file it cannot read comes back with its errors and nothing else.
+- The resolver reads the mill owner, approval status and filed reports for the month in one
+  serializable transaction. A mill outside the user's scope gets only "not available to your
+  account".
+- Only for a resolved mill: its reports already filed for the month, and, when the month is not
+  approved and no other version of the number already has a report for it, which of them a save
+  would replace and the lumber and chip rules with that version's selling price zone. A save
+  replaces the month's only report, or of several the only one that came in as a file (one whose
+  submission has a `SUBMISSION_ID`); several with none or more than one such report is a blocking
+  error. This replacement rule is provisional.
+- Those reports are taken to belong to the version's current client, because a report does not
+  record which client filed it. That holds when a new owner gets a new version, but Mills also lets staff
+  change the client of a version that already has reports. This must be settled before a save
+  replaces a report.
+- Lumber requires a selling price zone. As in the original ISP processing of ESF submissions,
+  chips from a mill with no zone skip only the price range check. A valid chip-only report can
+  pass, but both R11 chip queries exclude sales while the mill's zone is null.
+- Non-CLS lumber requires an active `NC` product at month end. A price equal to the maximum
+  triggers review for CLS lumber only. Submitters see the direction of price flags without the
+  ministry's price limits.
+- The answer is 200 whenever the file was looked at. It holds the mill and period, every line as
+  submitted with its derived values, totals, blocking errors and review flags, the report a save
+  would replace, and what a later save must find unchanged: the mill version's ID, client and
+  revision, and the month's filed reports with their revisions. It never holds the mill's comments
+  or audit users.
+- A missing or empty file, or more than one file, is a 400. The API refuses a file over
+  `isp.mill-report-xml.max-file-size` with a 413 that names the limit. The proxy refuses a request
+  more than 64 KiB over it, the room left for multipart framing, before the API sees it, and that
+  response has no text. A page should check a file's size before sending it. Without a schema
+  bundle or the database the preview answers 503.
+
+The month-end, date-only and location rules are provisional until the business owner confirms them.
 
 The API is stateless: no HTTP session, no cookies, and therefore no CSRF token. CORS is closed by
 default because the SPA calls the API through the same-origin Caddy proxy.
@@ -104,7 +169,7 @@ default because the SPA calls the API through the same-origin Caddy proxy.
 
 Oracle remains the system of record. The `oracle` Spring profile enables a Hikari pool over TCPS;
 an init container builds the truststore for `DATABASE_HOST` on every pod. Repositories use
-`NamedParameterJdbcTemplate` with hand-written SQL, as the CGI rebuild does; there is no JPA. Audit
+`NamedParameterJdbcTemplate` with hand-written SQL; there is no JPA. Audit
 columns (`entry_userid`, `update_userid`) take the user's `AuditUserId` from
 `IspUser.requiredAuditUserId()`: `IDIR\` or `BCEID\` and the upper-cased username, for example
 `IDIR\JSMITH`. The columns hold 30 bytes, so an id that is longer, or whose username has anything but visible
@@ -123,23 +188,20 @@ Mill names (`/mills`) is the first ported page and the pattern for the rest.
 
 | Layer | Pattern |
 |---|---|
-| Controller | `@RestController` mapped without `/api`, keeping the CGI rebuild's paths. It takes an `ObjectProvider` for each service and calls `OracleServices.require`, so without the `oracle` profile the API still starts and the endpoint answers 503. Every write, deletes included, takes `IspUser.from(authentication).requiredAuditUserId()` and passes it to the service. |
-| DTOs | Hand-written records in `dto`, with Jakarta validation matching the CGI rebuild's OpenAPI schemas and the column lengths. JSON field names and date formats are unchanged. |
+| Controller | `@RestController` mapped without `/api`; `ApiPathConfiguration` adds the prefix. It takes an `ObjectProvider` for each service and calls `OracleServices.require`, so without the `oracle` profile the API still starts and the endpoint answers 503. Every write, deletes included, takes `IspUser.from(authentication).requiredAuditUserId()` and passes it to the service. |
+| DTOs | Hand-written records in `dto`, with Jakarta validation matching the column lengths. |
 | Service | `@Service @Profile("oracle")` holding the business rules, `@Transactional`. Rejected input throws `ValidationConstraintViolationException`. |
 | Repository | `@Repository @Profile("oracle")`, `NamedParameterJdbcTemplate`, SQL and row mapping in one class that returns the DTO records; no entities or mappers. |
 | Errors | `ApiExceptionHandler` returns validation failures, business rules and database constraint violations as a 400, and an edit refused because the record changed since it was read (`StaleRevisionException`) as a 409, each with a plain-text message the page shows as-is. Anything else keeps Spring Boot's JSON error body. |
 | Tests | Repositories run their SQL against H2 in Oracle mode (`db/isp-schema.sql`); services use Mockito; controllers use MockMvc with a mocked service; `MillsEndToEndTest` runs the `oracle` wiring against H2. `SecurityConfigurationTest` owns the role rules. |
-| Frontend | A page under `src/pages`, lazy-loaded from `PAGES` in `AppRoutes.tsx`; an API client in `src/service` built on `apiFetch`; and the CGI rebuild's shared components under `src/components/common`. |
+| Frontend | A page under `src/pages`, lazy-loaded from `PAGES` in `AppRoutes.tsx`; an API client in `src/service` built on `apiFetch`; and shared components under `src/components/common`. |
 
-The CGI rebuild generated Spring interfaces and DTOs from an OpenAPI spec. They are not carried
-over: hand-written records are shorter than the generated models, need no build-time generation
-step, and match nr-lexis. The CGI rebuild's spec (`backend/src/main/resources/openapi`) remains the
-reference for each endpoint's contract when porting; publishing a spec from the code (springdoc)
-can follow if a consumer needs one.
+Controllers and DTOs are written by hand rather than generated from an OpenAPI spec: records are
+shorter than generated models, need no build-time generation step, and match nr-lexis. Publishing
+a spec from the code (springdoc) can follow if a consumer needs one.
 
-The frontend uses plain Carbon rather than the CGI rebuild's `@bcgov-nr/nr-theme`, as nr-lexis
-does. That package only supplied design tokens and component colour overrides; ported styles use
-Carbon tokens (`var(--cds-...)`) instead of fixed colours, so the white and g100 themes both work
+The frontend uses plain Carbon, as nr-lexis does, without the `@bcgov-nr/nr-theme` package. Styles
+use Carbon tokens (`var(--cds-...)`) instead of fixed colours, so the white and g100 themes both work
 without per-theme rules.
 
 ## Deployment and operations
@@ -173,23 +235,6 @@ Backend replicas scale on CPU with an HPA, roll one pod at a time, and drain gra
 shutdown. Readiness does not depend on the Oracle pool, so a slow database cannot take every replica
 out of the Service at once; startup still fails fast without Oracle.
 
-## Changes from the CGI rebuild
-
-| Concern | CGI rebuild (`bcgov-c/nr-isp`) | This repository |
-|---|---|---|
-| Delivery | One WAR with the SPA inside, on Tomcat 10 at `/pub/isp` | Separate Caddy and Spring Boot images on OpenShift, served at `/` |
-| Framework | Spring Framework 7 wired by hand (no Boot) | Spring Boot 3.5 on Undertow |
-| Sign-in | AWS Amplify with FAM's Cognito user pool, ID token | BC Gov SSO (Keycloak) with FAM roles, access token, `oidc-client-ts` |
-| Roles | `cognito:groups` starting with `ISP_ADMIN` / `ISP_APPROVER` | FAM client roles matching `ISP_ADMIN` / `ISP_APPROVER` exactly for IDIR, and forest-client `ISP_SUBMITTER` grants for Business BCeID |
-| Audit user id | Bare username | `IDIR\USER` or `BCEID\USER`, upper case |
-| Database connection | Tomcat JNDI datasources from Ansible templates | Hikari pool configured from OpenShift Secrets |
-| Configuration | Ansible templates and Vault | OpenShift template parameters from GitHub Environments |
-| Pipeline | Polaris workflows, Jenkins and Ansible | GitHub Actions and OpenShift templates |
-| Local auth | Mock login with fake roles | Real SSO; no mock users in the backend |
-| API models | Generated from OpenAPI, plus Lombok entities and MapStruct mappers | Hand-written records |
-| PDF exports | iText 7 (AGPL) | OpenPDF (LGPL/MPL) |
-| Theme | `@bcgov-nr/nr-theme` tokens and overrides | Carbon tokens |
-
 ## Porting status
 
 Done:
@@ -198,40 +243,61 @@ Done:
   their mappings; Oracle profile; SSO token validation; access rules; health and metrics.
 - React frontend scaffold: IDIR and Business BCeID sign-in, session loading, refresh and expiry,
   sign-out through SiteMinder and SSO, no-access and error pages, a submitter home page, layout and
-  the CGI rebuild's navigation for staff, with each staff page a placeholder until ported.
+  the staff navigation, with each staff page a placeholder until ported.
 - Images, OpenShift templates, PR preview, TEST and PROD workflows.
 - Mill names (`/mills`): list, filter, add, edit, delete and CSV/PDF export, with
   `GET /api/isp-sell-price-zone-codes` for its zone choices. A mill number can have several
   versions, each a `MILL` row with its own `MILL_ID`, owner and effective period.
   `POST /api/mills` adds a new mill number, `POST /api/mills/{millNumber}/versions` adds a version
   of an existing one, `PUT /api/mills/{millId}` edits one version and `DELETE /api/mills/{millId}`
-  deletes one. Edits and deletes carry the `revisionCount` they read; a stale one gets a 409,
-  the table shows the current values, and an open edit has to be reloaded before it can be saved. A new mill number must be from 0 to 9999, the numbers a report
+  deletes one. Edits and deletes carry the `revisionCount` they read; a stale one gets a 409 and the
+  page reloads the current values, and deleting a version that is already gone gets a 404 and the
+  page drops the row. A new mill number must be from 0 to 9999, the numbers a report
   file can name; mills already recorded under other numbers can still get new versions.
   Versions of one number may not share a day, counting both the effective and the expiry date and
   comparing dates only; this rule is provisional until the business owner confirms it. New
   `MILL_ID`s are `MILL_SEQ.NEXTVAL * 50`, outside the blocks of 50 that other writers of the table
   allocate. A delete writes a `DELETE` row to `MILL_AUDIT` in the same transaction, because the
   `MILL_B_I_U` trigger audits only inserts and updates; a mill with sales summary reports cannot be
-  deleted (`MREP_MILL_FK`). Mills SQL names the `THE` schema. Ported with it: `ReusableDataTable`,
+  deleted (`MREP_MILL_FK`). Mills SQL names the `THE` schema. Built with it: `ReusableDataTable`,
   `MultiSelectWithTags`, `Dropdown`, `PageNotifications`, the toast region and their hooks and
-  helpers. Changes from the CGI rebuild: CSV exports quote every text field (a comma in a mill
-  name or comment no longer shifts the columns), exports send `Content-Disposition: attachment`
-  rather than `form-data`, a failed initial load shows an error instead of an empty page, and new
-  effective dates use the browser's local date rather than UTC.
+  helpers. CSV exports quote every text field, so a comma in a mill name or comment does not shift
+  the columns; exports send `Content-Disposition: attachment`; a failed initial load shows an error
+  rather than an empty page; and new effective dates use the browser's local date rather than UTC.
+- Staff Inbox (`/isp-inbox`) and Search (`/isp-search`): read-only lists of mill report
+  submissions with filters, server-side paging and sorting, CSV/PDF export of every matching row,
+  and a link to each submission's sales summary. `GET /api/isp-inbox` and `GET /api/isp-search`
+  take mill IDs or zones, a status, a report month range and, for the Inbox, an exact tracking
+  number; at least one is required. `GET /api/isp-submission-status-codes` and
+  `GET /api/mill-report-status-codes` list each page's status choices. The Inbox filters on the
+  submission status and opens on `INB`. A rejected submission that staff rejection detached from
+  its report appears only when the Inbox filters on `REJ`, with no report, month or mill, and
+  sorts after the rows that have them. Search filters on the report status, never shows detached
+  submissions, and its Modified By is the report's last editor. Rows show the submission, report
+  and tracking (`SUBMISSION_ID`) numbers separately, and the source the tracking number implies:
+  ESF below 5000000, a direct upload in ISP from 5000000 (`ISP_ELECTRONIC_SUBMISSION_SEQ`), and
+  staff entry when there is none. The Inbox lists one flag message for each flag on the submission
+  and on its lumber and chip lines that are not overridden. Both read only many-to-one joins, so a
+  submission is one row however many lines and flags it has, and each of several reports for one
+  mill and month is its own row. The flags come from a second query for the rows shown. The page
+  keeps its last search, sort and page for the browser session, so returning from a sales summary
+  shows the same rows. The tracking number must match exactly. Either a From or a To month
+  counts as a filter on its own. Mill sorts by mill number. Filters select individual mill versions
+  by ID. Future versions show their effective date and expired versions show their expiry date.
+  An unknown sort field returns a 400. A page holds 100 rows unless the user picks fewer.
+  CSV exports write cells that could start a spreadsheet formula as text. PDF exports embed
+  Liberation Sans. If the font cannot print a name, the export fails and staff can use UTF-8 CSV.
 
 Still to do:
 
-- Port the business pages, controllers, services and repositories: inbox, search, sales summary,
-  the other maintenance tables, the range checks and the R10–R13 reports. `GET
-  /api/mill-report-status-codes` and `GET /api/mill-report-flag` were in the CGI rebuild's
-  `MillsApiController` but serve the inbox and sales summary, so they move with those pages.
-- Reports: R13 renders in-process from JRXML in the CGI rebuild; R10–R12 call the JCRS Jasper
-  server. Embedded JasperReports for all four is in scope; add it with the first ported report.
+- Port the sales summary, the other maintenance tables, the range checks and the R10–R13 reports.
+  The sales summary needs `GET /api/mill-report-flag`.
+- Reports: embedded JasperReports for R10–R13 is in scope, in place of calls to the JCRS Jasper
+  server; add it with the first report.
 - Mill submission ingestion from Oracle AQ (`MOF_QUEUES.ISP_Q`) and status messages to
   `MOF_QUEUES.ESF_STATUS_Q` ("ESF lift and shift"). This needs a second, raw Oracle connection and
   a decision on how one replica consumes the queue.
-- Reference-data caching (Caffeine in the CGI rebuild), starting with the sell price zone codes.
+- Reference-data caching, starting with the sell price zone codes.
 - Optimistic locking on the other maintenance pages: Mills edits and deletes send the
   `REVISION_COUNT` they read and are refused with a 409 when it is stale; each page ported next needs
   the same.
@@ -239,6 +305,6 @@ Still to do:
 - FAM and CSS setup: the ISP client in each SSO environment with IDIR and Business BCeID, the
   staff roles and the forest-client `ISP_SUBMITTER` role in FAM, and redirect URIs for the preview
   slots, TEST and the PROD vanity host.
-- Submitter endpoints and pages, and mill resolution within a submitter's clients.
+- Submitting a previewed mill report, submission history, and the upload page in the frontend.
 - OpenShift namespace and the GitHub Environment settings listed in the [README](../README.md).
 - Functional parity review against the original ISP application.

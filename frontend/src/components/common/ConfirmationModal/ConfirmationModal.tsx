@@ -1,6 +1,6 @@
 import { Button, Loading, Modal } from '@carbon/react'
 import { useId, type ReactNode } from 'react'
-import AppNotification from '@/components/common/AppNotification/AppNotification'
+import RefusalMessage from '@/components/common/RefusalMessage/RefusalMessage'
 import { useFocusReturn } from '@/hooks/useFocusReturn'
 import './ConfirmationModal.scss'
 
@@ -59,9 +59,7 @@ const ConfirmationModal = ({
       <p id={descriptionId} className="confirmation-modal__description">
         {description}
       </p>
-      {errorMessage && (
-        <AppNotification kind="error" role="alert" title={errorTitle} subtitle={errorMessage} />
-      )}
+      {errorMessage && <RefusalMessage title={errorTitle} reason={errorMessage} />}
       <div className="confirmation-modal__actions">
         <Button
           kind="tertiary"
