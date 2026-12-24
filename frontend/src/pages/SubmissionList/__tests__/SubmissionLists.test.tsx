@@ -556,6 +556,25 @@ describe('Inbox and Search', () => {
     await waitFor(() => expect(notifications).toHaveFocus())
   })
 
+  it('leaves the focus alone when the page opens past the last page and that page fails', async () => {
+    window.sessionStorage.setItem(
+      'isp-inbox-list',
+      JSON.stringify({ filters: NO_FILTERS, sort: null, page: 4, pageSize: 100 }),
+    )
+    vi.mocked(getSubmissionListPage)
+      .mockResolvedValueOnce({ ...pageOf([], 120), page: 3 })
+      .mockRejectedValue(new Error('The list could not be loaded.'))
+    await renderInbox()
+
+    expect(await screen.findByText('Search failed')).toBeInTheDocument()
+    const notifications = document.querySelector('.isp-page-notifications')
+    expect(notifications).not.toHaveFocus()
+
+    fireEvent.click(within(table()).getByRole('button', { name: /^Mill/ }))
+
+    await waitFor(() => expect(notifications).toHaveFocus())
+  })
+
   it('removes the last failure as soon as another search starts', async () => {
     vi.mocked(getSubmissionListPage)
       .mockRejectedValueOnce(new Error('The list could not be loaded. (HTTP 500)'))

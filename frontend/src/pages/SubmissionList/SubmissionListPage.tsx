@@ -315,7 +315,7 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
           }
         : null),
   )
-  const [openingQuery] = useState(query)
+  const [hasUserRequestedRows, setHasUserRequestedRows] = useState(false)
   const [values, setValues] = useState<FormValues>(() => toFormValues(query?.filters ?? NO_FILTERS))
   // Set by a search the filters did not pass, so each message goes as soon as its field is corrected.
   const [isShowingFieldErrors, setIsShowingFieldErrors] = useState(false)
@@ -344,9 +344,9 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
     () => ({
       form: errors.form,
       export: errors.export,
-      list: query === openingQuery ? null : errors.list,
+      list: hasUserRequestedRows ? errors.list : null,
     }),
-    [errors, query, openingQuery],
+    [errors, hasUserRequestedRows],
   )
   useScrollToTopOnError(errorsToReveal, notificationsRef, 'element')
 
@@ -425,6 +425,7 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
     const table = resultsRef.current?.querySelector('table')
     setTableWidthBeforeLoading(table?.getBoundingClientRect().width ?? 0)
     setErrors((previous) => ({ ...previous, form: null, list: null }))
+    setHasUserRequestedRows(true)
     setQuery(nextQuery)
   }
 
