@@ -1,10 +1,22 @@
 /* Let selected-item tags use the full width of the selection box.
    Carbon caps tags at 13rem (.cds--tag) and their inner content wrapper
    at 12.5rem (.cds--interactive--tag-children), which truncates long names. */
-.multiselect-tags-container .cds--tag {
+.multiselect-tags-container .cds--tag,
+.multiselect-tags-inline .cds--tag {
   max-inline-size: 100%;
 }
 
-.multiselect-tags-container .cds--interactive--tag-children {
+.multiselect-tags-container .cds--interactive--tag-children,
+.multiselect-tags-inline .cds--interactive--tag-children {
   max-inline-size: 100%;
+}
+
+/* Scrolls rather than pushing the page down when "Select All" adds a tag for every item. */
+.multiselect-tags-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  max-block-size: 8rem;
+  margin-block-start: 0.5rem;
+  overflow-y: auto;
 }

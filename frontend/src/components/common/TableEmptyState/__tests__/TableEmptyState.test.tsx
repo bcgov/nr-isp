@@ -6,9 +6,7 @@ describe('TableEmptyState', () => {
   it('renders the initial state prompt', () => {
     render(<TableEmptyState tableState="initial" />)
     expect(screen.getByText('No search performed')).toBeInTheDocument()
-    expect(
-      screen.getByText('Use the filters above and click Search to see results.'),
-    ).toBeInTheDocument()
+    expect(screen.getByText('Set your filters, then select Search.')).toBeInTheDocument()
   })
 
   it('renders the no-results state', () => {

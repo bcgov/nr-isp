@@ -164,4 +164,25 @@ describe('MultiSelectWithTags', () => {
     const { container } = renderComponent({ tagContainerHeight: '12rem' })
     expect(container.querySelector('.multiselect-tags-container')).toHaveStyle({ height: '12rem' })
   })
+
+  it('puts inline tags below the field and takes no room for them until one is selected', async () => {
+    const { onChange, container, rerender } = renderComponent({ tagsLayout: 'inline' })
+    expect(screen.queryByText('Nothing Selected')).not.toBeInTheDocument()
+    expect(container.querySelector('.multiselect-tags-inline')).toBeNull()
+
+    rerender(
+      <MultiSelectWithTags
+        id="fruits"
+        titleText="Fruits"
+        items={items}
+        selectedIds={['b']}
+        onChange={onChange}
+        tagsLayout="inline"
+      />,
+    )
+    const tags = container.querySelector('.multiselect-tags-inline') as HTMLElement
+    expect(within(tags).getByText('Banana')).toBeInTheDocument()
+    fireEvent.click(within(tags).getByRole('button'))
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith([]))
+  })
 })
