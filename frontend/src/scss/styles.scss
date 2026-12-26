@@ -72,26 +72,6 @@ body {
   color: var(--cds-text-primary);
 }
 
-// Carbon's UI shell is fixed-position; offset content by the header and the expanded side nav.
-.isp-content {
-  min-height: 100vh;
-  padding: 4rem 2rem 2rem;
-  transition: margin-left 110ms;
-}
-
-@media (min-width: 66rem) {
-  .isp-content--nav-expanded {
-    margin-left: 16rem;
-  }
-}
-
-.isp-header__user {
-  align-self: center;
-  margin-inline-end: 1rem;
-  color: var(--cds-text-on-color, #fff);
-  font-size: 0.875rem;
-}
-
 .isp-page {
   display: flex;
   flex-direction: column;
@@ -155,5 +135,6 @@ body {
 
 .isp-landing__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 1rem;
 }

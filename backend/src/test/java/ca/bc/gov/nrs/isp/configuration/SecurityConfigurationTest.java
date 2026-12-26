@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.empty;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -15,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import ca.bc.gov.nrs.isp.security.IspRoles;
 import java.util.Arrays;
+import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -25,6 +27,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
@@ -105,7 +108,28 @@ class SecurityConfigurationTest {
         Arguments.of(HttpMethod.PUT, "/api/sales-summary/1"),
         Arguments.of(HttpMethod.PATCH, "/api/sales-summary/1"),
         Arguments.of(HttpMethod.DELETE, "/api/sales-summary/1"),
-        Arguments.of(HttpMethod.GET, "/api/submissions"));
+        Arguments.of(HttpMethod.GET, "/api/submissions"),
+        Arguments.of(HttpMethod.GET, "/api/isp-inbox"),
+        Arguments.of(HttpMethod.GET, "/api/isp-inbox/export/csv"),
+        Arguments.of(HttpMethod.GET, "/api/isp-inbox/export/pdf"),
+        Arguments.of(HttpMethod.GET, "/api/isp-submission-status-codes"),
+        Arguments.of(HttpMethod.GET, "/api/isp-search"),
+        Arguments.of(HttpMethod.GET, "/api/isp-search/export/csv"),
+        Arguments.of(HttpMethod.GET, "/api/isp-search/export/pdf"),
+        Arguments.of(HttpMethod.GET, "/api/mill-report-status-codes"));
+  }
+
+  /** The staff Inbox and Search and the status choices they filter by. */
+  static Stream<String> staffListReads() {
+    return Stream.of(
+        "/api/isp-inbox?submissionStatusCode=INB",
+        "/api/isp-inbox/export/csv?submissionStatusCode=INB",
+        "/api/isp-inbox/export/pdf?submissionStatusCode=INB",
+        "/api/isp-submission-status-codes",
+        "/api/isp-search?millReportStatusCode=PRO",
+        "/api/isp-search/export/csv?millReportStatusCode=PRO",
+        "/api/isp-search/export/pdf?millReportStatusCode=PRO",
+        "/api/mill-report-status-codes");
   }
 
   private static JwtRequestPostProcessor approver() {
@@ -158,8 +182,17 @@ class SecurityConfigurationTest {
         .andExpect(status().isForbidden());
   }
 
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("staffListReads")
+  void staffListsNeedATokenAndAStaffRole(String path) throws Exception {
+    mvc.perform(get(path)).andExpect(status().isUnauthorized());
+    mvc.perform(get(path).with(submitter())).andExpect(status().isForbidden());
+    mvc.perform(get(path).with(approver())).andExpect(passesSecurity());
+    mvc.perform(get(path).with(admin())).andExpect(passesSecurity());
+  }
+
   @Test
-  void submittersReachOnlyTheirSession() throws Exception {
+  void submittersReachTheirSession() throws Exception {
     mvc.perform(get("/api/session/me").with(submitter()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.identityProvider").value("bceidbusiness"))
@@ -169,6 +202,56 @@ class SecurityConfigurationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.roles", empty()))
         .andExpect(jsonPath("$.clientNumbers", empty()));
+  }
+
+  /** Without the oracle profile the preview answers 503 once security lets the request through. */
+  @Test
+  void onlySubmittersMayPreviewAMillReport() throws Exception {
+    String preview = "/api/mill-report-submissions/preview";
+    MockMultipartFile file =
+        new MockMultipartFile("file", "report.xml", "application/xml", "<x/>".getBytes());
+
+    mvc.perform(multipart(preview).file(file).with(submitter())).andExpect(passesSecurity());
+
+    mvc.perform(multipart(preview).file(file)).andExpect(status().isUnauthorized());
+    mvc.perform(multipart(preview).file(file).with(admin())).andExpect(status().isForbidden());
+    mvc.perform(multipart(preview).file(file).with(approver())).andExpect(status().isForbidden());
+    mvc.perform(multipart(preview).file(file).with(user())).andExpect(status().isForbidden());
+    mvc.perform(multipart(preview).file(file).with(industryUserWithoutRole()))
+        .andExpect(status().isForbidden());
+
+    // The rule opens this one method and path to submitters, and nothing around it.
+    for (HttpMethod method :
+        List.of(HttpMethod.GET, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE)) {
+      mvc.perform(request(method, preview).with(submitter())).andExpect(status().isForbidden());
+    }
+    for (String path : List.of("/api/mill-report-submissions", preview + "/1")) {
+      mvc.perform(multipart(path).file(file).with(submitter())).andExpect(status().isForbidden());
+    }
+  }
+
+  /**
+   * A submitter role with no forest-client grant has no clients to report for. Provider binding
+   * never issues one; if it did, the preview refuses it before reading the file.
+   */
+  @Test
+  void aSubmitterWithoutAForestClientGrantCannotPreview() throws Exception {
+    JwtRequestPostProcessor submitterWithoutClient =
+        jwt()
+            .jwt(
+                token ->
+                    token
+                        .claim("bceid_username", "CLERK3")
+                        .claim("identity_provider", "bceidbusiness"))
+            .authorities(new SimpleGrantedAuthority(IspRoles.ISP_SUBMITTER));
+
+    mvc.perform(
+            multipart("/api/mill-report-submissions/preview")
+                .file(
+                    new MockMultipartFile(
+                        "file", "report.xml", "application/xml", "<x/>".getBytes()))
+                .with(submitterWithoutClient))
+        .andExpect(status().isForbidden());
   }
 
   @Test
@@ -193,7 +276,7 @@ class SecurityConfigurationTest {
                      "clientLocnCode": "01", "effectiveDate": "2020-01-01"}
                     """))
         .andExpect(status().isForbidden());
-    mvc.perform(delete("/api/mills/1").with(adminWithLongUsername))
+    mvc.perform(delete("/api/mills/1?revisionCount=1").with(adminWithLongUsername))
         .andExpect(status().isForbidden());
   }
 
@@ -210,14 +293,14 @@ class SecurityConfigurationTest {
     mvc.perform(post("/api/mills").with(approver())).andExpect(status().isForbidden());
     mvc.perform(put("/api/mills/1").with(approver())).andExpect(status().isForbidden());
     mvc.perform(patch("/api/sales-summary/other").with(approver())).andExpect(status().isForbidden());
-    mvc.perform(delete("/api/mills/1").with(approver())).andExpect(status().isForbidden());
+    mvc.perform(delete("/api/mills/1?revisionCount=1").with(approver())).andExpect(status().isForbidden());
   }
 
   @Test
   void administratorsMaintainReferenceData() throws Exception {
     mvc.perform(post("/api/mills").with(admin())).andExpect(passesSecurity());
     mvc.perform(put("/api/mills/1").with(admin())).andExpect(passesSecurity());
-    mvc.perform(delete("/api/mills/1").with(admin())).andExpect(passesSecurity());
+    mvc.perform(delete("/api/mills/1?revisionCount=1").with(admin())).andExpect(passesSecurity());
   }
 
   @Test

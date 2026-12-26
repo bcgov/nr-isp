@@ -21,7 +21,7 @@ React single-page application for ISP, served in OpenShift by Caddy with the Cor
 | `npm run typecheck` / `lint` / `format:check` | Quality checks run in CI |
 | `npm run test:unit` | Vitest in watch mode |
 | `npm run test:cov` | Vitest once with coverage thresholds |
-| `npm run e2e` | Playwright smoke suite; starts Vite unless `CI` and `E2E_BASE_URL` are set |
+| `npm run e2e` | Playwright smoke suite, plus sign-in and sign-out against mocked SSO (`e2e/support/mock-sso.ts`) and the staff lists against a mocked API; starts Vite unless `CI` and `E2E_BASE_URL` are set |
 
 ## Runtime configuration
 
@@ -36,8 +36,16 @@ prefers it over build-time `import.meta.env` values. Locally, put them in `.env`
 | `VITE_OIDC_IDIR_HINT` | `kc_idp_hint` for IDIR; defaults to `azureidir` |
 
 The container refuses to start without the issuer and client ID. The public SSO browser client uses
-authorization code and PKCE without a client secret. It must allow `<origin>` as a web origin and
-post-logout URI, and `<origin>/authCallback` as a redirect URI.
+authorization code and PKCE without a client secret. It must offer IDIR and Business BCeID, and
+allow `<origin>` as a web origin and post-logout URI and `<origin>/authCallback` as a redirect URI.
+Business BCeID sign-in always uses the `bceidbusiness` hint, the only Business BCeID provider the
+API accepts.
+
+Sign-out first visits the SiteMinder logoff of the SSO environment the issuer belongs to:
+`https://logon7.gov.bc.ca/clp-cgi/logoff.cgi` for `https://loginproxy.gov.bc.ca/...`, and
+`https://logontest7.gov.bc.ca/clp-cgi/logoff.cgi` for any other issuer. SiteMinder returns the
+browser to SSO's logout, which returns it to `<origin>`. No setting chooses the SiteMinder host,
+because deployments already refuse an issuer from another environment.
 
 ## Code layout
 
@@ -46,11 +54,11 @@ post-logout URI, and `<origin>/authCallback` as a redirect URI.
 | `src/service/oidc-service.ts` | Sign-in, shared token refresh and sign-out |
 | `src/service/api-service.ts` | `apiFetch` / `apiGetJson`: adds the bearer token and retries a 401 once after a forced refresh; `readErrorMessage` and `apiDownload` for rejected input and file exports |
 | `src/service/*-service.ts` | One API client per page, e.g. `mills-service.ts` |
-| `src/context/auth/` | `AuthProvider` loads `/api/session/me`; `useAuth()` exposes the user and roles |
-| `src/routes/navigation.ts` | Side-navigation entries, using the CGI rebuild's paths and labels |
-| `src/routes/AppRoutes.tsx` | Signed-out, no-access, error and signed-in route sets |
+| `src/context/auth/` | `AuthProvider` loads `/api/session/me` and ends sessions; `useAuth()` exposes the user, `hasAnyRole` and `isAdmin` for staff, and `isSubmitter` |
+| `src/routes/navigation.ts` | Side-navigation entries: each page's path and label |
+| `src/routes/AppRoutes.tsx` | Signed-out, no-access, error, submitter and staff route sets |
 | `src/pages/` | One folder per page; `NotPorted` stands in for pages still to port |
-| `src/components/Layout.tsx` | Carbon header, side navigation, theme toggle, logout and action toasts |
+| `src/components/Layout/` | Carbon header with the profile panel, side navigation, logout and action toasts |
 | `src/components/common/` | Components shared by the maintenance pages (`ReusableDataTable`, `MultiSelectWithTags`, `PageNotifications`...) |
 | `src/context/notification/` | Toasts confirming completed actions (`useNotifications().notifySuccess`) |
 | `src/hooks/`, `src/utils/` | Shared hooks and helpers |
@@ -59,6 +67,6 @@ post-logout URI, and `<origin>/authCallback` as a redirect URI.
 To port a page, add it under `src/pages/` and register it in `PAGES` in `src/routes/AppRoutes.tsx`
 under its navigation path, imported with `lazy()` so it loads as its own chunk; it then replaces
 the `NotPorted` placeholder. `src/pages/Mills` is the
-worked example: its API client calls `apiFetch`, `useAuth().isAdmin` replaces the CGI rebuild's
-`canWrite`, and styles use Carbon tokens so both themes work. Port a shared component from the CGI
-rebuild's `src/components/common` with its tests when the first page needs it.
+worked example: its API client calls `apiFetch`, `useAuth().isAdmin` decides whether the write
+actions show, and styles use Carbon tokens so both themes work. Add a shared component to
+`src/components/common` with its tests when the first page needs it.

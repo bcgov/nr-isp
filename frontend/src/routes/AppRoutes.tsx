@@ -1,6 +1,6 @@
 import { Loading } from '@carbon/react'
 import { lazy, Suspense, type ReactElement } from 'react'
-import { Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import Layout from '@/components/Layout'
 import { useAuth } from '@/context/auth/useAuth'
 import AuthCallback from '@/pages/AuthCallback'
@@ -10,10 +10,14 @@ import NoAccess from '@/pages/NoAccess'
 import NotFound from '@/pages/NotFound'
 import NotPorted from '@/pages/NotPorted'
 import SessionError from '@/pages/SessionError'
+import SubmitterHome from '@/pages/SubmitterHome'
 import { AUTH_CALLBACK_PATH } from '@/service/oidc-service'
 import { NAVIGATION_ITEMS, isKnownAppPath } from '@/routes/navigation'
+import TitledPage from '@/routes/TitledPage'
 
 const MillsPage = lazy(() => import('@/pages/Mills'))
+const InboxPage = lazy(() => import('@/pages/Inbox'))
+const SearchPage = lazy(() => import('@/pages/Search'))
 
 /**
  * Ported pages by navigation path, each loaded on its first visit so the initial bundle stays
@@ -21,39 +25,68 @@ const MillsPage = lazy(() => import('@/pages/Mills'))
  */
 const PAGES: Partial<Record<string, ReactElement>> = {
   '/mills': <MillsPage />,
+  '/isp-inbox': <InboxPage />,
+  '/isp-search': <SearchPage />,
 }
+
+const titled = (title: string, page: ReactElement) => <TitledPage title={title}>{page}</TitledPage>
 
 const SignedOutRoute = () => {
   const { pathname, search, hash } = useLocation()
   if (pathname === '/' || isKnownAppPath(pathname)) {
-    return <Landing loginDestination={`${pathname}${search}${hash}`} />
+    return titled('Log in', <Landing loginDestination={`${pathname}${search}${hash}`} />)
   }
-  return <NotFound />
+  return titled('Page not found', <NotFound />)
+}
+
+// Staff pages exist but are not a submitter's: a deep link to one, kept through sign-in, lands on the
+// submitter's home rather than claiming the page does not exist.
+const SubmitterOtherPath = () => {
+  const { pathname } = useLocation()
+  return isKnownAppPath(pathname) ? (
+    <Navigate to="/" replace />
+  ) : (
+    titled('Page not found', <NotFound inLayout />)
+  )
 }
 
 const AppRoutes = () => {
-  const { status, hasAnyRole } = useAuth()
+  const { status, hasAnyRole, isSubmitter } = useAuth()
 
   if (status === 'loading') {
     return <Loading withOverlay description="Loading session…" />
+  }
+  if (status === 'signing-out') {
+    return <Loading withOverlay description="Logging out…" />
   }
 
   return (
     <Routes>
       <Route path={AUTH_CALLBACK_PATH} element={<AuthCallback />} />
       {status === 'signed-out' && <Route path="*" element={<SignedOutRoute />} />}
-      {status === 'error' && <Route path="*" element={<SessionError />} />}
-      {status === 'signed-in' && !hasAnyRole && <Route path="*" element={<NoAccess />} />}
+      {status === 'error' && (
+        <Route path="*" element={titled('ISP is unavailable', <SessionError />)} />
+      )}
+      {status === 'signed-in' && !hasAnyRole && !isSubmitter && (
+        <Route path="*" element={titled('No ISP access', <NoAccess />)} />
+      )}
+      {status === 'signed-in' && isSubmitter && (
+        <Route element={<Layout />}>
+          <Route index element={titled('Home', <SubmitterHome />)} />
+          <Route path="*" element={<SubmitterOtherPath />} />
+        </Route>
+      )}
       {status === 'signed-in' && hasAnyRole && (
         <Route element={<Layout />}>
-          <Route index element={<Home />} />
+          <Route index element={titled('Home', <Home />)} />
           {NAVIGATION_ITEMS.map((item) => {
             const page = PAGES[item.path]
             return (
               <Route
                 key={item.path}
                 path={`${item.path}/*`}
-                element={
+                element={titled(
+                  item.label,
                   page ? (
                     <Suspense
                       fallback={<Loading withOverlay={false} description="Loading page…" />}
@@ -62,12 +95,12 @@ const AppRoutes = () => {
                     </Suspense>
                   ) : (
                     <NotPorted title={item.label} />
-                  )
-                }
+                  ),
+                )}
               />
             )
           })}
-          <Route path="*" element={<NotFound inLayout />} />
+          <Route path="*" element={titled('Page not found', <NotFound inLayout />)} />
         </Route>
       )}
     </Routes>

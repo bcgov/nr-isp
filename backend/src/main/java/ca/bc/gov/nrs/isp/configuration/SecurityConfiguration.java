@@ -2,6 +2,7 @@ package ca.bc.gov.nrs.isp.configuration;
 
 import static ca.bc.gov.nrs.isp.security.IspRoles.ISP_ADMIN;
 import static ca.bc.gov.nrs.isp.security.IspRoles.ISP_APPROVER;
+import static ca.bc.gov.nrs.isp.security.IspRoles.ISP_SUBMITTER;
 
 import jakarta.servlet.DispatcherType;
 import java.util.Arrays;
@@ -26,10 +27,10 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
  * Stateless bearer-token API. Staff rules: Approvers read everything, generate reports and run the
  * sales-summary approval workflow, and every other write is Administrator only.
  *
- * Industry users hold {@code ISP_SUBMITTER} and forest-client authorities, which no rule below
- * names, so they reach only their session and every staff resource answers 403. Each submitter
- * endpoint needs its own rule ahead of the staff rules: adding the submitter authority to a staff
- * rule would open every resource that rule covers.
+ * Industry users hold {@code ISP_SUBMITTER} and forest-client authorities, which no staff rule
+ * names, so they reach only their session and the mill report preview, and every staff resource
+ * answers 403. Each submitter endpoint needs its own rule ahead of the staff rules: adding the
+ * submitter authority to a staff rule would open every resource that rule covers.
  */
 @Configuration
 @EnableWebSecurity
@@ -77,7 +78,11 @@ public class SecurityConfiguration {
                 // can learn what access they have.
                 .requestMatchers(HttpMethod.GET, API + "/session/**")
                 .authenticated()
-                // The CGI rebuild meant this rule to be admin-only but never matched its /api prefix.
+                // Submitters preview a mill report file for their own forest clients. The
+                // controller takes their client scope from the same authorities.
+                .requestMatchers(HttpMethod.POST, API + "/mill-report-submissions/preview")
+                .hasAuthority(ISP_SUBMITTER)
+                // Admin-only. Without the /api prefix this rule would match nothing.
                 .requestMatchers(API + "/internal/**")
                 .hasAuthority(ISP_ADMIN)
                 .requestMatchers(HttpMethod.GET, API + "/**")
