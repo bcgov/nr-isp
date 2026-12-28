@@ -57,12 +57,13 @@ const priceColumns: LineColumn<ReportLine>[] = [
 
 const LUMBER_GROUP_LABELS = { CLS: 'CLS', NON_CLS: 'Non-CLS' }
 
-/** A line gives either a size, such as 2x4, or a thickness and a width. */
+/** MM conversion ignores size. For CLS, show both inputs when the file wrongly gives both. */
 const lumberSize = ({ submitted }: LumberLine): string | null => {
-  const { size, thickness, width, thicknessAndWidthUnitOfMeasure } = submitted
+  const { size, thickness, width, thicknessAndWidthUnitOfMeasure: unit } = submitted
   const dimensions =
-    size ?? (thickness === null && width === null ? null : `${thickness ?? '—'}x${width ?? '—'}`)
-  return dimensions && [dimensions, thicknessAndWidthUnitOfMeasure].filter(Boolean).join(' ')
+    thickness === null && width === null ? null : `${thickness ?? '—'}x${width ?? '—'}`
+  const label = unit === 'MM' ? dimensions : [size?.trim(), dimensions].filter(Boolean).join(' / ')
+  return label ? [label, unit].filter(Boolean).join(' ') : null
 }
 
 const lumberColumns: LineColumn<LumberLine>[] = [

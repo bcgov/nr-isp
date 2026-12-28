@@ -176,6 +176,41 @@ describe('UploadMillReports', () => {
     expect(within(result).queryByRole('button', { name: /Download issues/ })).toBeNull()
   })
 
+  it('shows the dimensions used for non-CLS conversion regardless of the size element', async () => {
+    const nonCls = acceptablePreview.lumberLines[1]
+    renderPage()
+    chooseFiles(xmlFile('dimensions.xml'))
+    await answerCheck('dimensions.xml', {
+      ...acceptablePreview,
+      lumberLines: ['2x4', '', null].map((size, index) => ({
+        ...nonCls,
+        positionInFile: index + 1,
+        submitted: { ...nonCls.submitted, size },
+      })),
+    })
+
+    const lumber = await screen.findByRole('region', { name: 'Lumber lines (3)' })
+    expect(within(lumber).getAllByRole('cell', { name: '38x89 MM' })).toHaveLength(3)
+  })
+
+  it('shows explicit CLS dimensions alongside a conflicting size and ignores blank sizes', async () => {
+    const cls = acceptablePreview.lumberLines[0]
+    renderPage()
+    chooseFiles(xmlFile('dimensions.xml'))
+    await answerCheck('dimensions.xml', {
+      ...acceptablePreview,
+      lumberLines: ['2x4', '  '].map((size, index) => ({
+        ...cls,
+        positionInFile: index + 1,
+        submitted: { ...cls.submitted, size, thickness: 3, width: 6 },
+      })),
+    })
+
+    const lumber = await screen.findByRole('region', { name: 'Lumber lines (2)' })
+    expect(within(lumber).getByRole('cell', { name: '2x4 / 3x6 IN' })).toBeVisible()
+    expect(within(lumber).getByRole('cell', { name: '3x6 IN' })).toBeVisible()
+  })
+
   it('separates errors that block the file from flags for staff', async () => {
     renderPage()
     chooseFiles(xmlFile('october.xml'))
