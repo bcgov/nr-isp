@@ -182,9 +182,15 @@ test.describe('Mills maintenance with a mocked API', () => {
       expect(api.writes).toHaveLength(0)
     }
     await effective.fill('2028-2-29')
-    for (const date of ['2030-02-30', '2030-04', 'bad date']) {
+    for (const { date, key } of [
+      { date: '2030-02-30' },
+      { date: '2030-04', key: 'Enter' },
+      { date: 'bad date', key: 'Tab' },
+      { date: 'today', key: 'Enter' },
+    ]) {
       await expiry.fill(date)
-      if (date === '2030-04') await expiry.press('Enter')
+      if (key) await expiry.press(key)
+      if (key === 'Tab') await field(page, 'Comments').focus()
       await saveButton(page).click()
       await expect(expiry).toHaveAttribute('aria-invalid', 'true')
       await expect(expiry).toHaveValue(date)
@@ -197,6 +203,23 @@ test.describe('Mills maintenance with a mocked API', () => {
       effectiveDate: '2028-02-29',
       expiryDate: '9999-12-31',
     })
+  })
+
+  test('saves the day picked from the calendar after an invalid edit', async ({ page }) => {
+    const api = await openMills(page)
+    await page.getByRole('button', { name: /^Edit mill 101,/ }).click()
+    const effective = field(page, 'Effective date')
+    await effective.fill('2015-04-31')
+    await saveButton(page).click()
+    await expect(effective).toHaveValue('2015-04-31')
+    expect(api.writes).toHaveLength(0)
+
+    await effective.click()
+    await page.locator('.flatpickr-calendar.open [aria-label$="April 20, 2015"]').click()
+    await expect(effective).toHaveValue('2015-04-20')
+    await saveButton(page).click()
+    await expect(message(page, 'Mill 101 saved')).toBeVisible()
+    expect(api.writes[0].body).toMatchObject({ effectiveDate: '2015-04-20' })
   })
 
   test('refuses a stale edit until the mill is refreshed', async ({ page }) => {

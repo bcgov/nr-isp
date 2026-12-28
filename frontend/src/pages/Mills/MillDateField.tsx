@@ -27,6 +27,8 @@ const MillDateField = ({
   // Keep partial input in the form. Carbon rebuilds the calendar from its value when readOnly
   // changes, so give it the last completed date, including edits made before a refused save.
   const [calendarDate, setCalendarDate] = useState(value)
+  const parsedDate = parseMillDate(value)
+  const invalidDate = value !== '' && !parsedDate
   const acceptDate = (next: string) => {
     setCalendarDate(next)
     if (value !== next) onChange(next)
@@ -40,9 +42,12 @@ const MillDateField = ({
       value={calendarDate}
       readOnly={isReadOnly}
       onChange={(_, date, calendar) => {
-        // Flatpickr clears an invalid entry on Enter. Keep it visible for correction.
-        if (!date && value && !parseMillDate(value)) calendar.input.value = value
-        else acceptDate(date)
+        // Picking a day returns focus to the input. Leave changes on blur to the typed text.
+        if (date && document.activeElement === calendar.input) acceptDate(date)
+      }}
+      onClose={(_, __, calendar) => {
+        // Tabbing into the calendar can clear the text after the input has already blurred.
+        if (invalidDate) calendar.input.value = value
       }}
     >
       <DatePickerInput
@@ -55,10 +60,16 @@ const MillDateField = ({
         invalid={!!error}
         invalidText={error}
         onChange={(event) => onChange(event.target.value)}
+        onKeyDownCapture={(event) => {
+          // Flatpickr handles shortcuts such as "today" before it calls the date parser.
+          if (event.key === 'Enter' && invalidDate) {
+            event.preventDefault()
+            event.stopPropagation()
+          }
+        }}
         onBlur={(event) => {
-          const date = parseMillDate(value)
-          if (value && !date) event.currentTarget.value = value
-          else acceptDate(date ? toIsoLocalDate(date) : '')
+          if (invalidDate) event.currentTarget.value = value
+          else acceptDate(parsedDate ? toIsoLocalDate(parsedDate) : '')
         }}
       />
     </DatePicker>
