@@ -1,5 +1,5 @@
 import { Checkbox, TextArea, TextInput } from '@carbon/react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import Dropdown from '@/components/common/Dropdown/Dropdown'
 import RequiredFieldsLegend from '@/components/common/RequiredLabel/RequiredFieldsLegend'
 import RequiredLabel from '@/components/common/RequiredLabel/RequiredLabel'
@@ -44,10 +44,6 @@ const MillFormFields = ({
   onNewVersionChange,
 }: MillFormFieldsProps) => {
   const fieldsRef = useRef<HTMLDivElement>(null)
-  const [initialDates] = useState({
-    effectiveDate: values.effectiveDate,
-    expiryDate: values.expiryDate,
-  })
 
   useEffect(() => {
     fieldsRef.current?.querySelector<HTMLElement>('input:not([readonly])')?.focus()
@@ -137,7 +133,7 @@ const MillFormFields = ({
           id="mill-effectiveDate"
           label={labelFor('effectiveDate')}
           helperText="year-month-day"
-          initialValue={initialDates.effectiveDate}
+          value={values.effectiveDate}
           isRequired
           isReadOnly={isReadOnly}
           error={errors.effectiveDate}
@@ -149,7 +145,7 @@ const MillFormFields = ({
           helperText={
             editedMill ? 'year-month-day' : 'year-month-day. Leave empty for a mill with no expiry.'
           }
-          initialValue={initialDates.expiryDate}
+          value={values.expiryDate}
           isRequired={isRequired('expiryDate', editedMill)}
           isReadOnly={isReadOnly}
           error={errors.expiryDate}

@@ -133,6 +133,72 @@ test.describe('Mills maintenance with a mocked API', () => {
     ])
   })
 
+  test('keeps both edited dates visible and sends them again after a refused save', async ({
+    page,
+  }) => {
+    const api = await openMills(page)
+    await page.getByRole('button', { name: /^Edit mill 101,/ }).click()
+    await page.route(
+      '**/api/mills/50',
+      (route) =>
+        route.fulfill({ status: 400, contentType: 'text/plain', body: 'Unknown client location' }),
+      { times: 1 },
+    )
+    await field(page, 'Effective date').fill('2024-02-29')
+    await field(page, 'Expiry date').fill('2030-01-15')
+    await saveButton(page).click()
+
+    await expect(panel(page).getByText('Unknown client location')).toBeVisible()
+    await expect(field(page, 'Effective date')).toHaveValue('2024-02-29')
+    await expect(field(page, 'Expiry date')).toHaveValue('2030-01-15')
+    await field(page, 'Client location').fill('01')
+    await saveButton(page).click()
+
+    await expect(message(page, 'Mill 101 saved')).toBeVisible()
+    expect(api.writes[0].body).toMatchObject({
+      clientLocnCode: '01',
+      effectiveDate: '2024-02-29',
+      expiryDate: '2030-01-15',
+    })
+  })
+
+  test('refuses impossible and incomplete dates without rolling them over or clearing them', async ({
+    page,
+  }) => {
+    const api = await openMills(page)
+    await addMillButton(page).click()
+    await field(page, 'Mill number').fill('104')
+    await field(page, 'Mill name').fill('Douglas Lake Sawmill')
+    await field(page, 'Client number').fill('00012345')
+    await field(page, 'Client location').fill('00')
+    await field(page, 'Comments').fill('New mill')
+    const effective = field(page, 'Effective date')
+    const expiry = field(page, 'Expiry date')
+    for (const date of ['2026-02-29', '2026-13-01']) {
+      await effective.fill(date)
+      await saveButton(page).click()
+      await expect(effective).toHaveAttribute('aria-invalid', 'true')
+      await expect(effective).toHaveValue(date)
+      expect(api.writes).toHaveLength(0)
+    }
+    await effective.fill('2028-2-29')
+    for (const date of ['2030-02-30', '2030-04', 'bad date']) {
+      await expiry.fill(date)
+      if (date === '2030-04') await expiry.press('Enter')
+      await saveButton(page).click()
+      await expect(expiry).toHaveAttribute('aria-invalid', 'true')
+      await expect(expiry).toHaveValue(date)
+      expect(api.writes).toHaveLength(0)
+    }
+    await expiry.clear()
+    await saveButton(page).click()
+    await expect(message(page, 'Mill 104 added')).toBeVisible()
+    expect(api.writes[0].body).toMatchObject({
+      effectiveDate: '2028-02-29',
+      expiryDate: '9999-12-31',
+    })
+  })
+
   test('refuses a stale edit until the mill is refreshed', async ({ page }) => {
     await page.clock.install()
     const api = await openMills(page)

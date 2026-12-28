@@ -1,53 +1,68 @@
 import { DatePicker, DatePickerInput } from '@carbon/react'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { parseMillDate } from '@/pages/Mills/millForm'
 import { toIsoLocalDate } from '@/utils/dateFormatter'
 
 type MillDateFieldProps = {
   id: string
   label: ReactNode
   helperText: string
-  /** YYYY-MM-DD or empty. Read once: the field keeps its own text after that. */
-  initialValue: string
+  value: string
   isRequired: boolean
   isReadOnly: boolean
   error?: string
   onChange: (value: string) => void
 }
 
-/**
- * A date that can be typed or picked. Typing reports the text as it stands. Leaving the field
- * reports what it then shows, because the picker rewrites the text, for example 2026-1-5 as
- * 2026-01-05, without saying so when the user leaves with a mouse click.
- */
 const MillDateField = ({
   id,
   label,
   helperText,
-  initialValue,
+  value,
   isRequired,
   isReadOnly,
   error,
   onChange,
-}: MillDateFieldProps) => (
-  <DatePicker
-    datePickerType="single"
-    dateFormat="Y-m-d"
-    value={initialValue}
-    readOnly={isReadOnly}
-    onChange={(dates: Date[]) => onChange(dates[0] ? toIsoLocalDate(dates[0]) : '')}
-  >
-    <DatePickerInput
-      id={id}
-      labelText={label}
-      aria-required={isRequired}
-      placeholder="YYYY-MM-DD"
-      helperText={helperText}
-      invalid={!!error}
-      invalidText={error}
-      onChange={(event) => onChange(event.target.value)}
-      onBlur={(event) => onChange(event.target.value)}
-    />
-  </DatePicker>
-)
+}: MillDateFieldProps) => {
+  // Keep partial input in the form. Carbon rebuilds the calendar from its value when readOnly
+  // changes, so give it the last completed date, including edits made before a refused save.
+  const [calendarDate, setCalendarDate] = useState(value)
+  const acceptDate = (next: string) => {
+    setCalendarDate(next)
+    if (value !== next) onChange(next)
+  }
+
+  return (
+    <DatePicker
+      datePickerType="single"
+      dateFormat="Y-m-d"
+      parseDate={parseMillDate}
+      value={calendarDate}
+      readOnly={isReadOnly}
+      onChange={(_, date, calendar) => {
+        // Flatpickr clears an invalid entry on Enter. Keep it visible for correction.
+        if (!date && value && !parseMillDate(value)) calendar.input.value = value
+        else acceptDate(date)
+      }}
+    >
+      <DatePickerInput
+        id={id}
+        labelText={label}
+        aria-required={isRequired}
+        placeholder="YYYY-MM-DD"
+        pattern="\d{4}-\d{1,2}-\d{1,2}"
+        helperText={helperText}
+        invalid={!!error}
+        invalidText={error}
+        onChange={(event) => onChange(event.target.value)}
+        onBlur={(event) => {
+          const date = parseMillDate(value)
+          if (value && !date) event.currentTarget.value = value
+          else acceptDate(date ? toIsoLocalDate(date) : '')
+        }}
+      />
+    </DatePicker>
+  )
+}
 
 export default MillDateField

@@ -62,6 +62,16 @@ export const isRequired = (field: keyof MillFormValues, editedMill?: MillModel):
 
 const normalizedName = (millName: string) => millName.trim().toLowerCase()
 
+/** Accept a full calendar date, including unpadded months and days, without date rollover. */
+export const parseMillDate = (text: string): Date | false => {
+  const parts = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text)
+  if (!parts || parts[1] === '0000') return false
+  const [, year, month, day] = parts
+  const isoDate = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
+  const date = new Date(`${isoDate}T00:00:00`)
+  return date.getDate() === Number(day) ? date : false
+}
+
 /**
  * The problems this page can find without asking the API. Whether a mill number already exists is
  * for the API to say: someone else may have added or deleted it since the page loaded its mills.
@@ -97,8 +107,16 @@ export const validateMillForm = (
     if (duplicateError) errors.millName = duplicateError
   }
 
-  const dateError = validateDateRange(values.effectiveDate, values.expiryDate)
-  if (dateError) errors.effectiveDate = dateError
+  for (const field of ['effectiveDate', 'expiryDate'] as const) {
+    if (values[field] && !parseMillDate(values[field])) {
+      errors[field] =
+        `Enter a valid ${MILL_FIELD_LABELS[field].toLowerCase()} in YYYY-MM-DD format.`
+    }
+  }
+  if (!errors.effectiveDate && !errors.expiryDate) {
+    const dateError = validateDateRange(values.effectiveDate, values.expiryDate)
+    if (dateError) errors.effectiveDate = dateError
+  }
 
   return errors
 }
