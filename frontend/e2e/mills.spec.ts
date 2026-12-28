@@ -244,6 +244,34 @@ test.describe('Mills maintenance with a mocked API', () => {
     await expect(addMillButton(page)).toBeFocused()
   })
 
+  test('logging out in another tab clears a dirty mill editor without prompting', async ({
+    page,
+    context,
+  }) => {
+    const otherTab = await context.newPage()
+    await MockSso.install(otherTab, staffAdministrator)
+    await otherTab.goto('/')
+    await otherTab.getByRole('button', { name: 'Log in with IDIR', exact: true }).click()
+    await expect(otherTab.getByRole('button', { name: 'Log out' })).toBeVisible()
+    await openMills(page)
+    await page.getByRole('button', { name: /^Edit mill 101,/ }).click()
+    await field(page, 'Mill name').fill('Unsaved name')
+    const prompts: string[] = []
+    page.on('dialog', (dialog) => {
+      prompts.push(dialog.type())
+      void dialog.dismiss()
+    })
+
+    await otherTab.getByRole('button', { name: 'Log out' }).click()
+
+    for (const tab of [otherTab, page]) {
+      await expect(tab.getByRole('button', { name: 'Log in with IDIR', exact: true })).toBeVisible()
+    }
+    expect(prompts).toEqual([])
+    await expect(panel(page)).toHaveCount(0)
+    await expect(millRow(page, 'Alder Creek Sawmill')).toHaveCount(0)
+  })
+
   test('logging out is never held by unsaved edits', async ({ page }) => {
     await openMills(page)
     await addMillButton(page).click()

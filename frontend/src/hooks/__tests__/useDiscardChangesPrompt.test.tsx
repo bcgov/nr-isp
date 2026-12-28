@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
+import { announceSignOut, rememberSignIn } from '@/context/auth/session-events'
 import { useDiscardChangesPrompt } from '@/hooks/useDiscardChangesPrompt'
 
 const Editor = () => {
@@ -109,6 +110,15 @@ describe('useDiscardChangesPrompt', () => {
     await goTo(router, '/editor?tab=2')
     expect(prompt()).not.toBeInTheDocument()
     expect(router.state.location.search).toBe('?tab=2')
+  })
+
+  it('lets another tab sign out even before the dirty editor unmounts', () => {
+    rememberSignIn()
+    renderEditor()
+    click('Change')
+    expect(asksBeforeUnload()).toBe(true)
+    announceSignOut()
+    expect(asksBeforeUnload()).toBe(false)
   })
 
   it('holds a page change during a save without asking, then goes once it is saved', async () => {

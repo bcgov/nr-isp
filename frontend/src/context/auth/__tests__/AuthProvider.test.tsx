@@ -275,9 +275,13 @@ describe('AuthProvider', () => {
 
     window.dispatchEvent(new StorageEvent('storage', { key: 'another-key' }))
     expect(reload).not.toHaveBeenCalled()
-    window.dispatchEvent(new StorageEvent('storage', { key: 'isp.latest-sign-out' }))
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'isp.latest-sign-out' }))
+    })
 
     expect(reload).toHaveBeenCalledOnce()
+    expect(screen.getByText('status:signed-out')).toBeInTheDocument()
+    expect(screen.getByText('user:none')).toBeInTheDocument()
     expect(window.sessionStorage.length).toBe(0)
     expect(endOidcSession).not.toHaveBeenCalled()
   })
@@ -288,7 +292,9 @@ describe('AuthProvider', () => {
     expect(await screen.findByText('status:signed-in')).toBeInTheDocument()
 
     announceSignOut()
-    window.dispatchEvent(new StorageEvent('storage', { key: 'isp.latest-sign-out' }))
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'isp.latest-sign-out' }))
+    })
     expect(reload).toHaveBeenCalledOnce()
     // A renewal that was already in flight stores its tokens before the page reloads.
     window.sessionStorage.setItem('oidc.user:issuer:client', '{"access_token":"late"}')

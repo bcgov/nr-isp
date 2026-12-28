@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useBeforeUnload, useBlocker } from 'react-router-dom'
 import ConfirmationModal from '@/components/common/ConfirmationModal/ConfirmationModal'
+import { wasSignedOutSinceSignIn } from '@/context/auth/session-events'
 
 type DiscardChangesPromptOptions = {
   /** The open editor holds changes that closing it would lose. */
@@ -16,8 +17,8 @@ type DiscardChangesPromptOptions = {
  * page of the application, and, in the browser's own words, when they reload or close the tab.
  *
  * Going to another page during a save waits for the result instead. A saved change lets the user
- * go; a refused one keeps them here to see why. Logging out is never held, because it removes the
- * page before it leaves.
+ * go; a refused one keeps them here to see why. Logging out is never held, including a reload
+ * triggered by another tab before React unmounts this editor.
  *
  * Call it from the page rather than the editor, so that it outlives the editor a save closes, and
  * render discardPrompt once. It needs a data router such as createBrowserRouter makes.
@@ -48,7 +49,7 @@ export const useDiscardChangesPrompt = ({
   useBeforeUnload(
     useCallback(
       (event: BeforeUnloadEvent) => {
-        if (hasWorkToLose) event.preventDefault()
+        if (hasWorkToLose && !wasSignedOutSinceSignIn()) event.preventDefault()
       },
       [hasWorkToLose],
     ),
