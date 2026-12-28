@@ -19,7 +19,8 @@ const expectLanding = async (page: Page) => {
 }
 
 test.describe('sign-in and sign-out with mocked SSO', () => {
-  test('IDIR sign-in returns staff to the page they asked for', async ({ page }) => {
+  // Also runs against deployed sites, which bring their own SSO settings, security headers and WAF.
+  test('IDIR sign-in returns to the page asked for', { tag: '@smoke' }, async ({ page }) => {
     const sso = await MockSso.install(page, staffApprover)
 
     await page.goto('/sales-summary/42?tab=lumber#lines')
