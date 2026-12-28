@@ -556,7 +556,7 @@ const MillsPage = () => {
               <Button
                 size="md"
                 renderIcon={Add}
-                disabled={editor !== null}
+                disabled={editor !== null || loadStatus !== 'loaded'}
                 onClick={() => openEditor()}
               >
                 Add mill

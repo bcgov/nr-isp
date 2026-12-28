@@ -12,6 +12,8 @@ const TECHNICAL_TEXT = /\bORA-\d{5}\b|\bHTTP \d{3}\b/
  * or no connection, gets a general message.
  */
 export const failureMessageFor = (error: unknown): string =>
-  error instanceof ApiError && !TECHNICAL_TEXT.test(error.message)
+  error instanceof ApiError &&
+  (error.status === 400 || error.status === 409) &&
+  !TECHNICAL_TEXT.test(error.message)
     ? error.message
     : GENERAL_FAILURE_MESSAGE

@@ -46,6 +46,16 @@ public class MillRepository {
         MillRepository::mapRow);
   }
 
+  public boolean isNameUsedByAnotherMillNumber(long millNumber, String millName) {
+    Integer matches =
+        jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM THE.MILL WHERE MILL_NUMBER <> :millNumber "
+                + "AND UPPER(TRIM(MILL_NAME)) = UPPER(:millName)",
+            Map.of("millNumber", millNumber, "millName", millName.strip()),
+            Integer.class);
+    return matches > 0;
+  }
+
   public Optional<Mill> findById(long millId) {
     return jdbcTemplate
         .query(

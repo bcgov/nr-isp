@@ -255,6 +255,46 @@ class MillsEndToEndTest {
   }
 
   @Test
+  void refusesTheNameOfAnotherMillNumberOnCreate() throws Exception {
+    insertMill(7, 1);
+
+    createMill(newMill("  another MILL ", "00012345", "01", "2025-01-01"))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string("A record with this mill name already exists."));
+    mvc.perform(get("/api/mills").with(admin())).andExpect(jsonPath("$.length()").value(1));
+  }
+
+  @Test
+  void refusesTheNameOfAnotherMillNumberOnEditAndOnNewVersions() throws Exception {
+    insertMill(7, 1);
+    Map<String, Object> first =
+        body(createMill(newMill("First Mill", "00012345", "01", "2020-01-01")));
+    Object millId = first.get("millId");
+
+    updateMill(millId, edit(first, "ANOTHER MILL", "2024-12-31"))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string("A record with this mill name already exists."));
+    updateMill(millId, edit(first, "First Mill", "2024-12-31")).andExpect(status().isOk());
+    addVersion(newMill("Another Mill", "00067890", "02", "2025-01-01"))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string("A record with this mill name already exists."));
+    addVersion(newMill("First Mill", "00067890", "02", "2025-01-01"))
+        .andExpect(status().isCreated());
+  }
+
+  @Test
+  void allowsAnUnrelatedEditWhenAnOldMillAlreadySharesItsName() throws Exception {
+    insertMill(7, 1);
+    insertMill(8, 2);
+    MvcResult mills = mvc.perform(get("/api/mills").with(admin())).andReturn();
+    Map<String, Object> existing = JsonPath.read(mills.getResponse().getContentAsString(), "$[0]");
+
+    updateMill(existing.get("millId"), edit(existing, "Another Mill", "9999-12-31"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.comments").value("Edited"));
+  }
+
+  @Test
   void refusesVersionsOfOneMillNumberThatShareADay() throws Exception {
     Map<String, Object> first =
         body(

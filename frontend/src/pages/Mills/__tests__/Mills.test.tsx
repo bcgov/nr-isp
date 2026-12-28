@@ -278,6 +278,14 @@ describe('MillsPage', () => {
     expect(await screen.findByText('Unable to load mills')).toBeInTheDocument()
     expect(screen.getByText(/could not be loaded/)).toBeInTheDocument()
     expect(screen.getByText('No search performed')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add mill' })).toBeDisabled()
+  })
+
+  it('prevents adding a mill when the zone lookup failed', async () => {
+    vi.mocked(getIspSellPriceZoneCodes).mockRejectedValue(new Error('no zones'))
+    renderWithProviders(<MillsPage />, { auth: admin })
+    await screen.findByText('Unable to load mills')
+    expect(screen.getByRole('button', { name: 'Add mill' })).toBeDisabled()
   })
 
   it('shows every mill by name after searching without filters', async () => {
@@ -302,6 +310,7 @@ describe('MillsPage', () => {
       }),
     )
     renderWithProviders(<MillsPage />, { auth: admin })
+    expect(screen.getByRole('button', { name: 'Add mill' })).toBeDisabled()
     fireEvent.click(within(screen.getByTestId('active-filter-select')).getByText('Active'))
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
 
@@ -311,6 +320,7 @@ describe('MillsPage', () => {
     expect(await within(table()).findByText('Alpha Mill')).toBeInTheDocument()
     expect(within(table()).queryByText('Beta Mill')).not.toBeInTheDocument()
     expect(screen.getByText('1 result found')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add mill' })).toBeEnabled()
   })
 
   it('does not say that nothing matches when the mills could not be loaded', async () => {

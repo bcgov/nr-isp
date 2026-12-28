@@ -256,6 +256,9 @@ Done:
   file can name; mills already recorded under other numbers can still get new versions.
   Adding or editing a mill requires comments, as in the original ISP. A mill recorded without any
   still lists, and is given some when it is next edited.
+  On an add or rename, the API checks the name against all versions of other mill numbers while
+  holding the mill change lock. It ignores case and surrounding spaces. Versions of the same
+  number can share a name, and an edit can keep an existing name even if another number shares it.
   Versions of one number may not share a day, counting both the effective and the expiry date and
   comparing dates only; this rule is provisional until the business owner confirms it. New
   `MILL_ID`s are `MILL_SEQ.NEXTVAL * 50`, outside the blocks of 50 that other writers of the table
