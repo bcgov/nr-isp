@@ -10,7 +10,7 @@ React single-page application for ISP, served in OpenShift by Caddy with the Cor
 | React Router | Routing |
 | `oidc-client-ts` | BC Gov SSO sign-in (authorization code with PKCE) |
 | Vitest, Testing Library | Unit tests |
-| Playwright | Smoke tests against a running frontend |
+| Playwright | Browser tests |
 
 ## Scripts
 
@@ -21,7 +21,20 @@ React single-page application for ISP, served in OpenShift by Caddy with the Cor
 | `npm run typecheck` / `lint` / `format:check` | Quality checks run in CI |
 | `npm run test:unit` | Vitest in watch mode |
 | `npm run test:cov` | Vitest once with coverage thresholds |
-| `npm run e2e` | Playwright smoke suite, plus sign-in and sign-out against mocked SSO (`e2e/support/mock-sso.ts`) and the staff lists and the mill report upload page against a mocked API; starts Vite unless `CI` and `E2E_BASE_URL` are set |
+| `npm run e2e` | Every Playwright test against a production build it makes and serves, with SSO and the API mocked in the browser (`e2e/support/`) |
+
+## Browser tests
+
+A pull request runs every test in `e2e/` against a build served inside the job, under the
+Content-Security-Policy from the `Caddyfile`. Tests tagged `@smoke` also run against the deployed
+preview, and against TEST after a merge. Tag only what a deployed site could break by itself, such
+as its routing, security headers or SSO settings.
+
+To run the smoke tests against a deployed site:
+
+```bash
+CI=true E2E_BASE_URL=https://<host> npm run e2e -- --grep @smoke
+```
 
 ## Runtime configuration
 
@@ -55,11 +68,12 @@ because deployments already refuse an issuer from another environment.
 | `src/service/api-service.ts` | `apiFetch` / `apiGetJson`: adds the bearer token and retries a 401 once after a forced refresh; `readErrorMessage` and `apiDownload` for rejected input and file exports |
 | `src/service/*-service.ts` | One API client per page, e.g. `mills-service.ts` |
 | `src/context/auth/` | `AuthProvider` loads `/api/session/me` and ends sessions; `useAuth()` exposes the user, `hasAnyRole` and `isAdmin` for staff, and `isSubmitter` |
+| `src/pages/UploadMillReports/` | Submitters choose XML files with `FileDropZone` and review the preview for each file |
 | `src/routes/navigation.ts` | Paths and labels for the staff and submitter navigation menus |
 | `src/routes/AppRoutes.tsx` | Signed-out, no-access, error, submitter and staff route sets |
 | `src/pages/` | One folder per page; `NotPorted` stands in for pages still to port |
 | `src/components/Layout/` | Carbon header with the profile panel, side navigation, logout and action toasts |
-| `src/components/common/` | Components shared by pages (`ReusableDataTable`, `MultiSelectWithTags`, `PageNotifications`, `FileDropZone`...) |
+| `src/components/common/` | Components shared by the maintenance pages (`ReusableDataTable`, `MultiSelectWithTags`, `PageNotifications`...) |
 | `src/context/notification/` | Toasts confirming completed actions (`useNotifications().notifySuccess`) |
 | `src/hooks/`, `src/utils/` | Shared hooks and helpers |
 | `src/scss/` | Global styles; `_forms.scss` holds the shared "Add New Row" layout |
