@@ -20,7 +20,7 @@ Repository facts for automated coding assistants. Teams may edit or remove this 
 
 ## Build, test, run
 - Backend (`cd backend`): `mvn verify`; run with `mvn -DskipTests spring-boot:run -Dspring-boot.run.profiles=local,oracle`.
-- Frontend (`cd frontend`): `npm ci`, `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run test:cov`, `npm run build`; smoke tests `npm run e2e`.
+- Frontend (`cd frontend`): `npm ci`, `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run test:cov`, `npm run build`; browser tests `npm run e2e`.
 - Release script tests: `node --test .github/scripts/release-images.test.mjs`.
 - Full stack locally: `docker compose up` (optional profile: `caddy`).
 - Deploys to OpenShift run from GitHub Actions (PR open, merge, Release PROD), not from a workstation.

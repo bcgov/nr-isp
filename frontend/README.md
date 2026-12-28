@@ -10,7 +10,7 @@ React single-page application for ISP, served in OpenShift by Caddy with the Cor
 | React Router | Routing |
 | `oidc-client-ts` | BC Gov SSO sign-in (authorization code with PKCE) |
 | Vitest, Testing Library | Unit tests |
-| Playwright | Smoke tests against a running frontend, and the weekly TEST regression |
+| Playwright | Browser tests and the weekly TEST regression |
 
 ## Scripts
 
@@ -21,56 +21,21 @@ React single-page application for ISP, served in OpenShift by Caddy with the Cor
 | `npm run typecheck` / `lint` / `format:check` | Quality checks run in CI |
 | `npm run test:unit` | Vitest in watch mode |
 | `npm run test:cov` | Vitest once with coverage thresholds |
-| `npm run e2e` | Playwright smoke suite, plus sign-in and sign-out against mocked SSO (`e2e/support/mock-sso.ts`) and the staff lists against a mocked API; starts Vite unless `CI` and `E2E_BASE_URL` are set |
-| `npm run e2e:regression` | The [weekly TEST regression](#weekly-test-regression), against TEST with a real IDIR |
+| `npm run e2e` | Browser tests against a production build it makes and serves, with SSO and the API mocked in the browser (`e2e/support/`) |
+| `npm run e2e:regression` | The [weekly TEST regression](#weekly-test-regression) with a real IDIR |
 
-## Runtime configuration
+## Browser tests
 
-One image runs in every environment. At container start `docker-entrypoint.sh` writes
-`/srv/config.js` from these variables; `index.html` loads it before the bundle and `src/env.ts`
-prefers it over build-time `import.meta.env` values. Locally, put them in `.env`.
+A pull request runs the browser tests in `e2e/` except `e2e/regression/` against a local build under the
+Content-Security-Policy from the `Caddyfile`. Tests tagged `@smoke` also run against the deployed
+preview, and against TEST after a merge. Tag only what a deployed site could break by itself, such
+as its routing, security headers or SSO settings.
 
-| Variable | Description |
-|---|---|
-| `VITE_OIDC_ISSUER_URI` | BC Gov SSO realm issuer (required) |
-| `VITE_OIDC_CLIENT_ID` | ISP public browser client ID (required) |
-| `VITE_OIDC_IDIR_HINT` | `kc_idp_hint` for IDIR; defaults to `azureidir` |
+To run the smoke tests against a deployed site:
 
-The container refuses to start without the issuer and client ID. The public SSO browser client uses
-authorization code and PKCE without a client secret. It must offer IDIR and Business BCeID, and
-allow `<origin>` as a web origin and post-logout URI and `<origin>/authCallback` as a redirect URI.
-Business BCeID sign-in always uses the `bceidbusiness` hint, the only Business BCeID provider the
-API accepts.
-
-Sign-out first visits the SiteMinder logoff of the SSO environment the issuer belongs to:
-`https://logon7.gov.bc.ca/clp-cgi/logoff.cgi` for `https://loginproxy.gov.bc.ca/...`, and
-`https://logontest7.gov.bc.ca/clp-cgi/logoff.cgi` for any other issuer. SiteMinder returns the
-browser to SSO's logout, which returns it to `<origin>`. No setting chooses the SiteMinder host,
-because deployments already refuse an issuer from another environment.
-
-## Code layout
-
-| Path | Contents |
-|---|---|
-| `src/service/oidc-service.ts` | Sign-in, shared token refresh and sign-out |
-| `src/service/api-service.ts` | `apiFetch` / `apiGetJson`: adds the bearer token and retries a 401 once after a forced refresh; `readErrorMessage` and `apiDownload` for rejected input and file exports |
-| `src/service/*-service.ts` | One API client per page, e.g. `mills-service.ts` |
-| `src/context/auth/` | `AuthProvider` loads `/api/session/me` and ends sessions; `useAuth()` exposes the user, `hasAnyRole` and `isAdmin` for staff, and `isSubmitter` |
-| `src/routes/navigation.ts` | Side-navigation entries: each page's path and label |
-| `src/routes/AppRoutes.tsx` | Signed-out, no-access, error, submitter and staff route sets |
-| `src/pages/` | One folder per page; `NotPorted` stands in for pages still to port |
-| `src/components/Layout/` | Carbon header with the profile panel, side navigation, logout and action toasts |
-| `src/components/common/` | Components shared by the maintenance pages (`ReusableDataTable`, `MultiSelectWithTags`, `PageNotifications`...) |
-| `src/context/notification/` | Toasts confirming completed actions (`useNotifications().notifySuccess`) |
-| `src/hooks/`, `src/utils/` | Shared hooks and helpers |
-| `src/scss/` | Global styles; `_forms.scss` holds the shared "Add New Row" layout |
-
-To port a page, add it under `src/pages/` and register it in `PAGES` in `src/routes/AppRoutes.tsx`
-under its navigation path, imported with `lazy()` so it loads as its own chunk; it then replaces
-the `NotPorted` placeholder. `src/pages/Mills` is the
-worked example: its API client calls `apiFetch`, `useAuth().isAdmin` decides whether the write
-actions show, and styles use Carbon tokens so both themes work. Add a shared component to
-`src/components/common` with its tests when the first page needs it.
+```bash
+CI=true E2E_BASE_URL=https://<host> npm run e2e -- --grep @smoke
+```
 
 ## Weekly TEST regression
 
@@ -123,3 +88,51 @@ To run it locally, export the three variables from an approved secure source and
 ```bash
 npm run e2e:regression
 ```
+
+## Runtime configuration
+
+One image runs in every environment. At container start `docker-entrypoint.sh` writes
+`/srv/config.js` from these variables; `index.html` loads it before the bundle and `src/env.ts`
+prefers it over build-time `import.meta.env` values. Locally, put them in `.env`.
+
+| Variable | Description |
+|---|---|
+| `VITE_OIDC_ISSUER_URI` | BC Gov SSO realm issuer (required) |
+| `VITE_OIDC_CLIENT_ID` | ISP public browser client ID (required) |
+| `VITE_OIDC_IDIR_HINT` | `kc_idp_hint` for IDIR; defaults to `azureidir` |
+
+The container refuses to start without the issuer and client ID. The public SSO browser client uses
+authorization code and PKCE without a client secret. It must offer IDIR and Business BCeID, and
+allow `<origin>` as a web origin and post-logout URI and `<origin>/authCallback` as a redirect URI.
+Business BCeID sign-in always uses the `bceidbusiness` hint, the only Business BCeID provider the
+API accepts.
+
+Sign-out first visits the SiteMinder logoff of the SSO environment the issuer belongs to:
+`https://logon7.gov.bc.ca/clp-cgi/logoff.cgi` for `https://loginproxy.gov.bc.ca/...`, and
+`https://logontest7.gov.bc.ca/clp-cgi/logoff.cgi` for any other issuer. SiteMinder returns the
+browser to SSO's logout, which returns it to `<origin>`. No setting chooses the SiteMinder host,
+because deployments already refuse an issuer from another environment.
+
+## Code layout
+
+| Path | Contents |
+|---|---|
+| `src/service/oidc-service.ts` | Sign-in, shared token refresh and sign-out |
+| `src/service/api-service.ts` | `apiFetch` / `apiGetJson`: adds the bearer token and retries a 401 once after a forced refresh; `readErrorMessage` and `apiDownload` for rejected input and file exports |
+| `src/service/*-service.ts` | One API client per page, e.g. `mills-service.ts` |
+| `src/context/auth/` | `AuthProvider` loads `/api/session/me` and ends sessions; `useAuth()` exposes the user, `hasAnyRole` and `isAdmin` for staff, and `isSubmitter` |
+| `src/routes/navigation.ts` | Side-navigation entries: each page's path and label |
+| `src/routes/AppRoutes.tsx` | Signed-out, no-access, error, submitter and staff route sets |
+| `src/pages/` | One folder per page; `NotPorted` stands in for pages still to port |
+| `src/components/Layout/` | Carbon header with the profile panel, side navigation, logout and action toasts |
+| `src/components/common/` | Components shared by the maintenance pages (`ReusableDataTable`, `MultiSelectWithTags`, `PageNotifications`...) |
+| `src/context/notification/` | Toasts confirming completed actions (`useNotifications().notifySuccess`) |
+| `src/hooks/`, `src/utils/` | Shared hooks and helpers |
+| `src/scss/` | Global styles; `_forms.scss` holds the shared "Add New Row" layout |
+
+To port a page, add it under `src/pages/` and register it in `PAGES` in `src/routes/AppRoutes.tsx`
+under its navigation path, imported with `lazy()` so it loads as its own chunk; it then replaces
+the `NotPorted` placeholder. `src/pages/Mills` is the
+worked example: its API client calls `apiFetch`, `useAuth().isAdmin` decides whether the write
+actions show, and styles use Carbon tokens so both themes work. Add a shared component to
+`src/components/common` with its tests when the first page needs it.
