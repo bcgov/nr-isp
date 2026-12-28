@@ -9,24 +9,26 @@ export default defineConfig({
   workers: 1,
   forbidOnly: !!process.env.CI,
   // Before a retry the test waits until the preview answers (see e2e/support/test.ts), so two cover
-  // a preview that refuses connections for up to about a minute and a half.
-  retries: process.env.CI ? 2 : 0,
+  // a preview that refuses connections for up to about a minute and a half. A local build is always
+  // reachable, so a failure against it is real and is not retried.
+  retries: isRemoteE2E ? 2 : 0,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: E2E_BASE_URL,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  // CI runs against the deployed preview; locally, start Vite with placeholder SSO settings.
+  // Without a deployed site to test, build the frontend and serve it with placeholder SSO settings.
+  // The issuer is a host the Content-Security-Policy allows; the tests answer its requests.
   webServer: isRemoteE2E
     ? undefined
     : {
-        command: 'npm run dev -- --host 127.0.0.1 --port 4173',
+        command: 'npm run build && npm run preview -- --host 127.0.0.1 --port 4173',
         url: 'http://127.0.0.1:4173',
         env: {
           VITE_OIDC_ISSUER_URI:
             process.env.VITE_OIDC_ISSUER_URI ??
-            'https://local-e2e.example.test/auth/realms/standard',
+            'https://local-e2e.loginproxy.gov.bc.ca/auth/realms/standard',
           VITE_OIDC_CLIENT_ID: process.env.VITE_OIDC_CLIENT_ID ?? 'local-e2e-client',
         },
         reuseExistingServer: !process.env.CI,

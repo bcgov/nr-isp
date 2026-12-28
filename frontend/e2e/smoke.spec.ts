@@ -1,6 +1,6 @@
 import { expect, test } from './support/test'
 
-test.describe('frontend smoke', () => {
+test.describe('frontend smoke', { tag: '@smoke' }, () => {
   test('landing page offers IDIR and Business BCeID login', async ({ page }) => {
     await page.goto('/')
     await expect(page.getByRole('heading', { level: 1, name: 'ISP', exact: true })).toBeVisible()

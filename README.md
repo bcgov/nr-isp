@@ -108,7 +108,7 @@ docker compose up
 | Backend unit and security tests | `cd backend && mvn verify` |
 | Frontend type check, lint, format | `cd frontend && npm run typecheck && npm run lint && npm run format:check` |
 | Frontend unit tests with coverage | `cd frontend && npm run test:cov` |
-| Frontend smoke tests (Playwright) | `cd frontend && npm run e2e` |
+| Frontend browser tests (Playwright) | `cd frontend && npm run e2e` |
 | Release script tests | `node --test .github/scripts/release-images.test.mjs` |
 
 ## Deployments

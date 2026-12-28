@@ -1,8 +1,16 @@
+import { readFileSync } from 'node:fs'
 import { fileURLToPath, URL } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 
-export default defineConfig(({ mode }) => {
+const readDeployedContentSecurityPolicy = (): string => {
+  const caddyfile = readFileSync(new URL('./Caddyfile', import.meta.url), 'utf8')
+  const policy = /Content-Security-Policy "([^"]+)"/.exec(caddyfile)?.[1]
+  if (!policy) throw new Error('The Caddyfile has no Content-Security-Policy.')
+  return policy.replace(/\s+/g, ' ')
+}
+
+export default defineConfig(({ mode, isPreview }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const devHost = env.VITE_DEV_HOST ?? 'localhost'
   const devPort = Number(env.VITE_DEV_PORT ?? 3000)
@@ -36,6 +44,10 @@ export default defineConfig(({ mode }) => {
     preview: {
       host: devHost,
       port: devPort,
+      // The browser tests run against this server, so they fail on anything the deployed site blocks.
+      headers: isPreview
+        ? { 'Content-Security-Policy': readDeployedContentSecurityPolicy() }
+        : undefined,
     },
     resolve: {
       alias: {
