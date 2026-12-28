@@ -8,6 +8,7 @@ import {
   sideNavigation,
   signInWithIdir,
 } from './idir-login'
+import { firstListedMill } from './mills'
 
 // Read-only: these tests open pages, list and search, and never change anything on TEST.
 // Test names are printed in public CI logs, so they carry no business data.
@@ -103,8 +104,7 @@ test.describe('TEST IDIR staff regression', () => {
     // Search filters the mills the page has loaded, so it finds none until they have arrived.
     await expect(async () => {
       await pressSearch(page)
-      // The row that says there are no results is a single cell.
-      await expect(page.locator('tbody td:nth-child(2)').first()).toBeVisible({ timeout: 1_000 })
+      await expect(firstListedMill(page)).toBeVisible({ timeout: 1_000 })
     }).toPass({ timeout: 30_000 })
   })
 
