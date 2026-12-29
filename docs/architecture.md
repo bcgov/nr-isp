@@ -268,8 +268,8 @@ Done:
   page reloads the current values, and deleting a version that is already gone gets a 404 and the
   page drops the row. A new mill number must be from 0 to 9999, the numbers a report
   file can name; mills already recorded under other numbers can still get new versions.
-  Adding or editing a mill requires comments, as in the original ISP. A mill recorded without any
-  still lists, and is given some when it is next edited.
+  Adding or editing a mill requires a selling price zone and comments, as in the original ISP. A
+  mill recorded without either still lists, and the user fills it in when next editing the mill.
   On an add or rename, the API checks the name against all versions of other mill numbers while
   holding the mill change lock. It ignores case and surrounding spaces. Versions of the same
   number can share a name, and an edit can keep an existing name even if another number shares it.

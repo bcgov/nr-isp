@@ -175,9 +175,10 @@ class MillControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"millName": "Renamed Mill", "clientNumber": "00012345",
-                     "clientLocnCode": "01", "effectiveDate": "2020-01-01",
-                     "expiryDate": "2030-06-30", "comments": "Comment"}
+                    {"millName": "Renamed Mill", "ispSellPriceZoneCode": "01",
+                     "clientNumber": "00012345", "clientLocnCode": "01",
+                     "effectiveDate": "2020-01-01", "expiryDate": "2030-06-30",
+                     "comments": "Comment"}
                     """))
         .andExpect(status().isBadRequest())
         .andExpect(content().string("revisionCount: must not be null"));
@@ -196,9 +197,10 @@ class MillControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"millName": "Renamed Mill", "clientNumber": "00012345",
-                     "clientLocnCode": "01", "effectiveDate": "2020-01-01",
-                     "expiryDate": "2030-06-30", "comments": "Comment", "revisionCount": 1}
+                    {"millName": "Renamed Mill", "ispSellPriceZoneCode": "01",
+                     "clientNumber": "00012345", "clientLocnCode": "01",
+                     "effectiveDate": "2020-01-01", "expiryDate": "2030-06-30",
+                     "comments": "Comment", "revisionCount": 1}
                     """))
         .andExpect(status().isConflict())
         .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN))
@@ -231,8 +233,9 @@ class MillControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"millNumber": 100, "millName": " ", "clientNumber": "123456789",
-                     "clientLocnCode": "01", "effectiveDate": "2020-01-01", "comments": "Comment"}
+                    {"millNumber": 100, "millName": " ", "ispSellPriceZoneCode": "01",
+                     "clientNumber": "123456789", "clientLocnCode": "01",
+                     "effectiveDate": "2020-01-01", "comments": "Comment"}
                     """))
         .andExpect(status().isBadRequest())
         .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN))
@@ -242,19 +245,25 @@ class MillControllerTest {
     verify(millService, never()).createMill(any(), anyString());
   }
 
-  /** A mill body's comments as JSON, and why the API refuses them. */
-  static Stream<Arguments> refusedComments() {
+  /** A field of a mill body, a value for it as JSON, and why the API refuses that value. */
+  static Stream<Arguments> refusedValues() {
     return Stream.of(
-        arguments("null", "comments: must not be blank"),
-        arguments("\"\"", "comments: must not be blank"),
-        arguments("\"  \"", "comments: must not be blank"),
-        arguments("\"" + "x".repeat(4001) + "\"", "comments: size must be between 0 and 4000"));
+        arguments("comments", "null", "must not be blank"),
+        arguments("comments", "\"\"", "must not be blank"),
+        arguments("comments", "\"  \"", "must not be blank"),
+        arguments("comments", "\"" + "x".repeat(4001) + "\"", "size must be between 0 and 4000"),
+        arguments("ispSellPriceZoneCode", "null", "must not be blank"),
+        arguments("ispSellPriceZoneCode", "\"\"", "must not be blank"),
+        arguments("ispSellPriceZoneCode", "\"  \"", "must not be blank"),
+        arguments("ispSellPriceZoneCode", "\"001\"", "size must be between 0 and 2"));
   }
 
   @ParameterizedTest
-  @MethodSource("refusedComments")
-  void requiresCommentsToAddOrEditAMill(String comments, String reason) throws Exception {
-    String newMill = VALID_MILL.replace("\"Comment\"", comments);
+  @MethodSource("refusedValues")
+  void requiresCommentsAndAZoneToAddOrEditAMill(String field, String value, String reason)
+      throws Exception {
+    String newMill =
+        VALID_MILL.replaceFirst("\"" + field + "\": \"[^\"]*\"", "\"" + field + "\": " + value);
     String edit = newMill.replace("\"millNumber\": 100", "\"revisionCount\": 3");
 
     for (MockHttpServletRequestBuilder request :
@@ -265,7 +274,7 @@ class MillControllerTest {
       mvc.perform(request.with(admin()).contentType(MediaType.APPLICATION_JSON))
           .andExpect(status().isBadRequest())
           .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN))
-          .andExpect(content().string(reason));
+          .andExpect(content().string(field + ": " + reason));
     }
     verifyNoInteractions(millService);
   }

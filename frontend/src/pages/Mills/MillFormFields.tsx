@@ -15,8 +15,6 @@ import { filterIntegerInput } from '@/utils/validations'
 
 export type Zone = { code: string; description?: string }
 
-const NO_ZONE: Zone = { code: '', description: 'Select...' }
-
 const zoneText = ({ code, description }: Zone): string =>
   [code, description].filter(Boolean).join(' - ')
 
@@ -80,8 +78,6 @@ const MillFormFields = ({
       : { helperText }),
   })
 
-  const zoneItems = editedMill ? zones : [NO_ZONE, ...zones]
-
   return (
     <>
       <RequiredFieldsLegend />
@@ -109,13 +105,16 @@ const MillFormFields = ({
           id="mill-ispSellPriceZoneCode"
           titleText={labelFor('ispSellPriceZoneCode')}
           label="Select..."
-          items={zoneItems}
+          items={zones}
           itemToString={(zone) => (zone ? zoneText(zone) : '')}
-          // A zone that is no longer offered still shows by its code.
+          // A zone that is no longer offered still shows by its code. A mill recorded without one shows
+          // no zone, so that the user chooses it.
           selectedItem={
-            zoneItems.find((zone) => zone.code === values.ispSellPriceZoneCode) ??
+            zones.find((zone) => zone.code === values.ispSellPriceZoneCode) ??
             (values.ispSellPriceZoneCode ? { code: values.ispSellPriceZoneCode } : null)
           }
+          isRequired
+          invalidText={errors.ispSellPriceZoneCode}
           disabled={isReadOnly}
           onChange={({ selectedItem }) =>
             onChange({ ispSellPriceZoneCode: selectedItem?.code ?? '' })

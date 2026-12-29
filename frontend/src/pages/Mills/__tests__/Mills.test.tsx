@@ -35,12 +35,14 @@ vi.mock('@/components/common/Dropdown/Dropdown', () => ({
     titleText,
     items,
     itemToString,
+    invalidText,
     onChange,
   }: {
     id: string
     titleText: ReactNode
     items: unknown[]
     itemToString: (item: unknown) => string
+    invalidText?: string
     onChange: (e: { selectedItem: unknown }) => void
   }) => (
     <div data-testid={id}>
@@ -54,6 +56,7 @@ vi.mock('@/components/common/Dropdown/Dropdown', () => ({
           {itemToString(item)}
         </button>
       ))}
+      {invalidText}
     </div>
   ),
 }))
@@ -175,8 +178,9 @@ const typeDate = (name: string, value: string) => {
   fireEvent.blur(field(name))
 }
 
-const chooseZone = (name: string) =>
-  fireEvent.click(within(screen.getByTestId('mill-ispSellPriceZoneCode')).getByText(name))
+const zoneField = () => screen.getByTestId('mill-ispSellPriceZoneCode')
+
+const chooseZone = (name: string) => fireEvent.click(within(zoneField()).getByText(name))
 
 const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save mill' }))
 
@@ -186,6 +190,7 @@ const fillNewMill = (overrides: Partial<Record<string, string>> = {}) => {
   const values = {
     millNumber: '300',
     millName: 'Gamma Mill',
+    zone: 'Z1 - Zone One',
     clientNumber: 'C300',
     clientLocnCode: '03',
     comments: 'new mill',
@@ -195,7 +200,7 @@ const fillNewMill = (overrides: Partial<Record<string, string>> = {}) => {
   }
   type('Mill number', values.millNumber)
   type('Mill name', values.millName)
-  chooseZone('Z1 - Zone One')
+  if (values.zone) chooseZone(values.zone)
   type('Client number', values.clientNumber)
   type('Client location', values.clientLocnCode)
   type('Comments', values.comments)
@@ -428,17 +433,20 @@ describe('MillsPage', () => {
     expect(createMill).not.toHaveBeenCalled()
   })
 
-  it('adds a mill without a zone, which is not marked as required', async () => {
+  it('adds a mill only once it has a zone, which is marked as required', async () => {
     await renderPage()
     openAddPanel()
-    expect(screen.getByTestId('mill-ispSellPriceZoneCode-label').textContent).toBe('Zone')
-    fillNewMill()
-    chooseZone('Select...')
+    expect(screen.getByTestId('mill-ispSellPriceZoneCode-label').textContent).toBe('*Zone')
+    fillNewMill({ zone: '' })
     save()
+    expect(zoneField()).toHaveTextContent('Zone is required.')
+    expect(createMill).not.toHaveBeenCalled()
 
+    chooseZone('Z2 - Zone Two')
+    save()
     await expectSuccess('Mill 300 added')
-    expect(createMill).toHaveBeenCalledWith(
-      expect.objectContaining({ ispSellPriceZoneCode: undefined }),
+    expect(createMill).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ ispSellPriceZoneCode: 'Z2' }),
     )
   })
 
@@ -677,6 +685,25 @@ describe('MillsPage', () => {
     save()
     await waitFor(() =>
       expect(updateMill).toHaveBeenCalledWith(2, expect.objectContaining({ comments: 'Reviewed' })),
+    )
+  })
+
+  it('lists a mill without a zone, and makes the user choose one when it is edited', async () => {
+    vi.mocked(getMills).mockResolvedValue([{ ...millA, ispSellPriceZoneCode: null }, millB])
+    await renderPage()
+    await searchAll()
+    openEditPanel('Alpha Mill')
+    save()
+    expect(zoneField()).toHaveTextContent('Zone is required.')
+    expect(updateMill).not.toHaveBeenCalled()
+
+    chooseZone('Z2 - Zone Two')
+    save()
+    await waitFor(() =>
+      expect(updateMill).toHaveBeenCalledExactlyOnceWith(
+        1,
+        expect.objectContaining({ ispSellPriceZoneCode: 'Z2' }),
+      ),
     )
   })
 

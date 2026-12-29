@@ -53,8 +53,24 @@ export const millFormValuesFrom = (mill: MillModel): MillFormValues => ({
 })
 
 const REQUIRED_FIELDS: Record<'add' | 'edit', (keyof MillFormValues)[]> = {
-  add: ['millNumber', 'millName', 'clientNumber', 'clientLocnCode', 'effectiveDate', 'comments'],
-  edit: ['millName', 'clientNumber', 'clientLocnCode', 'effectiveDate', 'expiryDate', 'comments'],
+  add: [
+    'millNumber',
+    'millName',
+    'ispSellPriceZoneCode',
+    'clientNumber',
+    'clientLocnCode',
+    'effectiveDate',
+    'comments',
+  ],
+  edit: [
+    'millName',
+    'ispSellPriceZoneCode',
+    'clientNumber',
+    'clientLocnCode',
+    'effectiveDate',
+    'expiryDate',
+    'comments',
+  ],
 }
 
 export const isRequired = (field: keyof MillFormValues, editedMill?: MillModel): boolean =>
@@ -124,7 +140,7 @@ export const validateMillForm = (
 export const toNewMill = (values: MillFormValues): NewMill => ({
   millNumber: Number(values.millNumber),
   millName: values.millName,
-  ispSellPriceZoneCode: values.ispSellPriceZoneCode || undefined,
+  ispSellPriceZoneCode: values.ispSellPriceZoneCode,
   clientNumber: values.clientNumber,
   clientLocnCode: values.clientLocnCode,
   effectiveDate: values.effectiveDate,
@@ -138,7 +154,7 @@ export const toNewMill = (values: MillFormValues): NewMill => ({
  */
 export const toMillUpdate = (values: MillFormValues, editedMill: MillModel): MillUpdate => ({
   millName: values.millName,
-  ispSellPriceZoneCode: values.ispSellPriceZoneCode || editedMill.ispSellPriceZoneCode,
+  ispSellPriceZoneCode: values.ispSellPriceZoneCode,
   clientNumber: values.clientNumber,
   clientLocnCode: values.clientLocnCode,
   comments: values.comments,

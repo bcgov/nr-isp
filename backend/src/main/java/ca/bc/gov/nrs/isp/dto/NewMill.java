@@ -8,13 +8,13 @@ import java.time.LocalDate;
 /**
  * Body of {@code POST /mills}, which adds a new mill number, and of {@code POST
  * /mills/{millNumber}/versions}, which adds a version of an existing one. A missing expiry date
- * leaves the version open-ended. Limits match the {@code MILL} columns. Comments are required, as
- * in the original ISP, although their column allows none.
+ * leaves the version open-ended. Limits match the {@code MILL} columns. A selling price zone and
+ * comments are required, as in the original ISP, although their columns allow none.
  */
 public record NewMill(
     @NotNull Long millNumber,
     @NotBlank @Size(max = 100) String millName,
-    @Size(max = 2) String ispSellPriceZoneCode,
+    @NotBlank @Size(max = 2) String ispSellPriceZoneCode,
     @NotBlank @Size(max = 8) String clientNumber,
     @NotBlank @Size(max = 2) String clientLocnCode,
     @NotNull LocalDate effectiveDate,

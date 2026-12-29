@@ -24,6 +24,13 @@ const panel = (page: Page) => page.getByRole('complementary')
 
 const field = (page: Page, name: string) => panel(page).getByRole('textbox', { name, exact: true })
 
+const zoneField = (page: Page) => panel(page).getByRole('combobox', { name: 'Zone' })
+
+const chooseZone = async (page: Page, name: string) => {
+  await zoneField(page).click()
+  await page.getByRole('option', { name }).click()
+}
+
 const saveButton = (page: Page) => page.getByRole('button', { name: 'Save mill' })
 
 const discardPrompt = (page: Page) => page.getByRole('dialog', { name: 'Discard changes?' })
@@ -45,8 +52,7 @@ test.describe('Mills maintenance with a mocked API', () => {
 
     await field(page, 'Mill number').fill('104')
     await field(page, 'Mill name').fill('Douglas Lake Sawmill')
-    await panel(page).getByRole('combobox', { name: 'Zone' }).click()
-    await page.getByRole('option', { name: '02 - Northern Interior' }).click()
+    await chooseZone(page, '02 - Northern Interior')
     await field(page, 'Client number').fill('00012345')
     await field(page, 'Client location').fill('00')
     await field(page, 'Comments').fill('Opened in spring')
@@ -84,6 +90,7 @@ test.describe('Mills maintenance with a mocked API', () => {
     await addMillButton(page).click()
     await field(page, 'Mill number').fill('101')
     await field(page, 'Mill name').fill('Alder Creek Sawmill')
+    await chooseZone(page, '01 - Southern Interior')
     await field(page, 'Client number').fill('00067890')
     await field(page, 'Client location').fill('00')
     await field(page, 'Effective date').fill('2030-01-01')
@@ -135,6 +142,26 @@ test.describe('Mills maintenance with a mocked API', () => {
     ])
   })
 
+  test('makes the user choose a zone for a mill recorded without one', async ({ page }) => {
+    const api = await openMills(page)
+    await page.getByRole('button', { name: /^Edit mill 102, in effect from Apr 1, 2015/ }).click()
+    await expect(zoneField(page)).toContainText('Select...')
+    await field(page, 'Comments').fill('Zone recorded')
+    await saveButton(page).click()
+
+    await expect(panel(page).getByText('Zone is required.')).toBeVisible()
+    await expect(zoneField(page)).toBeFocused()
+    await expect(zoneField(page)).toHaveAttribute('aria-required', 'true')
+    expect(api.writes).toHaveLength(0)
+
+    await chooseZone(page, '02 - Northern Interior')
+    await saveButton(page).click()
+    await expect(message(page, 'Mill 102 saved')).toBeVisible()
+    expect(api.writes).toMatchObject([
+      { path: '/api/mills/100', body: { ispSellPriceZoneCode: '02' } },
+    ])
+  })
+
   test('keeps both edited dates visible and sends them again after a refused save', async ({
     page,
   }) => {
@@ -171,6 +198,7 @@ test.describe('Mills maintenance with a mocked API', () => {
     await addMillButton(page).click()
     await field(page, 'Mill number').fill('104')
     await field(page, 'Mill name').fill('Douglas Lake Sawmill')
+    await chooseZone(page, '01 - Southern Interior')
     await field(page, 'Client number').fill('00012345')
     await field(page, 'Client location').fill('00')
     await field(page, 'Comments').fill('New mill')

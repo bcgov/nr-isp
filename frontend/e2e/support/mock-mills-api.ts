@@ -64,7 +64,10 @@ const refusal = (route: Route, status: number, message: string) =>
 export class MockMillsApi {
   mills: MockMill[] = [
     mill(50, 101, 'Alder Creek Sawmill', { comments: 'Two shifts' }),
-    mill(100, 102, 'Birch Valley Lumber', { expiryDate: '2022-03-31' }),
+    mill(100, 102, 'Birch Valley Lumber', {
+      expiryDate: '2022-03-31',
+      ispSellPriceZoneCode: null,
+    }),
     mill(150, 102, 'Birch Valley Lumber', {
       clientNumber: '00067890',
       effectiveDate: '2022-04-01',
