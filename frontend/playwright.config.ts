@@ -5,6 +5,8 @@ const isRemoteE2E = !!process.env.CI && /^https?:\/\//.test(process.env.E2E_BASE
 
 export default defineConfig({
   testDir: './e2e',
+  // Signs in to TEST with a real account, so only playwright.regression.config.ts runs it.
+  testIgnore: '**/e2e/regression/**',
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,
