@@ -189,6 +189,8 @@ class StoredLineValidatorTest {
         cls("no volume code, as CLS needs none", line -> line.volumeCode = null),
         nonCls("nothing wrong", line -> {}),
         nonCls("grade missing, as non-CLS needs none", line -> line.grade = null),
+        nonCls("product R", line -> line.product = "R", "LUMBER_PRODUCT_INVALID"),
+        nonCls("product S", line -> line.product = "S", "LUMBER_PRODUCT_INVALID"),
         nonCls(
             "volume code missing",
             line -> line.volumeCode = null,

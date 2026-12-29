@@ -148,7 +148,11 @@ public class StoredLineValidator {
     }
   }
 
-  /** A grade that rolls up to only one of random lengths and studs cannot be the other. */
+  /**
+   * Product NC is for non-CLS lumber and the others are for CLS, because the lumber report tells the
+   * two apart by product alone. A grade that rolls up to only one of random lengths and studs cannot
+   * be the other.
+   */
   private static void checkProduct(
       StoredLumberLine line,
       boolean cls,
@@ -164,9 +168,10 @@ public class StoredLineValidator {
       findings.error(LUMBER_PRODUCT_INVALID, notInEffect("Product", product, referenceDate));
       return;
     }
-    if (cls && LumberLineValidator.NON_CLS_PRODUCT_CODE.equals(product)) {
+    if (cls == LumberLineValidator.NON_CLS_PRODUCT_CODE.equals(product)) {
       findings.error(
-          LUMBER_PRODUCT_INVALID, "Product " + product + " is only for non-CLS lumber.");
+          LUMBER_PRODUCT_INVALID,
+          "Product " + product + " is only for " + (cls ? "non-CLS" : "CLS") + " lumber.");
       return;
     }
     String randomLengthsRollup =
