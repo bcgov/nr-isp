@@ -283,6 +283,23 @@ class MillsEndToEndTest {
   }
 
   @Test
+  void savesMillNamesWithoutSurroundingWhitespaceSoThatNoOtherMillCanRepeatThem() throws Exception {
+    Map<String, Object> first =
+        body(
+            createMill(newMill("\\tAlder Mill\\t", "00012345", "01", "2020-01-01"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.millName").value("Alder Mill")));
+
+    createMill(newMillNumbered(1).replace("\"Mill\"", "\"Alder Mill\""))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string("A record with this mill name already exists."));
+
+    updateMill(first.get("millId"), edit(first, "\\tBirch Mill ", "9999-12-31"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.millName").value("Birch Mill"));
+  }
+
+  @Test
   void allowsAnUnrelatedEditWhenAnOldMillAlreadySharesItsName() throws Exception {
     insertMill(7, 1);
     insertMill(8, 2);

@@ -20,4 +20,10 @@ public record MillUpdate(
     @NotNull LocalDate effectiveDate,
     @NotNull LocalDate expiryDate,
     @NotBlank @Size(max = 4000) String comments,
-    @NotNull Integer revisionCount) {}
+    @NotNull Integer revisionCount) {
+
+  public MillUpdate {
+    // Whitespace around a name would let two mills have the same one.
+    millName = millName == null ? null : millName.strip();
+  }
+}

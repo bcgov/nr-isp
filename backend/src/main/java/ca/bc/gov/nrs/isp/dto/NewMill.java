@@ -19,4 +19,10 @@ public record NewMill(
     @NotBlank @Size(max = 2) String clientLocnCode,
     @NotNull LocalDate effectiveDate,
     LocalDate expiryDate,
-    @NotBlank @Size(max = 4000) String comments) {}
+    @NotBlank @Size(max = 4000) String comments) {
+
+  public NewMill {
+    // Whitespace around a name would let two mills have the same one.
+    millName = millName == null ? null : millName.strip();
+  }
+}

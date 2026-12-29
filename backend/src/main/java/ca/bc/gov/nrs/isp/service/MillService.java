@@ -145,7 +145,7 @@ public class MillService {
 
     requireEffectiveNotAfterExpiry(update.effectiveDate(), update.expiryDate());
     // Allow an unrelated edit to an existing shared name.
-    if (!current.millName().strip().equalsIgnoreCase(update.millName().strip())) {
+    if (!current.millName().strip().equalsIgnoreCase(update.millName())) {
       requireAvailableMillName(current.millNumber(), update.millName());
     }
     // Validate the client location only when it changes, so an unrelated edit still saves after

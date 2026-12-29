@@ -51,7 +51,7 @@ public class MillRepository {
         jdbcTemplate.queryForObject(
             "SELECT COUNT(*) FROM THE.MILL WHERE MILL_NUMBER <> :millNumber "
                 + "AND UPPER(TRIM(MILL_NAME)) = UPPER(:millName)",
-            Map.of("millNumber", millNumber, "millName", millName.strip()),
+            Map.of("millNumber", millNumber, "millName", millName),
             Integer.class);
     return matches > 0;
   }
