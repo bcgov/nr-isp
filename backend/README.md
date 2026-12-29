@@ -9,6 +9,7 @@ Spring Boot API for ISP (Interior Selling Price).
 | Spring Security | Boot-managed | OAuth2 resource server with BC Gov SSO JWTs |
 | Undertow | Boot-managed | Embedded HTTP server (Tomcat excluded) |
 | Oracle JDBC | 21.3.x (ojdbc11) | TCPS connection to the shared Oracle database |
+| JasperReports | 7.1.x | Reports as PDF, CSV and Excel |
 | Micrometer Prometheus | Boot-managed | Metrics at `/actuator/prometheus` |
 
 ## Running locally
@@ -60,6 +61,7 @@ The API refuses to start without the SSO issuer and client ID, so it never runs 
 | `dto` | Request and response records |
 | `service` | Business rules, `@Profile("oracle")` |
 | `repository` | `NamedParameterJdbcTemplate` and SQL, `@Profile("oracle")` |
+| `reporting` | Generates reports from the definitions in `resources/reports`; see "Reports" in the architecture document |
 | `exception` | `ValidationConstraintViolationException` for business-rule failures |
 
 Put business code into these packages; the mill names

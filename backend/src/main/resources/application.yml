@@ -35,6 +35,9 @@ management:
 isp:
   runtime:
     require-oracle-profile: ${ISP_REQUIRE_ORACLE_PROFILE:false}
+  reports:
+    # A report can take up to twice this (ReportProperties); the Route cuts a request off at 300s.
+    time-limit: 120s
   mill-report-xml:
     # Checked on the raw bytes before parsing. 1 MiB holds about 2,000 detail lines; the proxy,
     # multipart and page limits in front of the API must allow at least this much.

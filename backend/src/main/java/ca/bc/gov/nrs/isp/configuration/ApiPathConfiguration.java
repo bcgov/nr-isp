@@ -8,7 +8,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
  * Serves every REST controller under {@value #API_BASE_PATH}, so each controller maps only its own
- * path (for example {@code /status} and {@code /R10}) and the prefix lives in one place. Caddy
+ * path (for example {@code /status} and {@code /mills}) and the prefix lives in one place. Caddy
  * proxies {@code /api*} to this backend unchanged. Actuator endpoints are not REST controllers and
  * stay at {@code /actuator}.
  */

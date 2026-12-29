@@ -26,6 +26,8 @@
     <jacoco.version>0.8.15</jacoco.version>
     <ojdbc.version>21.3.0.0</ojdbc.version>
     <openpdf.version>2.4.0</openpdf.version>
+    <jasperreports.version>7.1.1</jasperreports.version>
+    <poi.version>5.5.1</poi.version>
     <!-- Remove once the Spring Boot BOM includes these security fixes. -->
     <jackson-bom.version>2.21.7</jackson-bom.version>
   </properties>
@@ -76,10 +78,46 @@
       <version>${ojdbc.version}</version>
     </dependency>
     <dependency>
-      <!-- Table exports as PDF. LGPL/MPL licensed, where iText 7 is AGPL. -->
+      <!-- Table exports and reports as PDF. LGPL/MPL licensed, where iText 7 is AGPL. Stay below 3,
+           which renamed the com.lowagie packages that jasperreports-pdf calls. -->
       <groupId>com.github.librepdf</groupId>
       <artifactId>openpdf</artifactId>
       <version>${openpdf.version}</version>
+    </dependency>
+    <dependency>
+      <!-- Reports. PDF export and the compiler for report definitions are separate artifacts since
+           JasperReports 7. Spring's spring-jcl takes the place of commons-logging. -->
+      <groupId>net.sf.jasperreports</groupId>
+      <artifactId>jasperreports</artifactId>
+      <version>${jasperreports.version}</version>
+      <exclusions>
+        <exclusion>
+          <groupId>commons-logging</groupId>
+          <artifactId>commons-logging</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>net.sf.jasperreports</groupId>
+      <artifactId>jasperreports-pdf</artifactId>
+      <version>${jasperreports.version}</version>
+      <exclusions>
+        <exclusion>
+          <groupId>commons-logging</groupId>
+          <artifactId>commons-logging</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>net.sf.jasperreports</groupId>
+      <artifactId>jasperreports-jdt</artifactId>
+      <version>${jasperreports.version}</version>
+      <exclusions>
+        <exclusion>
+          <groupId>commons-logging</groupId>
+          <artifactId>commons-logging</artifactId>
+        </exclusion>
+      </exclusions>
     </dependency>
 
     <dependency>
@@ -96,6 +134,12 @@
       <!-- Repository tests run their SQL against H2 in Oracle compatibility mode. -->
       <groupId>com.h2database</groupId>
       <artifactId>h2</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.poi</groupId>
+      <artifactId>poi-ooxml</artifactId>
+      <version>${poi.version}</version>
       <scope>test</scope>
     </dependency>
   </dependencies>

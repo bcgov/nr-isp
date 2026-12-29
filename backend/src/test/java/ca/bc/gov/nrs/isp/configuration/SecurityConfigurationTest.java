@@ -95,6 +95,7 @@ class SecurityConfigurationTest {
         Arguments.of(HttpMethod.GET, "/api/isp-sell-price-zone-codes"),
         Arguments.of(HttpMethod.GET, "/api/internal/cache"),
         Arguments.of(HttpMethod.POST, "/api/internal/cache/evict"),
+        Arguments.of(HttpMethod.GET, "/api/reports/r10-mill-table-audit"),
         Arguments.of(HttpMethod.POST, "/api/R10"),
         Arguments.of(HttpMethod.POST, "/api/R11"),
         Arguments.of(HttpMethod.POST, "/api/R12"),
@@ -119,7 +120,7 @@ class SecurityConfigurationTest {
         Arguments.of(HttpMethod.GET, "/api/mill-report-status-codes"));
   }
 
-  /** The staff Inbox and Search and the status choices they filter by. */
+  /** The staff Inbox and Search, the status choices they filter by, and the reports. */
   static Stream<String> staffListReads() {
     return Stream.of(
         "/api/isp-inbox?submissionStatusCode=INB",
@@ -129,7 +130,8 @@ class SecurityConfigurationTest {
         "/api/isp-search?millReportStatusCode=PRO",
         "/api/isp-search/export/csv?millReportStatusCode=PRO",
         "/api/isp-search/export/pdf?millReportStatusCode=PRO",
-        "/api/mill-report-status-codes");
+        "/api/mill-report-status-codes",
+        "/api/reports/r10-mill-table-audit?format=PDF");
   }
 
   private static JwtRequestPostProcessor approver() {

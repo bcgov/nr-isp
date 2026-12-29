@@ -1,5 +1,7 @@
 package ca.bc.gov.nrs.isp.controller;
 
+import ca.bc.gov.nrs.isp.exception.NoReportRowsException;
+import ca.bc.gov.nrs.isp.exception.ReportTimeLimitException;
 import ca.bc.gov.nrs.isp.exception.StaleRevisionException;
 import ca.bc.gov.nrs.isp.exception.ValidationConstraintViolationException;
 import ca.bc.gov.nrs.isp.millreportxml.MillReportXmlProperties;
@@ -20,10 +22,10 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
 
 /**
- * Turns rejected input into a 400, an edit of a record that changed since it was read into a 409,
- * and an upload over the file limit into a 413, each with a plain-text message the page can show
- * as-is. Other failures keep Spring Boot's JSON error body, which never includes the exception
- * message.
+ * Turns rejected input into a 400, a report with no rows into a 404, an edit of a record that
+ * changed since it was read into a 409, an upload over the file limit into a 413 and a report that
+ * took too long into a 504, each with a plain-text message the page can show as-is. Other failures
+ * keep Spring Boot's JSON error body, which never includes the exception message.
  */
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -63,6 +65,21 @@ public class ApiExceptionHandler {
   public ResponseEntity<String> staleRevision(StaleRevisionException exception) {
     log.warn("Stale edit refused: {}", exception.getMessage());
     return ResponseEntity.status(HttpStatus.CONFLICT)
+        .contentType(MediaType.TEXT_PLAIN)
+        .body(exception.getMessage());
+  }
+
+  @ExceptionHandler(NoReportRowsException.class)
+  public ResponseEntity<String> noReportRows(NoReportRowsException exception) {
+    return ResponseEntity.status(HttpStatus.NOT_FOUND)
+        .contentType(MediaType.TEXT_PLAIN)
+        .body(exception.getMessage());
+  }
+
+  @ExceptionHandler(ReportTimeLimitException.class)
+  public ResponseEntity<String> reportTimeLimit(ReportTimeLimitException exception) {
+    log.warn("Report stopped at its time limit", exception);
+    return ResponseEntity.status(HttpStatus.GATEWAY_TIMEOUT)
         .contentType(MediaType.TEXT_PLAIN)
         .body(exception.getMessage());
   }

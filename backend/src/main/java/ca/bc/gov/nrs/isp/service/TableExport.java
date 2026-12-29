@@ -1,6 +1,7 @@
 package ca.bc.gov.nrs.isp.service;
 
-import ca.bc.gov.nrs.isp.exception.ValidationConstraintViolationException;
+import ca.bc.gov.nrs.isp.reporting.PdfFont;
+import ca.bc.gov.nrs.isp.reporting.SpreadsheetFormulas;
 import com.lowagie.text.Document;
 import com.lowagie.text.Font;
 import com.lowagie.text.PageSize;
@@ -10,8 +11,6 @@ import com.lowagie.text.pdf.BaseFont;
 import com.lowagie.text.pdf.PdfPTable;
 import com.lowagie.text.pdf.PdfWriter;
 import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
@@ -29,7 +28,8 @@ final class TableExport {
   }
 
   static byte[] pdf(String title, List<String> headers, List<List<String>> rows) {
-    Font font = tableFont();
+    BaseFont baseFont = PdfFont.load();
+    Font font = new Font(baseFont, 8);
     PdfPTable table = new PdfPTable(headers.size());
     table.setWidthPercentage(100);
     table.setSpacingBefore(10);
@@ -38,11 +38,7 @@ final class TableExport {
     for (List<String> row : rows) {
       for (String cell : row) {
         String text = Objects.toString(cell, "");
-        if (text.codePoints()
-            .anyMatch(c -> !Character.isWhitespace(c) && !font.getBaseFont().charExists(c))) {
-          throw new ValidationConstraintViolationException(
-              "The PDF font cannot display all characters in these results. Export as CSV instead.");
-        }
+        PdfFont.requirePrintable(baseFont, text);
         table.addCell(new Phrase(text, font));
       }
     }
@@ -56,33 +52,18 @@ final class TableExport {
     return pdf.toByteArray();
   }
 
-  /** Embed OpenPDF's bundled Unicode font so mill and contact names survive the export. */
-  private static Font tableFont() {
-    try {
-      return new Font(
-          BaseFont.createFont(
-              "font-fallback/LiberationSans-Regular.ttf", BaseFont.IDENTITY_H, BaseFont.EMBEDDED),
-          8);
-    } catch (IOException e) {
-      throw new UncheckedIOException("Cannot load the PDF font", e);
-    }
-  }
-
   private static String csvLine(List<String> cells) {
     return cells.stream().map(TableExport::csvField).collect(Collectors.joining(",")) + "\n";
   }
 
   /**
    * An RFC 4180 field: quoted, with quotes doubled, so commas and quotes stay in their column.
-   * Contact names come from mills' own submissions, so a value a spreadsheet would run as a
-   * formula gets a leading apostrophe and opens as text.
+   * Contact names come from mills' own submissions, so none may run as a formula.
    */
   private static String csvField(String value) {
     if (value == null) {
       return "\"\"";
     }
-    boolean startsLikeAFormula = !value.isEmpty() && "=+-@\t\r".indexOf(value.charAt(0)) >= 0;
-    String text = startsLikeAFormula ? "'" + value : value;
-    return "\"" + text.replace("\"", "\"\"") + "\"";
+    return "\"" + SpreadsheetFormulas.asText(value).replace("\"", "\"\"") + "\"";
   }
 }
