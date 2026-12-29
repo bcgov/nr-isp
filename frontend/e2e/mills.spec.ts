@@ -79,6 +79,8 @@ test.describe('Mills maintenance with a mocked API', () => {
 
   test('shows why the API refused a mill, then adds it as a new version', async ({ page }) => {
     const api = await openMills(page)
+    // Versions of one mill number cannot share a day, so the current one ends before the new one.
+    api.changeAsAnotherUser(50, { expiryDate: '2029-12-31' })
     await addMillButton(page).click()
     await field(page, 'Mill number').fill('101')
     await field(page, 'Mill name').fill('Alder Creek Sawmill')

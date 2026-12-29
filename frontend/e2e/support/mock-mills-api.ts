@@ -56,9 +56,10 @@ const refusal = (route: Route, status: number, message: string) =>
   route.fulfill({ status, contentType: 'text/plain;charset=UTF-8', body: message })
 
 /**
- * A stand-in for the mills endpoints that keeps its mills in memory and, like the API, refuses an
- * edit or a delete sent with an old revision count. Install it after MockSso, whose own catch-all
- * for the API answers 404 here.
+ * A stand-in for the mills endpoints that keeps its mills in memory. Like the API, it refuses an edit
+ * or a delete sent with an old revision count, and a new version that shares a day with another
+ * version of its mill number. Install it after MockSso, whose own catch-all for the API answers 404
+ * here.
  */
 export class MockMillsApi {
   mills: MockMill[] = [
@@ -151,6 +152,20 @@ export class MockMillsApi {
       ...mill(1000 + this.mills.length, body.millNumber ?? 0, body.millName ?? ''),
       ...body,
       revisionCount: 0,
+    }
+    const overlapped = this.mills.find(
+      (other) =>
+        other.millNumber === added.millNumber &&
+        added.effectiveDate <= other.expiryDate &&
+        other.effectiveDate <= added.expiryDate,
+    )
+    if (overlapped) {
+      return refusal(
+        route,
+        400,
+        `These dates overlap the version of mill ${overlapped.millNumber} in effect from ` +
+          `${overlapped.effectiveDate} to ${overlapped.expiryDate}.`,
+      )
     }
     this.mills = [...this.mills, added]
     return json(route, 201, added)
