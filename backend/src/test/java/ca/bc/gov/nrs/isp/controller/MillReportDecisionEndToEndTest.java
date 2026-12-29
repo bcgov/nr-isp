@@ -344,6 +344,23 @@ class MillReportDecisionEndToEndTest {
     approve().andExpect(status().isNoContent());
   }
 
+  /**
+   * One refusal names everything to put right, so staff are not refused again for a flag that was
+   * there the first time. A stored flag the check finds again is listed once, with its line.
+   */
+  @Test
+  void storedFlagsAndNewlyFoundOnesAreListedTogether() throws Exception {
+    insertSubmissionFlag(1);
+    insertLumberLineFlag(2, 100);
+    setLumberLine(100, "VOLUME = -10, AVERAGE_UNIT_PRICE = 1000");
+
+    assertApprovalRefused(
+        "Submission 5000 cannot be approved until its flags are corrected or overridden:"
+            + " Total volume does not match the lines."
+            + " Lumber line 1: Volume is negative."
+            + " Lumber line 1: Average price is above the usual range.");
+  }
+
   @Test
   void theMillMustBeInEffectAtTheEndOfTheReportMonth() throws Exception {
     setReport("MILL_ID = 100");

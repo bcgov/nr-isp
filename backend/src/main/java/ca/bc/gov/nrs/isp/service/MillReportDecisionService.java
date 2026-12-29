@@ -18,6 +18,7 @@ import ca.bc.gov.nrs.isp.repository.MillReportDecisionRepository.LockedReport;
 import ca.bc.gov.nrs.isp.repository.MillReportDecisionRepository.LockedSubmission;
 import ca.bc.gov.nrs.isp.repository.MillRepository;
 import ca.bc.gov.nrs.isp.repository.SubmissionListRepository;
+import ca.bc.gov.nrs.isp.repository.SubmissionListRepository.OpenFlag;
 import ca.bc.gov.nrs.isp.security.AuditUserId;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -27,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
@@ -210,7 +212,8 @@ public class MillReportDecisionService {
   /**
    * Refuses a report with an error, then one with an open flag. The flags stored with the report
    * are the ones the Inbox shows, and any of them blocks. The lines are also checked afresh, which
-   * finds what was never flagged when they were saved.
+   * finds what was never flagged when they were saved. Both are listed together, so staff do not
+   * correct one only to be refused for the other.
    */
   private void refuseReportWithProblems(LockedSubmission submission, LockedReport report) {
     long millReportSubmissionId = submission.millReportSubmissionId();
@@ -245,12 +248,7 @@ public class MillReportDecisionService {
     if (!errors.isEmpty()) {
       throw hasErrors(millReportSubmissionId, errors);
     }
-    List<String> openFlags =
-        submissionListRepository
-            .findOpenFlagMessages(List.of(millReportSubmissionId))
-            .getOrDefault(
-                millReportSubmissionId,
-                findings.stream().map(MillReportDecisionService::describe).toList());
+    List<String> openFlags = describeOpenFlags(millReportSubmissionId, findings);
     if (!openFlags.isEmpty()) {
       throw new MillReportProblemsException(
           "Submission "
@@ -258,6 +256,26 @@ public class MillReportDecisionService {
               + " cannot be approved until its flags are corrected or overridden: "
               + list(openFlags));
     }
+  }
+
+  /**
+   * The stored flags, then the ones just found. A stored flag of a kind that was found again is left
+   * out, because the finding says the same and names the line.
+   */
+  private List<String> describeOpenFlags(
+      long millReportSubmissionId, List<MillReportFinding> foundFlags) {
+    Set<String> foundFlagCodes =
+        foundFlags.stream().map(MillReportFinding::code).collect(Collectors.toSet());
+    Stream<String> flagsOnlyStored =
+        submissionListRepository
+            .findOpenFlags(List.of(millReportSubmissionId))
+            .getOrDefault(millReportSubmissionId, List.of())
+            .stream()
+            .filter(flag -> !foundFlagCodes.contains(flag.messageName()))
+            .map(OpenFlag::description);
+    return Stream.concat(
+            flagsOnlyStored, foundFlags.stream().map(MillReportDecisionService::describe))
+        .toList();
   }
 
   private List<MillReportFinding> lineFindings(
