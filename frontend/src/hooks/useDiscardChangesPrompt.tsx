@@ -8,6 +8,8 @@ type DiscardChangesPromptOptions = {
   hasChanges: boolean
   /** A save is running, so its changes are already on their way. */
   isSaving: boolean
+  /** The last save was refused, whether or not the editor is still open. */
+  wasSaveRefused: boolean
   /** Closes the editor without saving. */
   discard: () => void
 }
@@ -26,6 +28,7 @@ type DiscardChangesPromptOptions = {
 export const useDiscardChangesPrompt = ({
   hasChanges,
   isSaving,
+  wasSaveRefused,
   discard,
 }: DiscardChangesPromptOptions) => {
   const [isAskingToClose, setIsAskingToClose] = useState(false)
@@ -42,9 +45,9 @@ export const useDiscardChangesPrompt = ({
 
   useEffect(() => {
     if (!isWaitingForSave || isSaving || blocker.state !== 'blocked') return
-    if (hasChanges) blocker.reset()
+    if (wasSaveRefused) blocker.reset()
     else blocker.proceed()
-  }, [blocker, hasChanges, isSaving, isWaitingForSave])
+  }, [blocker, isSaving, isWaitingForSave, wasSaveRefused])
 
   useBeforeUnload(
     useCallback(

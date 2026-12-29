@@ -8,14 +8,17 @@ import { useDiscardChangesPrompt } from '@/hooks/useDiscardChangesPrompt'
 const Editor = () => {
   const [hasChanges, setHasChanges] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
+  const [wasSaveRefused, setWasSaveRefused] = useState(false)
   const { requestClose, discardPrompt } = useDiscardChangesPrompt({
     hasChanges,
     isSaving,
+    wasSaveRefused,
     discard: () => setHasChanges(false),
   })
-  const finishSaving = (isSaved: boolean) => {
+  const finishSaving = (isSaved: boolean, isEditorClosed = isSaved) => {
     setIsSaving(false)
-    if (isSaved) setHasChanges(false)
+    setWasSaveRefused(!isSaved)
+    if (isEditorClosed) setHasChanges(false)
   }
   return (
     <>
@@ -31,6 +34,9 @@ const Editor = () => {
       </button>
       <button type="button" onClick={() => finishSaving(false)}>
         Save fails
+      </button>
+      <button type="button" onClick={() => finishSaving(false, true)}>
+        Save fails and closes the editor
       </button>
       <button type="button" onClick={requestClose}>
         Close editor
@@ -145,5 +151,26 @@ describe('useDiscardChangesPrompt', () => {
     expect(router.state.location.pathname).toBe('/editor')
     expect(prompt()).not.toBeInTheDocument()
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
+  })
+
+  it.each([
+    { refusedSave: 'of an unchanged editor', changes: [], outcome: 'Save fails' },
+    {
+      refusedSave: 'that closes the editor',
+      changes: ['Change'],
+      outcome: 'Save fails and closes the editor',
+    },
+  ])('stays after a refused save $refusedSave', async ({ changes, outcome }) => {
+    const router = renderEditor()
+    changes.forEach(click)
+    click('Save')
+    await goTo(router, '/inbox')
+    await act(async () => click(outcome))
+
+    expect(router.state.location.pathname).toBe('/editor')
+    expect(screen.getByText('No changes')).toBeInTheDocument()
+
+    await goTo(router, '/inbox')
+    expect(screen.getByText('Inbox page')).toBeInTheDocument()
   })
 })

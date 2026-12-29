@@ -328,6 +328,8 @@ const MillsPage = () => {
   const { requestClose: requestCloseEditor, discardPrompt } = useDiscardChangesPrompt({
     hasChanges: editor !== null && hasUnsavedChanges(editor),
     isSaving: editor?.isSaving ?? false,
+    // The page shows the refusal itself when the mill was deleted and the editor has closed.
+    wasSaveRefused: Boolean(editor?.refusal ?? actionErrors.save),
     discard: () => setEditor(null),
   })
 

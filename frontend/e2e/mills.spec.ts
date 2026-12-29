@@ -333,6 +333,31 @@ test.describe('Mills maintenance with a mocked API', () => {
     await expect(addMillButton(page)).toBeFocused()
   })
 
+  test('stays to say that a mill was deleted when the user left during its save', async ({
+    page,
+  }) => {
+    const api = await openMills(page)
+    let answerSave = () => {}
+    const saveAnswered = new Promise<void>((resolve) => (answerSave = resolve))
+    await page.route('**/api/mills/50', async (route) => {
+      await saveAnswered
+      await route.fallback()
+    })
+    await page.getByRole('button', { name: /^Edit mill 101,/ }).click()
+    await field(page, 'Mill name').fill('Alder Creek Planer')
+    api.mills = api.mills.filter((mill) => mill.millId !== 50)
+    await saveButton(page).click()
+    await page.getByRole('link', { name: 'Inbox', exact: true }).click()
+    answerSave()
+
+    await expect(page.getByText('Unable to save mill')).toBeVisible()
+    await expect(page).toHaveURL(/\/mills$/)
+    await expect(panel(page)).toHaveCount(0)
+
+    await page.getByRole('link', { name: 'Inbox', exact: true }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Inbox' })).toBeVisible()
+  })
+
   test('logging out in another tab clears a dirty mill editor without prompting', async ({
     page,
     context,
