@@ -135,3 +135,13 @@ export const formatDateLong = (date: string | number[] | null | undefined): stri
  */
 export const toIsoLocalDate = (date: Date): string =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+
+/**
+ * Formats a report month as 'October 2026'. A month that does not exist shows as given, as in
+ * '13/2026', because the submitter has to find it.
+ */
+export const formatMonthYear = (month: number | null, year: number | null): string => {
+  if (month === null || year === null) return '—'
+  const monthName = MONTH_NAMES[month - 1]
+  return monthName ? `${monthName} ${year}` : `${month}/${year}`
+}

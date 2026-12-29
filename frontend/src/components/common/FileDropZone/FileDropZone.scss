@@ -1,0 +1,23 @@
+.isp-file-drop-zone__button {
+  display: flex;
+  width: 100%;
+  min-height: 5rem;
+  padding: 1rem;
+  border: 1px dashed var(--cds-border-strong-01);
+  background: transparent;
+  color: var(--cds-link-primary);
+  font: inherit;
+  line-height: 1.4;
+  text-align: start;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--cds-focus);
+  }
+}
+
+.isp-file-drop-zone--dragging .isp-file-drop-zone__button,
+.isp-file-drop-zone__button:hover {
+  border-color: var(--cds-border-interactive);
+  background: var(--cds-layer-hover-01);
+}

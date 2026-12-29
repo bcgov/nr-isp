@@ -121,7 +121,8 @@ because deployments already refuse an issuer from another environment.
 | `src/service/api-service.ts` | `apiFetch` / `apiGetJson`: adds the bearer token and retries a 401 once after a forced refresh; `readErrorMessage` and `apiDownload` for rejected input and file exports |
 | `src/service/*-service.ts` | One API client per page, e.g. `mills-service.ts` |
 | `src/context/auth/` | `AuthProvider` loads `/api/session/me` and ends sessions; `useAuth()` exposes the user, `hasAnyRole` and `isAdmin` for staff, and `isSubmitter` |
-| `src/routes/navigation.ts` | Side-navigation entries: each page's path and label |
+| `src/pages/UploadMillReports/` | Submitters choose XML files with `FileDropZone` and review the preview for each file |
+| `src/routes/navigation.ts` | Paths and labels for the staff and submitter navigation menus |
 | `src/routes/AppRoutes.tsx` | Signed-out, no-access, error, submitter and staff route sets |
 | `src/pages/` | One folder per page; `NotPorted` stands in for pages still to port |
 | `src/components/Layout/` | Carbon header with the profile panel, side navigation, logout and action toasts |
