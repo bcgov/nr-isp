@@ -10,7 +10,7 @@ Repository facts for automated coding assistants. Teams may edit or remove this 
 - `backend/`: Spring Boot 3.5, Java 21, Undertow, Spring JDBC on Oracle (no JPA). Package `ca.bc.gov.nrs.isp`.
 - `frontend/`: React 19, TypeScript, Vite, Carbon; served by Caddy + Coraza (`Caddyfile`, `coraza.conf`, `docker-entrypoint.sh`).
 - OpenShift templates (not Helm): `backend/openshift.deploy.yml`, `frontend/openshift.deploy.yml`, `frontend/openshift.route.yml`, `frontend/openshift.vanity-route.yml`.
-- Workflows: `.github/workflows/` (PR previews via `reusable-deploy.yml`, smoke tests via `reusable-tests.yml`, TEST on merge, PROD by `release-prod.yml`); release digest handling in `.github/scripts/release-images.mjs`.
+- Workflows: `.github/workflows/` (PR previews via `reusable-deploy.yml`, smoke tests via `reusable-tests.yml`, TEST on merge, PROD by `release-prod.yml`, a weekly read-only check of TEST with a real IDIR by `regression.yml`); release digest handling in `.github/scripts/release-images.mjs`.
 
 ## Conventions
 - REST controllers map paths without `/api`; `ApiPathConfiguration` adds the prefix.
