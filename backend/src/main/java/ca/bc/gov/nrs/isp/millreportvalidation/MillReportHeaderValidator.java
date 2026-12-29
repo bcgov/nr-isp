@@ -20,8 +20,9 @@ import org.springframework.stereotype.Component;
  * for, the contact details, the comment and that it has at least one line. Lumber and chip lines
  * have rules of their own.
  *
- * Only uploaded files are checked here; preview and submission of an upload run the same rules.
- * Staff entry and approval, which have no entry point yet, apply the rules differently:
+ * Preview and submission of an upload run every rule here. {@code MillReportDecisionService} checks
+ * a stored report before approval and shares only the year and month rule. Staff entry has no entry
+ * point yet. The rules apply differently to each:
  *
  * Rule                              Upload   Staff save   Staff submit   Staff approval
  * Report year and month             yes      yes          yes            yes
@@ -229,34 +230,45 @@ public class MillReportHeaderValidator {
 
   private YearMonth validReportMonthOrNull(
       SubmittedMillReport report, List<MillReportFinding> findings) {
+    List<MillReportFinding> periodFindings =
+        validateReportPeriod(
+            report.reportYear(), report.reportMonth(), report.millReportXmlLineNumber());
+    findings.addAll(periodFindings);
+    return periodFindings.isEmpty()
+        ? YearMonth.of(report.reportYear(), report.reportMonth())
+        : null;
+  }
+
+  /**
+   * Checks the year and month a report is for.
+   *
+   * @param xmlLineNumber where the file gives them, or null for a report that is already stored
+   * @return the problems found, all blocking; empty when they make a month ISP takes reports for
+   */
+  public List<MillReportFinding> validateReportPeriod(
+      int reportYear, int reportMonth, Integer xmlLineNumber) {
+    List<MillReportFinding> findings = new ArrayList<>();
     int currentYearInBritishColumbia =
         LocalDate.ofInstant(clock.instant(), BRITISH_COLUMBIA).getYear();
-    boolean yearIsValid =
-        report.reportYear() >= FIRST_REPORT_YEAR
-            && report.reportYear() <= currentYearInBritishColumbia;
-    if (!yearIsValid) {
+    if (reportYear < FIRST_REPORT_YEAR || reportYear > currentYearInBritishColumbia) {
       findings.add(
           MillReportFinding.reportError(
-              report.millReportXmlLineNumber(),
+              xmlLineNumber,
               REPORT_YEAR_OUT_OF_RANGE,
               clientMessage(
                   "Report year %d must be between %d and %d.",
-                  report.reportYear(),
+                  reportYear,
                   FIRST_REPORT_YEAR,
                   currentYearInBritishColumbia)));
     }
-    boolean monthIsValid = report.reportMonth() >= 1 && report.reportMonth() <= 12;
-    if (!monthIsValid) {
+    if (reportMonth < 1 || reportMonth > 12) {
       findings.add(
           MillReportFinding.reportError(
-              report.millReportXmlLineNumber(),
+              xmlLineNumber,
               REPORT_MONTH_INVALID,
-              clientMessage(
-                  "Report month %d must be between 1 and 12.", report.reportMonth())));
+              clientMessage("Report month %d must be between 1 and 12.", reportMonth)));
     }
-    return yearIsValid && monthIsValid
-        ? YearMonth.of(report.reportYear(), report.reportMonth())
-        : null;
+    return findings;
   }
 
   /**

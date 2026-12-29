@@ -62,7 +62,8 @@ public record MillReportFinding(
    * every detail on the same line.
    *
    * @param detailType whether it is a lumber or a chip detail
-   * @param positionInFile 1 for the first detail of its type in the file
+   * @param positionInFile 1 for the first detail of its type in the file, or among the stored lines
+   *     of a report that is not checked from a file
    */
   public record SubmittedDetail(DetailType detailType, int positionInFile) {
 

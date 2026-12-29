@@ -88,12 +88,12 @@ and a submitter's `clientNumbers`, so the frontend can show the right pages. `ro
 | `POST /api/mill-report-submissions/preview` | Submitters with a forest-client grant |
 | `/api/internal/**` | Administrator |
 | Other `GET /api/**` | Administrator, Approver |
-| `POST /api/R10`–`R13`, `PATCH /api/sales-summary/approval`, `PATCH /api/sales-summary/mill-report-approval` | Administrator, Approver |
+| `POST /api/R10`–`R13`, `POST /api/mill-report-submissions/{id}/approve`, `POST /api/mill-report-submissions/{id}/reject` | Administrator, Approver |
 | Other `POST`, `PUT`, `PATCH`, `DELETE` on `/api/**` | Administrator |
 | Anything else | Nobody |
 
 Submitters match none of the staff rules, so every staff resource (Mills, the zone list, exports,
-`/api/internal/**`, R10–R13, both approval routes and every write) answers 403 to them, as it does
+`/api/internal/**`, R10–R13, approve, reject and every other write) answers 403 to them, as it does
 to users without a role. Each submitter endpoint needs its own rule ahead of the staff rules. Staff
 cannot use the submitter endpoints.
 
@@ -290,11 +290,30 @@ Done:
   An unknown sort field returns a 400. A page holds 100 rows unless the user picks fewer.
   CSV exports write cells that could start a spreadsheet formula as text. PDF exports embed
   Liberation Sans. If the font cannot print a name, the export fails and staff can use UTF-8 CSV.
+- Approve and reject, API only: `POST /api/mill-report-submissions/{id}/approve` with the
+  submission's `revisionCount`, and `/reject` with a `reason` too. Inbox rows carry the
+  `revisionCount`. The caller asks for a decision and never sends a status.
+  - A decision locks the submission and its report, runs every check on the locked rows and records
+    the outcome in one transaction. It raises the submission's revision, so the second of two people
+    deciding at once gets a 409 that names the first.
+  - Approve needs an `INB` submission with a `PRO` or `UAP` report that someone else last changed,
+    for a valid month, from a mill in effect on that month's last day, with no line errors and no
+    open flags. A flag is open until its line is overridden; a flag on the whole submission has no
+    override. Both the stored flags and the flags the lines earn when checked again count, against
+    the reference data in effect on the last day of the report month. The submission becomes `COM`
+    and the report `APP`.
+  - Reject is for `LOB` and `INB` submissions that a mill sent in. The report, its lines and their
+    flags are deleted, so no report counts them. The submission stays as `REJ` with no report, with
+    the reason in `COMMENTS` in place of the mill's comment, which its audit rows keep.
+  - A submission from ESF gets neither: the original ISP decides it, because that is what tells ESF
+    and the mill the outcome.
 
 Still to do:
 
 - Port the sales summary, the other maintenance tables, the range checks and the R10–R13 reports.
-  The sales summary needs `GET /api/mill-report-flag`.
+  The sales summary needs `GET /api/mill-report-flag`, and is where staff correct or override a line
+  and unapprove a report.
+- Approve and reject on the Inbox page.
 - Reports: embedded JasperReports for R10–R13 is in scope, in place of calls to the JCRS Jasper
   server; add it with the first report.
 - Mill submission ingestion from Oracle AQ (`MOF_QUEUES.ISP_Q`) and status messages to

@@ -71,6 +71,7 @@ class SubmissionListsEndToEndTest {
         .andExpect(jsonPath("$.content[0].submissionId").value(777001))
         .andExpect(jsonPath("$.content[0].submissionSource").value("ESF"))
         .andExpect(jsonPath("$.content[0].submissionStatusCode").value("INB"))
+        .andExpect(jsonPath("$.content[0].revisionCount").value(3))
         .andExpect(jsonPath("$.content[0].reportMonth").value("2024-03"))
         .andExpect(jsonPath("$.content[0].millNumber").value(1001))
         .andExpect(jsonPath("$.content[0].millName").value("Alpha Sawmill"))

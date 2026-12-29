@@ -89,7 +89,8 @@ public class SubmissionListRepository {
           + "mrs.CONTACT_PHONE_NUMBER, mr.REPORT_YEAR, mr.REPORT_MONTH, m.MILL_NUMBER, "
           + "m.MILL_NAME, m.ISP_SELL_PRICE_ZONE_CODE";
 
-  private static final String INBOX_COLUMNS = COMMON_COLUMNS + ", mrs.ISP_SUBMISSION_STATUS_CODE";
+  private static final String INBOX_COLUMNS =
+      COMMON_COLUMNS + ", mrs.ISP_SUBMISSION_STATUS_CODE, mrs.REVISION_COUNT";
 
   private static final String SEARCH_COLUMNS =
       COMMON_COLUMNS + ", mr.ISP_MILL_REPORT_STATUS_CODE, mr.UPDATE_USERID";
@@ -347,9 +348,22 @@ public class SubmissionListRepository {
     if (rows.isEmpty()) {
       return rows;
     }
+    Map<Long, List<String>> messagesBySubmission =
+        findOpenFlagMessages(rows.stream().map(InboxSubmission::millReportSubmissionId).toList());
+    return rows.stream()
+        .map(
+            row ->
+                row.withFlagMessages(
+                    messagesBySubmission.getOrDefault(row.millReportSubmissionId(), List.of())))
+        .toList();
+  }
+
+  /**
+   * The message of each open flag stored for the submissions, by submission. A submission without
+   * open flags has no entry.
+   */
+  public Map<Long, List<String>> findOpenFlagMessages(List<Long> submissionIds) {
     Map<Long, List<String>> messagesBySubmission = new HashMap<>();
-    List<Long> submissionIds =
-        rows.stream().map(InboxSubmission::millReportSubmissionId).toList();
     for (int start = 0; start < submissionIds.size(); start += MAX_IN_LIST_SIZE) {
       List<Long> chunk =
           submissionIds.subList(start, Math.min(start + MAX_IN_LIST_SIZE, submissionIds.size()));
@@ -362,12 +376,7 @@ public class SubmissionListRepository {
                 .add(rs.getString(2));
           });
     }
-    return rows.stream()
-        .map(
-            row ->
-                row.withFlagMessages(
-                    messagesBySubmission.getOrDefault(row.millReportSubmissionId(), List.of())))
-        .toList();
+    return messagesBySubmission;
   }
 
   private static InboxSubmission mapInboxRow(ResultSet rs, int rowNum) throws SQLException {
@@ -378,6 +387,7 @@ public class SubmissionListRepository {
         submissionId,
         SubmissionSource.fromSubmissionId(submissionId),
         rs.getString("ISP_SUBMISSION_STATUS_CODE"),
+        rs.getInt("REVISION_COUNT"),
         reportMonth(rs),
         nullableLong(rs, "MILL_NUMBER"),
         rs.getString("MILL_NAME"),
@@ -409,7 +419,7 @@ public class SubmissionListRepository {
     return year == null ? null : YearMonth.of(year.intValue(), rs.getInt("REPORT_MONTH"));
   }
 
-  private static Long nullableLong(ResultSet rs, String column) throws SQLException {
+  static Long nullableLong(ResultSet rs, String column) throws SQLException {
     long value = rs.getLong(column);
     return rs.wasNull() ? null : value;
   }

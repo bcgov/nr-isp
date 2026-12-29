@@ -24,8 +24,8 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
- * Stateless bearer-token API. Staff rules: Approvers read everything, generate reports and run the
- * sales-summary approval workflow, and every other write is Administrator only.
+ * Stateless bearer-token API. Staff rules: Approvers read everything, generate reports and approve
+ * or reject mill report submissions, and every other write is Administrator only.
  *
  * Industry users hold {@code ISP_SUBMITTER} and forest-client authorities, which no staff rule
  * names, so they reach only their session and the mill report preview, and every staff resource
@@ -88,9 +88,9 @@ public class SecurityConfiguration {
                 .requestMatchers(HttpMethod.GET, API + "/**")
                 .hasAnyAuthority(ISP_ADMIN, ISP_APPROVER)
                 .requestMatchers(
-                    HttpMethod.PATCH,
-                    API + "/sales-summary/approval",
-                    API + "/sales-summary/mill-report-approval")
+                    HttpMethod.POST,
+                    API + "/mill-report-submissions/*/approve",
+                    API + "/mill-report-submissions/*/reject")
                 .hasAnyAuthority(ISP_ADMIN, ISP_APPROVER)
                 .requestMatchers(HttpMethod.POST, API + "/R10", API + "/R11", API + "/R12", API + "/R13")
                 .hasAnyAuthority(ISP_ADMIN, ISP_APPROVER)
