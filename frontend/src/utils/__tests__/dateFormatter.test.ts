@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { formatDate, formatDateMedium, formatDateLong, toIsoLocalDate } from '@/utils/dateFormatter'
+import {
+  formatDate,
+  formatDateMedium,
+  formatDateLong,
+  formatMonthYear,
+  toIsoLocalDate,
+} from '@/utils/dateFormatter'
 
 describe('formatDate', () => {
   it('returns an empty string for null, undefined and empty input', () => {
@@ -81,5 +87,16 @@ describe('toIsoLocalDate', () => {
   it('formats the local calendar date with padding', () => {
     expect(toIsoLocalDate(new Date(2024, 0, 5, 23, 30))).toBe('2024-01-05')
     expect(toIsoLocalDate(new Date(2024, 10, 15, 0, 0))).toBe('2024-11-15')
+  })
+})
+
+describe('formatMonthYear', () => {
+  it.each([
+    [10, 2026, 'October 2026'],
+    [13, 2026, '13/2026'],
+    [0, 2026, '0/2026'],
+    [null, 2026, '—'],
+  ])('formats month %s of %s as %s', (month, year, expected) => {
+    expect(formatMonthYear(month, year)).toBe(expected)
   })
 })

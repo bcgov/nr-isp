@@ -12,12 +12,19 @@ import NotPorted from '@/pages/NotPorted'
 import SessionError from '@/pages/SessionError'
 import SubmitterHome from '@/pages/SubmitterHome'
 import { AUTH_CALLBACK_PATH } from '@/service/oidc-service'
-import { NAVIGATION_ITEMS, isKnownAppPath } from '@/routes/navigation'
+import {
+  NAVIGATION_ITEMS,
+  SUBMITTER_NAVIGATION_ITEMS,
+  UPLOAD_MILL_REPORTS_PATH,
+  isKnownAppPath,
+  type NavigationItem,
+} from '@/routes/navigation'
 import TitledPage from '@/routes/TitledPage'
 
 const MillsPage = lazy(() => import('@/pages/Mills'))
 const InboxPage = lazy(() => import('@/pages/Inbox'))
 const SearchPage = lazy(() => import('@/pages/Search'))
+const UploadMillReportsPage = lazy(() => import('@/pages/UploadMillReports'))
 
 /**
  * Ported pages by navigation path, each loaded on its first visit so the initial bundle stays
@@ -27,6 +34,7 @@ const PAGES: Partial<Record<string, ReactElement>> = {
   '/mills': <MillsPage />,
   '/isp-inbox': <InboxPage />,
   '/isp-search': <SearchPage />,
+  [UPLOAD_MILL_REPORTS_PATH]: <UploadMillReportsPage />,
 }
 
 const titled = (title: string, page: ReactElement) => <TitledPage title={title}>{page}</TitledPage>
@@ -39,9 +47,31 @@ const SignedOutRoute = () => {
   return titled('Page not found', <NotFound />)
 }
 
-// Staff pages exist but are not a submitter's: a deep link to one, kept through sign-in, lands on the
-// submitter's home rather than claiming the page does not exist.
-const SubmitterOtherPath = () => {
+/** One route for each page of a side navigation, with the page's label as the browser-tab title. */
+const navigationRoutes = (items: NavigationItem[]) =>
+  items.map((item) => {
+    const page = PAGES[item.path]
+    return (
+      <Route
+        key={item.path}
+        path={`${item.path}/*`}
+        element={titled(
+          item.label,
+          page ? (
+            <Suspense fallback={<Loading withOverlay={false} description="Loading page…" />}>
+              {page}
+            </Suspense>
+          ) : (
+            <NotPorted title={item.label} />
+          ),
+        )}
+      />
+    )
+  })
+
+// Staff pages exist but are not a submitter's, and the other way round: a deep link to one, kept
+// through sign-in, lands on the user's own home rather than claiming the page does not exist.
+const OtherPath = () => {
   const { pathname } = useLocation()
   return isKnownAppPath(pathname) ? (
     <Navigate to="/" replace />
@@ -73,34 +103,15 @@ const AppRoutes = () => {
       {status === 'signed-in' && isSubmitter && (
         <Route element={<Layout />}>
           <Route index element={titled('Home', <SubmitterHome />)} />
-          <Route path="*" element={<SubmitterOtherPath />} />
+          {navigationRoutes(SUBMITTER_NAVIGATION_ITEMS)}
+          <Route path="*" element={<OtherPath />} />
         </Route>
       )}
       {status === 'signed-in' && hasAnyRole && (
         <Route element={<Layout />}>
           <Route index element={titled('Home', <Home />)} />
-          {NAVIGATION_ITEMS.map((item) => {
-            const page = PAGES[item.path]
-            return (
-              <Route
-                key={item.path}
-                path={`${item.path}/*`}
-                element={titled(
-                  item.label,
-                  page ? (
-                    <Suspense
-                      fallback={<Loading withOverlay={false} description="Loading page…" />}
-                    >
-                      {page}
-                    </Suspense>
-                  ) : (
-                    <NotPorted title={item.label} />
-                  ),
-                )}
-              />
-            )
-          })}
-          <Route path="*" element={titled('Page not found', <NotFound inLayout />)} />
+          {navigationRoutes(NAVIGATION_ITEMS)}
+          <Route path="*" element={<OtherPath />} />
         </Route>
       )}
     </Routes>
