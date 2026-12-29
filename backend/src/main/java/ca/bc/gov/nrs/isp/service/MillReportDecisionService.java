@@ -37,8 +37,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Approves and rejects mill report submissions. The statuses a decision starts from and ends at
- * are fixed here and never taken from the request, and every check runs on the locked rows inside
- * the transaction that records the decision, so what was checked is what is approved.
+ * are fixed here and never taken from the request, and every check runs in the transaction that
+ * records the decision, while it holds locks on the submission and its report.
+ *
+ * The lines are read without a lock, because whoever saves a line also updates its submission in
+ * the same transaction, in the original ISP too. A line saved first raises the submission's
+ * revision count, so the decision is refused. A line saved second waits for the decision, then puts
+ * the report back to draft. Either way no approved report holds a line that was not checked. Locks
+ * on the lines would not stop a new line being added, and could deadlock with the original ISP.
  *
  * Two people deciding on one submission take turns. The first decision raises the submission's
  * revision count, so the second no longer matches the one its user read and is refused.

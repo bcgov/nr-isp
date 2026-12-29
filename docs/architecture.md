@@ -293,9 +293,12 @@ Done:
 - Approve and reject, API only: `POST /api/mill-report-submissions/{id}/approve` with the
   submission's `revisionCount`, and `/reject` with a `reason` too. Inbox rows carry the
   `revisionCount`. The caller asks for a decision and never sends a status.
-  - A decision locks the submission and its report, runs every check on the locked rows and records
-    the outcome in one transaction. It raises the submission's revision, so the second of two people
-    deciding at once gets a 409 that names the first.
+  - A decision locks the submission and its report, runs every check and records the outcome in one
+    transaction. It raises the submission's revision, so the second of two people deciding at once
+    gets a 409 that names the first.
+  - The lines are not locked. Anything that writes a line must also update its submission in the same
+    transaction, as the original ISP does. The two then take turns: a line saved first gets the
+    decision refused, and a line saved second puts the report back to draft.
   - Approve needs an `INB` submission with a `PRO` or `UAP` report that someone else last changed,
     for a valid month, from a mill in effect on that month's last day, with no line errors and no
     open flags. A flag is open until its line is overridden; a flag on the whole submission has no

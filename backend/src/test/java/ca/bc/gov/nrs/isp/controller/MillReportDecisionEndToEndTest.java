@@ -586,4 +586,52 @@ class MillReportDecisionEndToEndTest {
     assertThat(submission()).containsEntry("ISP_SUBMISSION_STATUS_CODE", "REJ");
     assertThat(rowCount("MILL_REPORT")).isZero();
   }
+
+  /** What the original ISP does to the submission and report in the transaction that saves a line. */
+  private void returnReportToDraft(String userid) {
+    setSubmission(
+        "ISP_SUBMISSION_STATUS_CODE = 'LOB', REVISION_COUNT = REVISION_COUNT + 1, UPDATE_USERID = '"
+            + userid
+            + "'");
+    setReport("ISP_MILL_REPORT_STATUS_CODE = 'DFT', REVISION_COUNT = REVISION_COUNT + 1");
+  }
+
+  private void assertReportIsDraft() {
+    assertThat(submission()).containsEntry("ISP_SUBMISSION_STATUS_CODE", "LOB");
+    assertThat(jdbcTemplate.queryForMap("SELECT * FROM THE.MILL_REPORT"))
+        .containsEntry("ISP_MILL_REPORT_STATUS_CODE", "DFT");
+  }
+
+  @Test
+  void anApprovalThatArrivesAfterALineSaveReachedTheSubmissionIsRefused() {
+    assertSecondDecisionWaitsAndIsRefused(
+        () -> {
+          setLumberLine(100, "VOLUME = -10");
+          returnReportToDraft("IDIR\\FIRST");
+        },
+        () -> millReportDecisionService.approveSubmission(SUBMISSION, 1, "IDIR\\SECOND"));
+
+    assertReportIsDraft();
+  }
+
+  /** An approval that waited for the line would deadlock, as the save goes on to wait for it. */
+  @Test
+  void aLineSaveThatReachesTheSubmissionAfterAnApprovalPutsTheReportBackToDraft() {
+    try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+      transactionTemplate.executeWithoutResult(
+          status -> {
+            setLumberLine(100, "VOLUME = -10");
+            assertThat(
+                    executor.submit(
+                        () ->
+                            millReportDecisionService.approveSubmission(
+                                SUBMISSION, 1, "IDIR\\SECOND")))
+                .succeedsWithin(5, TimeUnit.SECONDS);
+            assertThat(submission()).containsEntry("ISP_SUBMISSION_STATUS_CODE", "COM");
+            returnReportToDraft("IDIR\\FIRST");
+          });
+    }
+
+    assertReportIsDraft();
+  }
 }
