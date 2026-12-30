@@ -1,17 +1,14 @@
 import { Login } from '@carbon/icons-react'
 import { Button, InlineNotification } from '@carbon/react'
 import { useEffect, useState } from 'react'
+import PhotoPage from '@/components/common/PhotoPage/PhotoPage'
 import { clearLoginDestination, setLoginDestination } from '@/context/auth/login-destination'
 import { forgetSessionEnded, wasSessionEnded } from '@/context/auth/session-events'
 import type { LoginProvider } from '@/context/auth/types'
 import { useAuth } from '@/context/auth/useAuth'
-import { useTheme } from '@/context/theme/useTheme'
-import logo from '@/assets/BCID_H_rgb_pos.png'
-import reverseLogo from '@/assets/gov-bc-logo-horiz.png'
 
 const Landing = ({ loginDestination }: { loginDestination?: string }) => {
   const { isConfigured, login } = useAuth()
-  const { theme } = useTheme()
   const [errorMessage, setErrorMessage] = useState('')
   const [sessionEnded] = useState(wasSessionEnded)
 
@@ -31,15 +28,8 @@ const Landing = ({ loginDestination }: { loginDestination?: string }) => {
   }
 
   return (
-    <main className="isp-landing" id="main-content">
-      <img
-        className="isp-landing__logo"
-        src={theme === 'g100' ? reverseLogo : logo}
-        alt="Government of British Columbia"
-      />
-      <h1 className="isp-landing__title">ISP</h1>
-      <h2 className="isp-landing__subtitle">Interior Selling Price</h2>
-      <p className="isp-landing__description">
+    <PhotoPage title="ISP" subtitle="Interior Selling Price">
+      <p className="photo-page__description">
         Submit and review monthly mill sales summaries for lumber and wood chips.
       </p>
       {sessionEnded && (
@@ -59,7 +49,7 @@ const Landing = ({ loginDestination }: { loginDestination?: string }) => {
           onCloseButtonClick={() => setErrorMessage('')}
         />
       )}
-      <div className="isp-landing__actions">
+      <div className="photo-page__actions">
         <Button
           kind="primary"
           size="lg"
@@ -80,11 +70,11 @@ const Landing = ({ loginDestination }: { loginDestination?: string }) => {
         </Button>
       </div>
       {!isConfigured && (
-        <p className="isp-landing__help">
+        <p className="photo-page__description">
           ISP login is not configured for this environment. Contact the system administrator.
         </p>
       )}
-    </main>
+    </PhotoPage>
   )
 }
 

@@ -1,0 +1,45 @@
+.confirmation-modal {
+  .cds--modal-container {
+    border-radius: 0.5rem;
+  }
+
+  .cds--modal-content {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding-block-end: 1rem;
+    // Carbon fades the edge of scrolling content, which would cover an error message.
+    mask-image: none;
+  }
+}
+
+.confirmation-modal__description strong {
+  font-weight: 600;
+}
+
+.confirmation-modal__warning {
+  display: block;
+  margin-block-start: 1rem;
+}
+
+.confirmation-modal__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  margin-block-start: 1.5rem;
+}
+
+// Tablet and up: every confirmation has the same width. Phones keep Carbon's full-width sheet.
+@media (min-width: 42rem) {
+  .confirmation-modal .cds--modal-container {
+    inline-size: 30rem;
+  }
+}
+
+@media (max-width: 41.98rem) {
+  .confirmation-modal__actions .cds--btn {
+    flex: 1 1 100%;
+    max-inline-size: none;
+  }
+}

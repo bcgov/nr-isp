@@ -1,11 +1,13 @@
 package ca.bc.gov.nrs.isp.controller;
 
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -29,7 +31,11 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -40,6 +46,7 @@ import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequ
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /** Request and response handling for {@code /api/mills}; SecurityConfigurationTest covers roles. */
 @SpringBootTest
@@ -168,9 +175,10 @@ class MillControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"millName": "Renamed Mill", "clientNumber": "00012345",
-                     "clientLocnCode": "01", "effectiveDate": "2020-01-01",
-                     "expiryDate": "2030-06-30"}
+                    {"millName": "Renamed Mill", "ispSellPriceZoneCode": "01",
+                     "clientNumber": "00012345", "clientLocnCode": "01",
+                     "effectiveDate": "2020-01-01", "expiryDate": "2030-06-30",
+                     "comments": "Comment"}
                     """))
         .andExpect(status().isBadRequest())
         .andExpect(content().string("revisionCount: must not be null"));
@@ -189,9 +197,10 @@ class MillControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"millName": "Renamed Mill", "clientNumber": "00012345",
-                     "clientLocnCode": "01", "effectiveDate": "2020-01-01",
-                     "expiryDate": "2030-06-30", "revisionCount": 1}
+                    {"millName": "Renamed Mill", "ispSellPriceZoneCode": "01",
+                     "clientNumber": "00012345", "clientLocnCode": "01",
+                     "effectiveDate": "2020-01-01", "expiryDate": "2030-06-30",
+                     "comments": "Comment", "revisionCount": 1}
                     """))
         .andExpect(status().isConflict())
         .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN))
@@ -224,8 +233,9 @@ class MillControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"millNumber": 100, "millName": " ", "clientNumber": "123456789",
-                     "clientLocnCode": "01", "effectiveDate": "2020-01-01"}
+                    {"millNumber": 100, "millName": " ", "ispSellPriceZoneCode": "01",
+                     "clientNumber": "123456789", "clientLocnCode": "01",
+                     "effectiveDate": "2020-01-01", "comments": "Comment"}
                     """))
         .andExpect(status().isBadRequest())
         .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN))
@@ -233,6 +243,52 @@ class MillControllerTest {
             content()
                 .string("clientNumber: size must be between 0 and 8; millName: must not be blank"));
     verify(millService, never()).createMill(any(), anyString());
+  }
+
+  /** A field of a mill body, a value for it as JSON, and why the API refuses that value. */
+  static Stream<Arguments> refusedValues() {
+    return Stream.of(
+        arguments("comments", "null", "must not be blank"),
+        arguments("comments", "\"\"", "must not be blank"),
+        arguments("comments", "\"  \"", "must not be blank"),
+        arguments("comments", "\"" + "x".repeat(4001) + "\"", "size must be between 0 and 4000"),
+        arguments("ispSellPriceZoneCode", "null", "must not be blank"),
+        arguments("ispSellPriceZoneCode", "\"\"", "must not be blank"),
+        arguments("ispSellPriceZoneCode", "\"  \"", "must not be blank"),
+        arguments("ispSellPriceZoneCode", "\"001\"", "size must be between 0 and 2"));
+  }
+
+  @ParameterizedTest
+  @MethodSource("refusedValues")
+  void requiresCommentsAndAZoneToAddOrEditAMill(String field, String value, String reason)
+      throws Exception {
+    String newMill =
+        VALID_MILL.replaceFirst("\"" + field + "\": \"[^\"]*\"", "\"" + field + "\": " + value);
+    String edit = newMill.replace("\"millNumber\": 100", "\"revisionCount\": 3");
+
+    for (MockHttpServletRequestBuilder request :
+        List.of(
+            post("/api/mills").content(newMill),
+            post("/api/mills/100/versions").content(newMill),
+            put("/api/mills/1").content(edit))) {
+      mvc.perform(request.with(admin()).contentType(MediaType.APPLICATION_JSON))
+          .andExpect(status().isBadRequest())
+          .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN))
+          .andExpect(content().string(field + ": " + reason));
+    }
+    verifyNoInteractions(millService);
+  }
+
+  @Test
+  void acceptsCommentsUpToTheirColumnLength() throws Exception {
+    when(millService.createMill(any(), anyString())).thenReturn(MILL);
+
+    mvc.perform(
+            post("/api/mills")
+                .with(admin())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(VALID_MILL.replace("\"Comment\"", "\"" + "x".repeat(4000) + "\"")))
+        .andExpect(status().isCreated());
   }
 
   @Test

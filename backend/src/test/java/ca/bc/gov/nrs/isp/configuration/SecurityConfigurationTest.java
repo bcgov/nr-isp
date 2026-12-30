@@ -272,8 +272,9 @@ class SecurityConfigurationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"millNumber": 100, "millName": "Test Mill", "clientNumber": "00012345",
-                     "clientLocnCode": "01", "effectiveDate": "2020-01-01"}
+                    {"millNumber": 100, "millName": "Test Mill", "ispSellPriceZoneCode": "01",
+                     "clientNumber": "00012345", "clientLocnCode": "01",
+                     "effectiveDate": "2020-01-01", "comments": "Comment"}
                     """))
         .andExpect(status().isForbidden());
     mvc.perform(delete("/api/mills/1?revisionCount=1").with(adminWithLongUsername))
