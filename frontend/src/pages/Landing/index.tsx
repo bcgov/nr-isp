@@ -10,7 +10,7 @@ import { useAuth } from '@/context/auth/useAuth'
 const Landing = ({ loginDestination }: { loginDestination?: string }) => {
   const { isConfigured, login } = useAuth()
   const [errorMessage, setErrorMessage] = useState('')
-  const [sessionEnded] = useState(wasSessionEnded)
+  const [isSessionNoticeShown, setIsSessionNoticeShown] = useState(wasSessionEnded)
 
   // Shown once: a later visit to this page is not the end of a session.
   useEffect(() => forgetSessionEnded(), [])
@@ -28,16 +28,17 @@ const Landing = ({ loginDestination }: { loginDestination?: string }) => {
   }
 
   return (
-    <PhotoPage title="ISP" subtitle="Interior Selling Price">
+    <PhotoPage layout="landing" title="ISP" subtitle="Interior Selling Price">
       <p className="photo-page__description">
         Submit and review monthly mill sales summaries for lumber and wood chips.
       </p>
-      {sessionEnded && (
+      {isSessionNoticeShown && (
         <InlineNotification
           kind="warning"
           lowContrast
-          title="Your session has ended"
-          subtitle="Log in again to continue."
+          title="You've been logged out"
+          subtitle="Your session expired for security reasons and any unsaved changes were lost. Log in again to continue."
+          onCloseButtonClick={() => setIsSessionNoticeShown(false)}
         />
       )}
       {errorMessage && (

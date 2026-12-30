@@ -6,9 +6,11 @@ import { useTheme } from '@/context/theme/useTheme'
 import './PhotoPage.scss'
 
 type PhotoPageProps = {
+  /** The login page, or a page that only says something, such as that the account has no access. */
+  layout: 'landing' | 'notice'
   title: string
   subtitle?: string
-  /** Text, notifications and actions, spaced evenly below the title. */
+  /** Text, notifications and actions, shown below the title. */
   children: ReactNode
 }
 
@@ -16,10 +18,10 @@ type PhotoPageProps = {
  * The frame of every page shown outside the signed-in layout: the government logo, a title and its
  * content, beside a photo. The photo is decorative.
  */
-const PhotoPage = ({ title, subtitle, children }: PhotoPageProps) => {
+const PhotoPage = ({ layout, title, subtitle, children }: PhotoPageProps) => {
   const { theme } = useTheme()
   return (
-    <main className="photo-page" id="main-content">
+    <main className={`photo-page photo-page--${layout}`} id="main-content">
       <div className="photo-page__panel">
         <img
           className="photo-page__logo"

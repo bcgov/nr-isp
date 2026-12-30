@@ -27,7 +27,7 @@ const NotFound = ({ inLayout = false }: { inLayout?: boolean }) => {
     )
   }
   return (
-    <PhotoPage title="404" subtitle="Page not found">
+    <PhotoPage layout="notice" title="404" subtitle="Page not found">
       <p className="photo-page__description">The page you are looking for does not exist.</p>
       <div className="photo-page__actions">{backHome}</div>
     </PhotoPage>
