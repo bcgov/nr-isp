@@ -8,6 +8,7 @@
 );
 @use '@carbon/react';
 @use 'forms';
+@use 'brand';
 
 @font-face {
   font-family: 'BC Sans';
@@ -50,7 +51,7 @@
 @font-face {
   font-family: 'BC Sans';
   font-display: swap;
-  font-weight: light;
+  font-weight: 300;
   src:
     url('/fonts/2023_03_14_BCSans-Light_2g.woff2') format('woff2'),
     url('/fonts/2023_03_14_BCSans-Light_2g.woff') format('woff');
@@ -60,7 +61,7 @@
   font-family: 'BC Sans';
   font-display: swap;
   font-style: italic;
-  font-weight: light;
+  font-weight: 300;
   src:
     url('/fonts/2023_01_01_BCSans-LightItalic_2f.woff2') format('woff2'),
     url('/fonts/2023_01_01_BCSans-LightItalic_2f.woff') format('woff');
@@ -80,6 +81,7 @@ body {
 
   h1 {
     font-size: 2rem;
+    font-weight: 400;
     line-height: 1.25;
   }
 }
