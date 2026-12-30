@@ -1,4 +1,10 @@
 .isp-upload {
+  // White cards on a grey band in the light theme; in the dark theme too the cards are lighter.
+  --upload-band-background: var(--cds-layer-01);
+  --upload-card-background: var(--cds-background);
+
+  gap: 1.5rem;
+
   // Carbon limits a notification's width; here each one spans its panel.
   .cds--inline-notification {
     max-width: none;
@@ -10,7 +16,19 @@
 .isp-upload__card {
   border: 1px solid var(--cds-border-subtle-01);
   border-radius: 0.5rem;
-  background: var(--cds-layer-01);
+  background: var(--upload-card-background);
+}
+
+.isp-upload__band {
+  // Runs from the side navigation to the edge of the window.
+  margin-inline: calc(-1 * var(--isp-page-gutter));
+  padding: 1.5rem var(--isp-page-gutter) 2.5rem;
+  background: var(--upload-band-background);
+}
+
+.isp-upload__clear.cds--btn {
+  inline-size: min(15rem, 100%);
+  margin-block-start: 1rem;
 }
 
 .isp-upload__panel {
@@ -22,14 +40,13 @@
 
   h2 {
     font-size: 1rem;
-    font-weight: 600;
+    font-weight: 400;
   }
 
   > .isp-file-drop-zone,
   > .isp-upload__files,
   > .cds--inline-notification {
     width: 100%;
-    max-width: 52rem;
   }
 }
 
@@ -49,7 +66,7 @@
     gap: 0.5rem 1rem;
     min-height: 3rem;
     padding: 0.5rem 1rem;
-    background: var(--cds-background);
+    background: var(--upload-band-background);
   }
 
   .cds--inline-loading {
@@ -122,6 +139,13 @@
   color: var(--cds-text-error);
 }
 
+// Half the card on a wide screen, which keeps a file's name near its status.
+@media (min-width: 66rem) {
+  .isp-upload__panel > :is(.isp-file-drop-zone, .isp-upload__files, .cds--inline-notification) {
+    width: max(50%, 26rem);
+  }
+}
+
 // Carbon's amber and green are too light for text on a light background.
 .isp-upload__status--flag {
   color: #865500;
@@ -132,6 +156,11 @@
 }
 
 :root[data-carbon-theme='g100'] {
+  .isp-upload {
+    --upload-band-background: var(--cds-background);
+    --upload-card-background: var(--cds-layer-01);
+  }
+
   .isp-upload__status--flag {
     color: var(--cds-support-warning);
   }
@@ -146,7 +175,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 1rem;
-  margin-top: 1rem;
+  margin-top: 2rem;
 
   > .isp-upload__card {
     width: 100%;
@@ -182,10 +211,11 @@
 
 .isp-upload__card-header {
   padding: 1rem;
+  border-block-end: 1px solid var(--cds-border-subtle-01);
 
   h3 {
     font-size: 1rem;
-    font-weight: 600;
+    font-weight: 400;
   }
 
   p {
@@ -199,7 +229,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
   gap: 1rem;
-  padding: 0 1rem 1rem;
+  padding: 1rem;
 
   dt {
     margin-bottom: 0.25rem;
@@ -216,11 +246,6 @@
   .cds--data-table {
     min-width: 100%;
     table-layout: auto;
-  }
-
-  .cds--data-table th,
-  .cds--data-table td {
-    font-size: 0.875rem;
   }
 
   .cds--data-table td {
