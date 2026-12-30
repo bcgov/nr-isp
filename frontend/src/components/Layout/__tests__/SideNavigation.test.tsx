@@ -235,6 +235,19 @@ describe('SideNavigation', () => {
       expect(container.querySelector('.isp-side-navigation__backdrop')).not.toBeInTheDocument()
     })
 
+    it('closes when the focus moves on to the page behind it', async () => {
+      const user = userEvent.setup()
+      renderStaffLayout('/isp-inbox')
+      await user.click(openMenuButton())
+      act(() => group('Reports').focus())
+      expectOpen()
+
+      await user.tab()
+
+      expectClosed()
+      expect(screen.getByRole('link', { name: 'Elsewhere to Mills' })).toHaveFocus()
+    })
+
     it('closes when the header leads home', async () => {
       renderStaffLayout()
       await userEvent.click(openMenuButton())

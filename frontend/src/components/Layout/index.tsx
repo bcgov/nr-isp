@@ -20,7 +20,13 @@ const Layout = () => {
     <>
       <LayoutHeader navigationMenu={navigationMenu} />
       <SideNavigation entries={entries} menu={navigationMenu} />
-      <Content id={MAIN_CONTENT_ID} className="isp-content" tabIndex={-1}>
+      <Content
+        id={MAIN_CONTENT_ID}
+        className="isp-content"
+        tabIndex={-1}
+        // An open menu over the page hides what has the focus there, so it closes.
+        onFocus={navigationMenu.isOverPage ? navigationMenu.closeOnNarrowScreen : undefined}
+      >
         <PageErrorBoundary pathname={pathname}>
           <Outlet />
         </PageErrorBoundary>

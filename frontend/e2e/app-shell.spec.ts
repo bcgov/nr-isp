@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { chooseFromMenu } from './regression/menu'
 import { clientSubmitter, MockSso, staffApprover, type Persona } from './support/mock-sso'
+import { MockSubmissionLists } from './support/mock-submission-lists'
 import { expect, test } from './support/test'
 
 const PHONE = { width: 390, height: 844 }
@@ -233,6 +234,23 @@ test.describe('app shell', () => {
     ).toBeInViewport()
     await expectBeside(page, CLOSED_MENU_WIDTH)
     await expect(page.getByRole('main')).toBeFocused()
+  })
+
+  test('on a phone, tabbing past the open menu closes it and reaches the page', async ({
+    page,
+  }) => {
+    await page.setViewportSize(PHONE)
+    await MockSubmissionLists.install(page)
+    await logInAs(page, staffApprover, '/isp-search')
+    await expect(page.getByRole('heading', { level: 1, name: 'ISP Search' })).toBeVisible()
+    await page.getByRole('button', { name: 'Open menu' }).click()
+
+    await sideNavigation(page).getByRole('button', { name: 'Reports' }).focus()
+    await expect.poll(async () => (await boxOf(sideNavigation(page))).width).toBe(OPEN_MENU_WIDTH)
+    await page.keyboard.press('Tab')
+
+    await expect(page.getByRole('main').locator(':focus')).toBeInViewport()
+    await expectBeside(page, CLOSED_MENU_WIDTH)
   })
 
   test('on a phone the menu works from further down a page, which opens the next at its top', async ({
