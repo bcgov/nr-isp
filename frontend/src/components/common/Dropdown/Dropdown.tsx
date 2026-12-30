@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useRef } from 'react'
 import { Dropdown as CarbonDropdown } from '@carbon/react'
 import { useMenuWidth } from '@/hooks/useMenuWidth'
 
@@ -12,6 +12,8 @@ interface DropdownProps<T> {
   itemToString: (item: T | null) => string
   selectedItem?: T | null
   onChange: (event: { selectedItem: T | null }) => void
+  /** Tells assistive technology that the field is required. The label needs its own visible mark. */
+  isRequired?: boolean
   invalidText?: string
   invalid?: boolean
   disabled?: boolean
@@ -39,6 +41,7 @@ function Dropdown<T>({
   itemToString,
   selectedItem,
   onChange,
+  isRequired = false,
   invalidText,
   invalid,
   disabled = false,
@@ -53,6 +56,13 @@ function Dropdown<T>({
   const wrapperId = `dropdown-wrapper-${id}`
   const wrapperRef = useMenuWidth()
   const isInvalid = invalid !== undefined ? invalid : !!invalidText
+  const fieldRef = useRef<HTMLButtonElement>(null)
+
+  // Carbon gives its button neither attribute and has no prop for them.
+  useEffect(() => {
+    fieldRef.current?.setAttribute('aria-required', String(isRequired))
+    fieldRef.current?.setAttribute('aria-invalid', String(isInvalid))
+  }, [isInvalid, isRequired])
 
   useEffect(() => {
     const wrapper = wrapperRef.current
@@ -108,6 +118,7 @@ function Dropdown<T>({
         className={expandOnFocus ? 'dropdown--expand-on-focus' : undefined}
       >
         <CarbonDropdown
+          ref={fieldRef}
           id={id}
           titleText={titleText}
           hideLabel={hideLabel}

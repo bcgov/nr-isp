@@ -3,6 +3,7 @@ package ca.bc.gov.nrs.isp.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -42,6 +43,7 @@ import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequ
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -80,6 +82,10 @@ class MillsEndToEndTest {
     jdbcTemplate.update("DELETE FROM THE.MILL_AUDIT");
     jdbcTemplate.update("DELETE FROM THE.MILL");
     jdbcTemplate.update("DELETE FROM CLIENT_LOCATION");
+    jdbcTemplate.update("DELETE FROM ISP_SELL_PRICE_ZONE_CODE");
+    jdbcTemplate.update(
+        "INSERT INTO ISP_SELL_PRICE_ZONE_CODE VALUES ('01', 'Zone', DATE '2000-01-01', "
+            + "DATE '9999-12-31', DATE '2000-01-01')");
     jdbcTemplate.update("INSERT INTO CLIENT_LOCATION VALUES ('00012345', '01')");
     jdbcTemplate.update("INSERT INTO CLIENT_LOCATION VALUES ('00067890', '02')");
   }
@@ -92,8 +98,9 @@ class MillsEndToEndTest {
 
   private static String newMillNumbered(long millNumber) {
     return """
-        {"millNumber": %d, "millName": "Mill", "clientNumber": "00012345",
-         "clientLocnCode": "01", "effectiveDate": "2025-01-01", "comments": "Ported"}
+        {"millNumber": %d, "millName": "Mill", "ispSellPriceZoneCode": "01",
+         "clientNumber": "00012345", "clientLocnCode": "01",
+         "effectiveDate": "2025-01-01", "comments": "Ported"}
         """
         .formatted(millNumber);
   }
@@ -101,16 +108,17 @@ class MillsEndToEndTest {
   private static String newMill(
       String millName, String clientNumber, String clientLocnCode, String effectiveDate) {
     return """
-        {"millNumber": %d, "millName": "%s", "clientNumber": "%s", "clientLocnCode": "%s",
-         "effectiveDate": "%s", "comments": "Ported"}
+        {"millNumber": %d, "millName": "%s", "ispSellPriceZoneCode": "01",
+         "clientNumber": "%s", "clientLocnCode": "%s", "effectiveDate": "%s", "comments": "Ported"}
         """
         .formatted(MILL_NUMBER, millName, clientNumber, clientLocnCode, effectiveDate);
   }
 
   private static String edit(Map<String, Object> mill, String millName, String expiryDate) {
     return """
-        {"millName": "%s", "clientNumber": "%s", "clientLocnCode": "%s",
-         "effectiveDate": "%s", "expiryDate": "%s", "comments": "Edited", "revisionCount": %s}
+        {"millName": "%s", "ispSellPriceZoneCode": "01", "clientNumber": "%s",
+         "clientLocnCode": "%s", "effectiveDate": "%s", "expiryDate": "%s",
+         "comments": "Edited", "revisionCount": %s}
         """
         .formatted(
             millName,
@@ -191,6 +199,36 @@ class MillsEndToEndTest {
   }
 
   @Test
+  void listsAMillRecordedWithoutCommentsOrAZoneAndAsksForThemWhenItIsEdited() throws Exception {
+    Object millId =
+        body(createMill(newMill("Old Mill", "00012345", "01", "2020-01-01"))).get("millId");
+    jdbcTemplate.update(
+        "UPDATE THE.MILL SET COMMENTS = NULL, ISP_SELL_PRICE_ZONE_CODE = NULL WHERE MILL_ID = ?",
+        millId);
+
+    MvcResult listed =
+        mvc.perform(get("/api/mills").with(admin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].comments").value(nullValue()))
+            .andExpect(jsonPath("$[0].ispSellPriceZoneCode").value(nullValue()))
+            .andReturn();
+    Map<String, Object> mill = JsonPath.read(listed.getResponse().getContentAsString(), "$[0]");
+    String complete = edit(mill, "Old Mill Renamed", "9999-12-31");
+
+    updateMill(millId, complete.replace("\"Edited\"", "null"))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string("comments: must not be blank"));
+    updateMill(millId, complete.replace("\"01\", \"clientNumber\"", "null, \"clientNumber\""))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string("ispSellPriceZoneCode: must not be blank"));
+    updateMill(millId, complete)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.millName").value("Old Mill Renamed"))
+        .andExpect(jsonPath("$.comments").value("Edited"))
+        .andExpect(jsonPath("$.ispSellPriceZoneCode").value("01"));
+  }
+
+  @Test
   void keepsEachOwnerOfOneMillNumberOnItsOwnVersion() throws Exception {
     Map<String, Object> first =
         body(
@@ -230,6 +268,63 @@ class MillsEndToEndTest {
   }
 
   @Test
+  void refusesTheNameOfAnotherMillNumberOnCreate() throws Exception {
+    insertMill(7, 1);
+
+    createMill(newMill("  another MILL ", "00012345", "01", "2025-01-01"))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string("A record with this mill name already exists."));
+    mvc.perform(get("/api/mills").with(admin())).andExpect(jsonPath("$.length()").value(1));
+  }
+
+  @Test
+  void refusesTheNameOfAnotherMillNumberOnEditAndOnNewVersions() throws Exception {
+    insertMill(7, 1);
+    Map<String, Object> first =
+        body(createMill(newMill("First Mill", "00012345", "01", "2020-01-01")));
+    Object millId = first.get("millId");
+
+    updateMill(millId, edit(first, "ANOTHER MILL", "2024-12-31"))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string("A record with this mill name already exists."));
+    updateMill(millId, edit(first, "First Mill", "2024-12-31")).andExpect(status().isOk());
+    addVersion(newMill("Another Mill", "00067890", "02", "2025-01-01"))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string("A record with this mill name already exists."));
+    addVersion(newMill("First Mill", "00067890", "02", "2025-01-01"))
+        .andExpect(status().isCreated());
+  }
+
+  @Test
+  void savesMillNamesWithoutSurroundingWhitespaceSoThatNoOtherMillCanRepeatThem() throws Exception {
+    Map<String, Object> first =
+        body(
+            createMill(newMill("\\tAlder Mill\\t", "00012345", "01", "2020-01-01"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.millName").value("Alder Mill")));
+
+    createMill(newMillNumbered(1).replace("\"Mill\"", "\"Alder Mill\""))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string("A record with this mill name already exists."));
+
+    updateMill(first.get("millId"), edit(first, "\\tBirch Mill ", "9999-12-31"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.millName").value("Birch Mill"));
+  }
+
+  @Test
+  void allowsAnUnrelatedEditWhenAnOldMillAlreadySharesItsName() throws Exception {
+    insertMill(7, 1);
+    insertMill(8, 2);
+    MvcResult mills = mvc.perform(get("/api/mills").with(admin())).andReturn();
+    Map<String, Object> existing = JsonPath.read(mills.getResponse().getContentAsString(), "$[0]");
+
+    updateMill(existing.get("millId"), edit(existing, "Another Mill", "9999-12-31"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.comments").value("Edited"));
+  }
+
+  @Test
   void refusesVersionsOfOneMillNumberThatShareADay() throws Exception {
     Map<String, Object> first =
         body(
@@ -254,7 +349,7 @@ class MillsEndToEndTest {
 
   private static NewMill version(LocalDate effectiveDate, LocalDate expiryDate) {
     return new NewMill(
-        MILL_NUMBER, "Mill", null, "00012345", "01", effectiveDate, expiryDate, "Concurrent");
+        MILL_NUMBER, "Mill", "01", "00012345", "01", effectiveDate, expiryDate, "Concurrent");
   }
 
   /**
@@ -410,8 +505,9 @@ class MillsEndToEndTest {
 
     createMill(
             """
-            {"millNumber": 4300, "millName": "Other Mill", "clientNumber": "00012345",
-             "clientLocnCode": "01", "effectiveDate": "2020-01-01", "comments": "Ported"}
+            {"millNumber": 4300, "millName": "Other Mill", "ispSellPriceZoneCode": "01",
+             "clientNumber": "00012345", "clientLocnCode": "01",
+             "effectiveDate": "2020-01-01", "comments": "Ported"}
             """)
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.entryUserid").value("IDIR\\JSMITH"))
@@ -425,9 +521,9 @@ class MillsEndToEndTest {
     updateMill(
             7,
             """
-            {"millName": "First Owner Renamed", "clientNumber": "00012345",
-             "clientLocnCode": "01", "effectiveDate": "2020-01-01",
-             "expiryDate": "2024-12-31", "revisionCount": 1}
+            {"millName": "First Owner Renamed", "ispSellPriceZoneCode": "01",
+             "clientNumber": "00012345", "clientLocnCode": "01", "effectiveDate": "2020-01-01",
+             "expiryDate": "2024-12-31", "comments": "Renamed", "revisionCount": 1}
             """)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.entryUserid").value("SYSTEM"))

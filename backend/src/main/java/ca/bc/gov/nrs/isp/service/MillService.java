@@ -144,6 +144,10 @@ public class MillService {
     }
 
     requireEffectiveNotAfterExpiry(update.effectiveDate(), update.expiryDate());
+    // Allow an unrelated edit to an existing shared name.
+    if (!current.millName().strip().equalsIgnoreCase(update.millName())) {
+      requireAvailableMillName(current.millNumber(), update.millName());
+    }
     // Validate the client location only when it changes, so an unrelated edit still saves after
     // the existing CLIENT_LOCATION row is deactivated.
     if (!Objects.equals(current.clientNumber(), update.clientNumber())
@@ -282,6 +286,7 @@ public class MillService {
   private Mill insertVersion(NewMill newMill, List<Mill> existingVersions, String auditUserId) {
     LocalDate expiryDate = newMill.expiryDate() != null ? newMill.expiryDate() : OPEN_EXPIRY_DATE;
     requireEffectiveNotAfterExpiry(newMill.effectiveDate(), expiryDate);
+    requireAvailableMillName(newMill.millNumber(), newMill.millName());
     requireKnownClientLocation(newMill.clientNumber(), newMill.clientLocnCode());
     refuseOverlap(newMill.effectiveDate(), expiryDate, existingVersions);
 
@@ -304,6 +309,12 @@ public class MillService {
             null));
     log.info("Created mill {} (ID {})", newMill.millNumber(), millId);
     return millRepository.findById(millId).orElseThrow();
+  }
+
+  private void requireAvailableMillName(long millNumber, String millName) {
+    if (millRepository.isNameUsedByAnotherMillNumber(millNumber, millName)) {
+      throw new ValidationConstraintViolationException("A record with this mill name already exists.");
+    }
   }
 
   private static void requireEffectiveNotAfterExpiry(
