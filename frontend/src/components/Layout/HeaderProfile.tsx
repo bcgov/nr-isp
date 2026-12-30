@@ -1,8 +1,7 @@
 import { Close, Logout, UserAvatar } from '@carbon/icons-react'
-import { Button, HeaderGlobalAction, HeaderPanel, IconButton, Toggle } from '@carbon/react'
+import { HeaderGlobalAction, HeaderPanel, IconButton } from '@carbon/react'
 import { useEffect, useRef, useState, type FocusEvent } from 'react'
 import { useAuth } from '@/context/auth/useAuth'
-import { useTheme } from '@/context/theme/useTheme'
 import type { IspRole, SessionUser } from '@/interfaces/SessionUser'
 
 const PANEL_ID = 'profile-panel'
@@ -18,7 +17,7 @@ const describeRole = ({ roles }: SessionUser) =>
   roles.length > 0 ? roles.map((role) => STAFF_ROLE_LABELS[role]).join(', ') : 'Submitter'
 
 const describeSignIn = ({ identityProvider, username }: SessionUser) =>
-  `Logged in with ${identityProvider === 'bceidbusiness' ? 'Business BCeID' : 'IDIR'} as ${username}`
+  `${identityProvider === 'bceidbusiness' ? 'BCeID' : 'IDIR'}: ${username}`
 
 const initialsOf = (name: string) =>
   name
@@ -30,7 +29,6 @@ const initialsOf = (name: string) =>
 /** The header's profile button and the panel it opens. */
 const HeaderProfile = () => {
   const { user, logout } = useAuth()
-  const { theme, toggleTheme } = useTheme()
   const [isOpen, setIsOpen] = useState(false)
   const profileButtonRef = useRef<HTMLButtonElement>(null)
 
@@ -80,7 +78,7 @@ const HeaderProfile = () => {
               <div className="isp-profile__title">
                 <h2 id={PANEL_TITLE_ID}>My profile</h2>
                 <IconButton kind="ghost" label="Close profile" align="left" onClick={close}>
-                  <Close size={20} />
+                  <Close size={24} />
                 </IconButton>
               </div>
               <div className="isp-profile__identity">
@@ -94,25 +92,10 @@ const HeaderProfile = () => {
                   {user.email && <p>{user.email}</p>}
                 </div>
               </div>
-              <div className="isp-profile__theme">
-                <Toggle
-                  id="dark-theme"
-                  size="sm"
-                  labelText="Dark theme"
-                  labelA="Off"
-                  labelB="On"
-                  toggled={theme === 'g100'}
-                  onToggle={toggleTheme}
-                />
-              </div>
-              <Button
-                kind="ghost"
-                className="isp-profile__log-out"
-                renderIcon={Logout}
-                onClick={() => void logout()}
-              >
+              <button type="button" className="isp-profile__log-out" onClick={() => void logout()}>
+                <Logout />
                 Log out
-              </Button>
+              </button>
             </section>
           </HeaderPanel>
         </>

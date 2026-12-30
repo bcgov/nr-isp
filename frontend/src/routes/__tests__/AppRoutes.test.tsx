@@ -100,7 +100,7 @@ describe('AppRoutes', () => {
     expect(screen.getByText('00067890')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Inbox' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Mill names' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'My profile' })).toBeInTheDocument()
 
     const main = screen.getByRole('main')
     await userEvent.click(within(main).getByRole('link', { name: 'Upload mill reports' }))
@@ -160,6 +160,7 @@ describe('AppRoutes', () => {
     expect(screen.getByText('Approver')).toBeInTheDocument()
     expect(await screen.findByText('Available')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Inbox' })).toHaveAttribute('href', '/isp-inbox')
+    await userEvent.click(screen.getByRole('button', { name: 'Reports' }))
     expect(screen.getByRole('link', { name: 'R13 - Ad hoc' })).toHaveAttribute(
       'href',
       '/r13-report',

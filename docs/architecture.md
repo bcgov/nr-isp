@@ -210,9 +210,10 @@ Controllers and DTOs are written by hand rather than generated from an OpenAPI s
 shorter than generated models, need no build-time generation step, and match nr-lexis. Publishing
 a spec from the code (springdoc) can follow if a consumer needs one.
 
-The frontend uses plain Carbon, as nr-lexis does, without the `@bcgov-nr/nr-theme` package. Styles
-use Carbon tokens (`var(--cds-...)`) instead of fixed colours, so the white and g100 themes both work
-without per-theme rules.
+The frontend uses plain Carbon, as nr-lexis does, without the `@bcgov-nr/nr-theme` package.
+`src/scss/_brand.scss` sets the BC Government blues that nr-csp and nr-lexis share as Carbon token
+values for the white and g100 themes. Other styles use those tokens (`var(--cds-...)`) instead of
+fixed colours, so both themes work with few per-theme rules.
 
 ## Deployment and operations
 

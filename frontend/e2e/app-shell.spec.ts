@@ -1,5 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
+import { chooseFromMenu } from './regression/menu'
 import { clientSubmitter, MockSso, staffApprover, type Persona } from './support/mock-sso'
+import { MockSubmissionLists } from './support/mock-submission-lists'
 import { expect, test } from './support/test'
 
 const PHONE = { width: 390, height: 844 }
@@ -17,6 +19,7 @@ const logInAs = async (page: Page, persona: Persona, path?: string) => {
 }
 
 const sideNavigation = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' })
+const themeSwitch = (page: Page) => page.getByRole('switch', { name: 'Dark theme' })
 const profileButton = (page: Page) => page.getByRole('button', { name: 'My profile' })
 const profilePanel = (page: Page) => page.getByRole('region', { name: 'My profile' })
 
@@ -26,10 +29,13 @@ const boxOf = async (locator: Locator) => {
   return box
 }
 
-const expectBeside = async (page: Page) => {
-  const navigation = await boxOf(sideNavigation(page))
-  const content = await boxOf(page.getByRole('main'))
-  expect(content.x).toBeGreaterThanOrEqual(navigation.x + navigation.width)
+const OPEN_MENU_WIDTH = 256
+const CLOSED_MENU_WIDTH = 48
+
+/** The menu has this width once it has finished opening or closing, and the page starts beside it. */
+const expectBeside = async (page: Page, menuWidth: number) => {
+  await expect.poll(async () => (await boxOf(sideNavigation(page))).width).toBe(menuWidth)
+  await expect.poll(async () => (await boxOf(page.getByRole('main'))).x).toBe(menuWidth)
 }
 
 /** WCAG contrast between an element's text and the header behind it. */
@@ -60,7 +66,7 @@ test.describe('app shell', () => {
     const panel = profilePanel(page)
     await expect(panel.getByText('Smith, Jane')).toBeVisible()
     await expect(panel.getByText('Role: Approver')).toBeVisible()
-    await expect(panel.getByText('Logged in with IDIR as JSMITH')).toBeVisible()
+    await expect(panel.getByText('IDIR: JSMITH')).toBeVisible()
   })
 
   test('logging out from the profile panel ends the session at SSO and in other tabs', async ({
@@ -100,7 +106,7 @@ test.describe('app shell', () => {
       const panel = profilePanel(page)
       await expect(panel.getByText('Clerk, One')).toBeVisible()
       await expect(panel.getByText('Role: Submitter')).toBeVisible()
-      await expect(panel.getByText('Logged in with Business BCeID as CLERK1')).toBeVisible()
+      await expect(panel.getByText('BCeID: CLERK1')).toBeVisible()
       await panel.getByRole('button', { name: 'Close profile' }).click()
       await expect(panel).toHaveCount(0)
     }
@@ -115,7 +121,6 @@ test.describe('app shell', () => {
 
     for (const control of [
       panel.getByRole('button', { name: 'Close profile' }),
-      panel.getByRole('switch', { name: 'Dark theme' }),
       panel.getByRole('button', { name: 'Log out' }),
     ]) {
       await page.keyboard.press('Tab')
@@ -135,37 +140,71 @@ test.describe('app shell', () => {
 
   test('the theme switch changes the theme, and the next visit keeps it', async ({ page }) => {
     await logInAs(page, staffApprover)
-    const userName = page.getByRole('banner').getByText('Smith, Jane')
-    expect(await contrastWithHeader(userName)).toBeGreaterThan(4.5)
+    const systemName = page.getByRole('banner').getByText('Interior Selling Price Application')
+    expect(await contrastWithHeader(systemName)).toBeGreaterThan(4.5)
+    await expect(themeSwitch(page)).not.toBeChecked()
 
-    await profileButton(page).click()
-    await profilePanel(page).getByText('Dark theme').click()
+    await themeSwitch(page).click()
     await expect(page.locator('html')).toHaveAttribute('data-carbon-theme', 'g100')
 
     await page.reload()
     await expect(page.locator('html')).toHaveAttribute('data-carbon-theme', 'g100')
-    expect(await contrastWithHeader(userName)).toBeGreaterThan(4.5)
+    await expect(themeSwitch(page)).toBeChecked()
+    expect(await contrastWithHeader(systemName)).toBeGreaterThan(4.5)
 
-    await profileButton(page).click()
-    await expect(profilePanel(page).getByRole('switch', { name: 'Dark theme' })).toBeChecked()
-    await profilePanel(page).getByText('Dark theme').click()
+    await themeSwitch(page).click()
     await expect(page.locator('html')).toHaveAttribute('data-carbon-theme', 'white')
   })
 
-  test('on a wide screen the menu sits beside the page and stays closed once closed', async ({
-    page,
-  }) => {
+  test('the keyboard focus shows on the theme switch', async ({ page }) => {
     await logInAs(page, staffApprover)
-    await expect(sideNavigation(page)).toBeVisible()
-    await expectBeside(page)
+    await page.getByRole('link', { name: /Interior Selling Price Application/ }).focus()
+    await page.keyboard.press('Tab')
+    await expect(themeSwitch(page)).toBeFocused()
+
+    // The switch is nearly as white as its focus ring, which shows only on the blue around it.
+    const ringOffset = await themeSwitch(page).evaluate((element) =>
+      parseFloat(getComputedStyle(element).outlineOffset),
+    )
+    expect(ringOffset).toBeGreaterThan(0)
+  })
+
+  test('on a wide screen the menu closes to a rail of icons and stays closed', async ({ page }) => {
+    await logInAs(page, staffApprover)
+    await expectBeside(page, OPEN_MENU_WIDTH)
 
     await page.getByRole('button', { name: 'Close menu' }).click()
-    await expect(sideNavigation(page)).toHaveCount(0)
-    expect((await boxOf(page.getByRole('main'))).x).toBe(0)
+    await expectBeside(page, CLOSED_MENU_WIDTH)
 
     await page.reload()
     await expect(page.getByRole('button', { name: 'Open menu' })).toBeVisible()
-    await expect(sideNavigation(page)).toHaveCount(0)
+    await expectBeside(page, CLOSED_MENU_WIDTH)
+
+    const inbox = sideNavigation(page).getByRole('link', { name: 'Inbox' })
+    await inbox.hover()
+    await expect(page.getByRole('tooltip', { name: 'Inbox' })).toBeInViewport({ ratio: 1 })
+    await inbox.click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Inbox' })).toBeVisible()
+    await expectBeside(page, CLOSED_MENU_WIDTH)
+  })
+
+  test('a group in the rail opens the menu to show its pages', async ({ page }) => {
+    await logInAs(page, staffApprover, '/r13-report')
+    await page.getByRole('button', { name: 'Close menu' }).click()
+    const reports = sideNavigation(page).getByRole('button', { name: 'Reports' })
+    await expect(reports).toHaveAttribute('aria-current', 'true')
+    await expect(sideNavigation(page).getByRole('link', { name: 'R13 - Ad hoc' })).toBeHidden()
+
+    await reports.focus()
+    await expect(reports).toHaveAccessibleDescription('Reports: R13 - Ad hoc')
+
+    await reports.click()
+
+    await expectBeside(page, OPEN_MENU_WIDTH)
+    await expect(sideNavigation(page).getByRole('link', { name: 'R13 - Ad hoc' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
   })
 
   test('the keyboard reaches the whole header before the menu and the page', async ({ page }) => {
@@ -174,7 +213,7 @@ test.describe('app shell', () => {
 
     for (const control of [
       page.getByRole('link', { name: /Interior Selling Price Application/ }),
-      page.getByRole('button', { name: 'Log out' }),
+      themeSwitch(page),
       profileButton(page),
       sideNavigation(page).getByRole('link', { name: 'Search' }),
     ]) {
@@ -183,30 +222,57 @@ test.describe('app shell', () => {
     }
   })
 
-  test('on a phone the menu starts closed and opens above the page', async ({ page }) => {
+  test('on a phone the menu starts as a rail and opens over the page', async ({ page }) => {
     await page.setViewportSize(PHONE)
     await logInAs(page, staffApprover, '/r13-report')
     await expect(page.getByRole('heading', { level: 1, name: 'R13 - Ad hoc' })).toBeVisible()
-    await expect(sideNavigation(page)).toHaveCount(0)
+    await expectBeside(page, CLOSED_MENU_WIDTH)
 
     await page.getByRole('button', { name: 'Open menu' }).click()
-    const navigation = await boxOf(sideNavigation(page))
-    const content = await boxOf(page.getByRole('main'))
-    expect(content.y).toBeGreaterThanOrEqual(navigation.y + navigation.height)
+    await expect.poll(async () => (await boxOf(sideNavigation(page))).width).toBe(OPEN_MENU_WIDTH)
+    // The page keeps its place under the menu.
+    expect((await boxOf(page.getByRole('main'))).x).toBe(CLOSED_MENU_WIDTH)
     const pageWidth = await page.evaluate(() => document.documentElement.scrollWidth)
     expect(pageWidth).toBe(PHONE.width)
 
+    // A click beside the open menu closes it rather than using the page.
+    await page.mouse.click(PHONE.width - 20, 400)
+    await expectBeside(page, CLOSED_MENU_WIDTH)
+
+    await page.getByRole('button', { name: 'Open menu' }).click()
     // A page that requests nothing, so no message of its own takes the focus.
-    await sideNavigation(page).getByRole('link', { name: 'Sales summary', exact: true }).click()
-    await expect(page.getByRole('heading', { level: 1, name: 'Sales summary' })).toBeInViewport()
-    await expect(sideNavigation(page)).toHaveCount(0)
+    await chooseFromMenu(sideNavigation(page), 'R10 - Mill table audit')
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'R10 - Mill table audit' }),
+    ).toBeInViewport()
+    await expectBeside(page, CLOSED_MENU_WIDTH)
     await expect(page.getByRole('main')).toBeFocused()
   })
 
-  test('on a phone the menu opens in view from further down a page', async ({ page }) => {
+  test('on a phone, tabbing past the open menu closes it and reaches the page', async ({
+    page,
+  }) => {
+    await page.setViewportSize(PHONE)
+    await MockSubmissionLists.install(page)
+    await logInAs(page, staffApprover, '/isp-search')
+    await expect(page.getByRole('heading', { level: 1, name: 'ISP Search' })).toBeVisible()
+    await page.getByRole('button', { name: 'Open menu' }).click()
+
+    await sideNavigation(page).getByRole('button', { name: 'Reports' }).focus()
+    await expect.poll(async () => (await boxOf(sideNavigation(page))).width).toBe(OPEN_MENU_WIDTH)
+    await page.keyboard.press('Tab')
+
+    await expect(page.getByRole('main').locator(':focus')).toBeInViewport()
+    await expectBeside(page, CLOSED_MENU_WIDTH)
+  })
+
+  test('on a phone the menu works from further down a page, which opens the next at its top', async ({
+    page,
+  }) => {
     await page.setViewportSize(PHONE)
     await logInAs(page, staffApprover)
     await page.getByRole('main').evaluate((content) => (content.style.minHeight = '3000px'))
+    await page.mouse.move(200, 400)
     await page.mouse.wheel(0, 1500)
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1000)
 
@@ -215,24 +281,20 @@ test.describe('app shell', () => {
 
     await sideNavigation(page).getByRole('link', { name: 'Search' }).focus()
     await page.keyboard.press('Escape')
-    await expect(sideNavigation(page)).toHaveCount(0)
+    await expectBeside(page, CLOSED_MENU_WIDTH)
     await expect(page.getByRole('button', { name: 'Open menu' })).toBeFocused()
+
+    await sideNavigation(page).getByRole('link', { name: 'Sales summary' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Sales summary' })).toBeInViewport()
   })
 
-  test('on a tablet the menu starts closed and opens beside the page', async ({ page }) => {
+  test('on a tablet the menu opens and closes beside the page', async ({ page }) => {
     await page.setViewportSize(TABLET)
     await logInAs(page, staffApprover)
-    await expect(sideNavigation(page)).toHaveCount(0)
-    await page.getByRole('main').evaluate((content) => (content.style.minHeight = '3000px'))
-    await page.mouse.wheel(0, 500)
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(500)
+    await expectBeside(page, OPEN_MENU_WIDTH)
 
-    await page.getByRole('button', { name: 'Open menu' }).click()
-
-    await expect(sideNavigation(page).getByRole('link', { name: 'Search' })).toBeInViewport()
-    await expectBeside(page)
-    // The page keeps its place, because the menu did not move it.
-    expect(await page.evaluate(() => window.scrollY)).toBe(500)
+    await page.getByRole('button', { name: 'Close menu' }).click()
+    await expectBeside(page, CLOSED_MENU_WIDTH)
   })
 
   test('the browser tab is named after the page', async ({ page }) => {

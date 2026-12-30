@@ -38,20 +38,30 @@ describe('Landing', () => {
     expect(screen.getByText(/not configured for this environment/)).toBeInTheDocument()
   })
 
-  it('says once that the session ended', () => {
+  it('says once that the session expired', () => {
     rememberSessionEnded()
     const { unmount } = renderWithProviders(<Landing />)
 
-    expect(screen.getByText('Your session has ended')).toBeInTheDocument()
+    expect(screen.getByText("You've been logged out")).toBeInTheDocument()
+    expect(screen.getByText(/any unsaved changes were lost/)).toBeInTheDocument()
     expect(wasSessionEnded()).toBe(false)
 
     unmount()
     renderWithProviders(<Landing />)
-    expect(screen.queryByText('Your session has ended')).not.toBeInTheDocument()
+    expect(screen.queryByText("You've been logged out")).not.toBeInTheDocument()
+  })
+
+  it('lets the user close the message about the expired session', async () => {
+    rememberSessionEnded()
+    renderWithProviders(<Landing />)
+
+    await userEvent.click(screen.getByRole('button', { name: 'close notification' }))
+
+    expect(screen.queryByText("You've been logged out")).not.toBeInTheDocument()
   })
 
   it('says nothing about the session after a deliberate logout', () => {
     renderWithProviders(<Landing />)
-    expect(screen.queryByText('Your session has ended')).not.toBeInTheDocument()
+    expect(screen.queryByText("You've been logged out")).not.toBeInTheDocument()
   })
 })

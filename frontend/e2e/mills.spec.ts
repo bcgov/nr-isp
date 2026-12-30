@@ -18,6 +18,11 @@ const openMills = async (page: Page): Promise<MockMillsApi> => {
   return api
 }
 
+const logOut = async (page: Page) => {
+  await page.getByRole('button', { name: 'My profile' }).click()
+  await page.getByRole('button', { name: 'Log out' }).click()
+}
+
 const millRow = (page: Page, text: string) => page.getByRole('row').filter({ hasText: text })
 
 const panel = (page: Page) => page.getByRole('complementary')
@@ -140,6 +145,30 @@ test.describe('Mills maintenance with a mocked API', () => {
         },
       },
     ])
+  })
+
+  test('shows the whole editor beside the open menu on a small screen', async ({ page }) => {
+    await openMills(page)
+    const sideNavigation = page.getByRole('navigation', { name: 'Side navigation' })
+    const editorOverlap = async () => {
+      const [menuBox, editorBox] = [
+        await sideNavigation.boundingBox(),
+        await panel(page).boundingBox(),
+      ]
+      return menuBox!.x + menuBox!.width - editorBox!.x
+    }
+
+    await page.setViewportSize({ width: 672, height: 900 })
+    await addMillButton(page).click()
+    await expect(page.getByRole('button', { name: 'Close menu' })).toBeVisible()
+    await expect.poll(editorOverlap).toBe(0)
+
+    // Below 672px the menu starts closed, and the user can open it beside the editor.
+    await page.setViewportSize({ width: 600, height: 900 })
+    await expect.poll(editorOverlap).toBeLessThanOrEqual(0)
+    await page.getByRole('button', { name: 'Open menu' }).click()
+    await expect.poll(async () => (await sideNavigation.boundingBox())?.width).toBe(256)
+    expect(await editorOverlap()).toBe(0)
   })
 
   test('makes the user choose a zone for a mill recorded without one', async ({ page }) => {
@@ -396,7 +425,7 @@ test.describe('Mills maintenance with a mocked API', () => {
     await MockSso.install(otherTab, staffAdministrator)
     await otherTab.goto('/')
     await otherTab.getByRole('button', { name: 'Log in with IDIR', exact: true }).click()
-    await expect(otherTab.getByRole('button', { name: 'Log out' })).toBeVisible()
+    await expect(otherTab.getByRole('button', { name: 'My profile' })).toBeVisible()
     await openMills(page)
     await page.getByRole('button', { name: /^Edit mill 101,/ }).click()
     await field(page, 'Mill name').fill('Unsaved name')
@@ -406,7 +435,7 @@ test.describe('Mills maintenance with a mocked API', () => {
       void dialog.dismiss()
     })
 
-    await otherTab.getByRole('button', { name: 'Log out' }).click()
+    await logOut(otherTab)
 
     for (const tab of [otherTab, page]) {
       await expect(tab.getByRole('button', { name: 'Log in with IDIR', exact: true })).toBeVisible()
@@ -426,7 +455,7 @@ test.describe('Mills maintenance with a mocked API', () => {
       void dialog.accept()
     })
 
-    await page.getByRole('button', { name: 'Log out' }).click()
+    await logOut(page)
 
     await expect(page.getByRole('button', { name: 'Log in with IDIR', exact: true })).toBeVisible()
     expect(prompts).toEqual([])

@@ -1,9 +1,5 @@
 // Form styles shared by maintenance pages.
 
-@use '@carbon/react/scss/theme';
-@use '@carbon/react/scss/themes';
-@use '@carbon/styles/scss/layer/layer-tokens';
-
 .required-asterisk {
   margin-inline-end: 0.25rem;
   color: var(--cds-text-error);
@@ -28,11 +24,4 @@
     inline-size: 100%;
     max-inline-size: 100%;
   }
-}
-
-// A date picker's calendar is added to the end of the page, outside the element that carries the
-// theme, where it would stay light in the dark theme.
-:root[data-carbon-theme='g100'] .flatpickr-calendar {
-  @include theme.theme(themes.$g100);
-  @include layer-tokens.emit-layer-tokens(1);
 }

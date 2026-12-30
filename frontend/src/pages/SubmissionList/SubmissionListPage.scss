@@ -1,37 +1,3 @@
-.isp-submission-list {
-  gap: 1.5rem;
-
-  // Empty until there is a message, so it takes no room above the table.
-  .isp-page-notifications:empty {
-    margin-block-start: -1.5rem;
-  }
-
-  // The page's own gap separates the last message from the table, so its focus outline fits it.
-  .isp-page-notifications > :last-child {
-    margin-block-end: 0 !important;
-  }
-}
-
-.isp-submission-list__form {
-  container-type: inline-size;
-}
-
-.isp-submission-list__filters {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1rem;
-  align-items: start;
-
-  .cds--label {
-    display: block;
-    margin-block-end: 0.5rem;
-  }
-}
-
-.isp-submission-list__wide-filter {
-  grid-column: span 2;
-}
-
 .isp-submission-list__month {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
@@ -48,30 +14,6 @@
   }
 }
 
-.isp-submission-list__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  justify-content: flex-end;
-  margin-block-start: 1rem;
-}
-
-@container (max-width: 55rem) {
-  .isp-submission-list__filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@container (max-width: 35rem) {
-  .isp-submission-list__filters {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .isp-submission-list__wide-filter {
-    grid-column: auto;
-  }
-}
-
 // Twelve columns do not fit equal widths. Each is as wide as its content needs, and a table wider
 // than the page scrolls.
 .isp-submission-list .reusable-table-container {
@@ -84,11 +26,6 @@
 
   .cds--data-table[aria-busy] {
     min-width: max(100%, var(--table-width-before-loading));
-  }
-
-  .cds--data-table th,
-  .cds--data-table td {
-    font-size: 0.875rem;
   }
 
   .cds--data-table td {

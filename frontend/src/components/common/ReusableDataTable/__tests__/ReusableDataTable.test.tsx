@@ -71,7 +71,7 @@ describe('ReusableDataTable', () => {
 
     it('renders the empty state when a tableState is given and there are no rows', () => {
       render(<ReusableDataTable headers={basicHeaders} rows={[]} tableState="initial" />)
-      expect(screen.getByText('No search performed')).toBeInTheDocument()
+      expect(screen.getByText('Your search results will appear here.')).toBeInTheDocument()
       // No pagination when the table is empty
       expect(screen.queryByRole('button', { name: /next page/i })).not.toBeInTheDocument()
     })

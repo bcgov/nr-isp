@@ -5,7 +5,12 @@ import { expect, test } from './support/test'
 const logIn = (page: Page, provider: 'IDIR' | 'Business BCeID') =>
   page.getByRole('button', { name: `Log in with ${provider}`, exact: true }).click()
 
-const logOut = (page: Page) => page.getByRole('button', { name: 'Log out' }).click()
+const openProfile = (page: Page) => page.getByRole('button', { name: 'My profile' }).click()
+
+const logOut = async (page: Page) => {
+  await openProfile(page)
+  await page.getByRole('button', { name: 'Log out' }).click()
+}
 
 const sideNavigation = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' })
 
@@ -29,6 +34,7 @@ test.describe('sign-in and sign-out with mocked SSO', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Sales summary' })).toBeVisible()
     await expect(page).toHaveURL(/\/sales-summary\/42\?tab=lumber#lines$/)
     await expect(sideNavigation(page)).toBeVisible()
+    await openProfile(page)
     await expect(page.getByText('Smith, Jane')).toBeVisible()
     expect(sso.authorizeUrls).toHaveLength(1)
     expect(sso.authorizeUrls[0].searchParams.get('kc_idp_hint')).toMatch(/^(azure)?idir$/)
@@ -89,7 +95,7 @@ test.describe('sign-in and sign-out with mocked SSO', () => {
 
     await expectLanding(page)
     await expect(page.getByText('Smith, Jane')).toHaveCount(0)
-    await expect(page.getByText('Your session has ended')).toHaveCount(0)
+    await expect(page.getByText("You've been logged out")).toHaveCount(0)
     expect(sso.siteMinderLogoffUrls).toHaveLength(1)
     expect(sso.siteMinderLogoffUrls[0].searchParams.get('retnow')).toBe('1')
     expect(sso.keycloakLogoutUrls).toHaveLength(1)
@@ -182,7 +188,7 @@ test.describe('sign-in and sign-out with mocked SSO', () => {
     await context.clock.fastForward('05:00')
     await unusedTab.getByRole('link', { name: /Interior Selling Price Application/ }).click()
 
-    await expect(unusedTab.getByText('Your session has ended')).toBeVisible()
+    await expect(unusedTab.getByText("You've been logged out")).toBeVisible()
     await expectLanding(unusedTab)
     expect(await tabStorage(unusedTab)).not.toContain(staffApprover.subject)
     expect(sso.siteMinderLogoffUrls).toHaveLength(0)
@@ -231,7 +237,7 @@ test.describe('sign-in and sign-out with mocked SSO', () => {
     await page.clock.fastForward('05:00')
     await page.getByRole('link', { name: /Interior Selling Price Application/ }).click()
 
-    await expect(page.getByText('Your session has ended')).toBeVisible()
+    await expect(page.getByText("You've been logged out")).toBeVisible()
     await expectLanding(page)
     await expect(page.getByText('Smith, Jane')).toHaveCount(0)
     expect(sso.siteMinderLogoffUrls).toHaveLength(1)

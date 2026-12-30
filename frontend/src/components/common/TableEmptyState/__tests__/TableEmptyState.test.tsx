@@ -5,7 +5,7 @@ import TableEmptyState from '@/components/common/TableEmptyState/TableEmptyState
 describe('TableEmptyState', () => {
   it('renders the initial state prompt', () => {
     render(<TableEmptyState tableState="initial" />)
-    expect(screen.getByText('No search performed')).toBeInTheDocument()
+    expect(screen.getByText('Your search results will appear here.')).toBeInTheDocument()
     expect(screen.getByText('Set your filters, then select Search.')).toBeInTheDocument()
   })
 

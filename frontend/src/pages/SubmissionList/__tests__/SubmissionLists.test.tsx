@@ -384,7 +384,7 @@ describe('Inbox and Search', () => {
   it('waits for a search and checks the filters before sending them', async () => {
     await renderSearch()
 
-    expect(screen.getByText('No search performed')).toBeInTheDocument()
+    expect(screen.getByText('Your search results will appear here.')).toBeInTheDocument()
     search()
     expect(
       await screen.findByText(
@@ -510,7 +510,7 @@ describe('Inbox and Search', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
 
-    expect(screen.getByText('No search performed')).toBeInTheDocument()
+    expect(screen.getByText('Your search results will appear here.')).toBeInTheDocument()
     expect(screen.queryByText(/results? found$/)).not.toBeInTheDocument()
     expect(window.sessionStorage.getItem('isp-inbox-list')).toBeNull()
   })

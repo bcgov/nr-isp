@@ -527,6 +527,7 @@ const ReusableDataTable = <T extends TableRowWithId>({
   }
 
   const paginationProps = {
+    size: 'lg' as const,
     page: isServer ? (serverPage ?? 1) : currentPage,
     pageSize: isServer ? (serverPageSize ?? 10) : pageSize,
     pageSizes: [10, 25, 50, 100] as number[],

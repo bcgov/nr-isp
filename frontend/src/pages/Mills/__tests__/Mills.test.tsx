@@ -266,7 +266,7 @@ describe('MillsPage', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Mill Table' })).toBeInTheDocument()
     expect(getIspSellPriceZoneCodes).toHaveBeenCalled()
-    expect(screen.getByText('No search performed')).toBeInTheDocument()
+    expect(screen.getByText('Your search results will appear here.')).toBeInTheDocument()
     expect(within(table()).queryByText('Alpha Mill')).not.toBeInTheDocument()
     // zones are offered by description
     const zoneButtons = within(screen.getByTestId('zone-select')).getAllByRole('button')
@@ -282,7 +282,7 @@ describe('MillsPage', () => {
 
     expect(await screen.findByText('Unable to load mills')).toBeInTheDocument()
     expect(screen.getByText(/could not be loaded/)).toBeInTheDocument()
-    expect(screen.getByText('No search performed')).toBeInTheDocument()
+    expect(screen.getByText('Your search results will appear here.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add mill' })).toBeDisabled()
   })
 
@@ -382,7 +382,7 @@ describe('MillsPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
 
-    expect(await screen.findByText('No search performed')).toBeInTheDocument()
+    expect(await screen.findByText('Your search results will appear here.')).toBeInTheDocument()
     expect(within(table()).queryByText('Alpha Mill')).not.toBeInTheDocument()
   })
 
@@ -480,7 +480,7 @@ describe('MillsPage', () => {
       expect(within(table()).getAllByRole('row')[1]).toHaveTextContent('Gamma Mill'),
     )
     // sorting afterwards unpins the new row
-    fireEvent.click(within(table()).getByRole('button', { name: /Mill Name/ }))
+    fireEvent.click(within(table()).getByRole('button', { name: /Mill name/ }))
     await waitFor(() =>
       expect(within(table()).getAllByRole('row')[1]).toHaveTextContent('Alpha Mill'),
     )

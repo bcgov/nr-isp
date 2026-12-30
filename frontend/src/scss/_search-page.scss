@@ -1,0 +1,76 @@
+// Pages with filters above a table of results: the staff lists and table maintenance. Spacing and
+// widths follow CSP's search pages.
+
+// Named with the general page class, whose own gap would otherwise win.
+.isp-page.search-page {
+  gap: 0;
+
+  .isp-page__lead {
+    margin-block-start: 0.25rem;
+  }
+
+  // Empty until there is a message, so it takes no room above the table.
+  .isp-page-notifications:not(:empty) {
+    margin-block-end: 1.5rem;
+
+    // The space above belongs to the list of messages, so its focus outline fits the last one.
+    > :last-child {
+      margin-block-end: 0 !important;
+    }
+  }
+}
+
+.search-page__form {
+  // The filters follow the page's width, which an open menu or side panel narrows.
+  container-type: inline-size;
+  margin-block: 2.5rem 3rem;
+}
+
+.search-page__filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: start;
+
+  .cds--label {
+    display: block;
+    margin-block-end: 0.25rem;
+  }
+}
+
+.search-page__wide-filter {
+  grid-column: span 2;
+}
+
+.search-page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: flex-end;
+  margin-block-start: 0.75rem;
+
+  .cds--btn--tertiary {
+    padding-inline: 1rem;
+  }
+}
+
+// The table runs from the side navigation to the edge of the window.
+.search-page__results {
+  margin-inline: calc(-1 * var(--isp-page-gutter));
+}
+
+@container (max-width: 55rem) {
+  .search-page__filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 35rem) {
+  .search-page__filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .search-page__wide-filter {
+    grid-column: auto;
+  }
+}

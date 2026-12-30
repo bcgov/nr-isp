@@ -1,0 +1,82 @@
+// The BC Government look that CSP and LEXIS share: their blues in place of Carbon's, and rounded
+// corners. Only Carbon's own tokens are set, so components need no colours of their own.
+
+@use '@carbon/react/scss/theme';
+@use '@carbon/react/scss/themes';
+@use '@carbon/styles/scss/layer/layer-tokens';
+
+// Calendars are added to the end of the page, outside the element that carries the theme, where they
+// would stay light in the dark theme.
+:root[data-carbon-theme='g100'] {
+  @include theme.theme(themes.$g100);
+  @include layer-tokens.emit-layer-tokens(1);
+}
+
+// The theme element sets every token again, so each rule names it as well as the page.
+:root,
+:root[data-carbon-theme='g100'],
+.cds--white,
+.cds--g100 {
+  --cds-background-brand: #0073e6;
+  --cds-button-primary: #0073e6;
+  --cds-button-primary-hover: #0066cc;
+  --cds-button-primary-active: #00478f;
+}
+
+// The fill blue is too light for text on white, so text, links and outlines are a step darker.
+:root,
+.cds--white {
+  --cds-border-interactive: #005cb8;
+  --cds-button-tertiary: #005cb8;
+  --cds-button-tertiary-hover: #0052a3;
+  --cds-button-tertiary-active: #00478f;
+  --cds-focus: #005cb8;
+  --cds-icon-interactive: #005cb8;
+  --cds-interactive: #005cb8;
+  --cds-link-primary: #005cb8;
+  --cds-link-primary-hover: #0052a3;
+}
+
+:root[data-carbon-theme='g100'],
+.cds--g100 {
+  --cds-border-interactive: #5cadff;
+  --cds-focus: #5cadff;
+  --cds-icon-interactive: #5cadff;
+  --cds-interactive: #5cadff;
+  --cds-link-primary: #5cadff;
+  --cds-link-primary-hover: #85c2ff;
+}
+
+.cds--btn,
+.cds--tile,
+.cds--list-box__menu,
+.cds--menu,
+.flatpickr-calendar {
+  border-radius: 0.25rem;
+}
+
+// A field keeps its square lower edge, where its underline is.
+.cds--text-input,
+.cds--text-area,
+.cds--select-input,
+.cds--list-box,
+.cds--list-box__field,
+.cds--date-picker__input,
+.cds--search-input {
+  border-start-start-radius: 0.25rem;
+  border-start-end-radius: 0.25rem;
+}
+
+.cds--pagination {
+  border-end-start-radius: 0.25rem;
+  border-end-end-radius: 0.25rem;
+}
+
+.cds--modal-container {
+  border-radius: 0.5rem;
+}
+
+label.cds--label,
+legend.cds--label {
+  color: var(--cds-text-primary);
+}

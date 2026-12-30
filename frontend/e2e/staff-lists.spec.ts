@@ -68,7 +68,7 @@ test.describe('staff lists with a mocked API', () => {
       test('filters by status, then clears', async ({ page }) => {
         const lists = await openList(page, list)
         await clearButton(page).click()
-        await expect(page.getByText('No search performed')).toBeVisible()
+        await expect(page.getByText('Your search results will appear here.')).toBeVisible()
 
         await chooseOption(page, list.statusLabel, list.statusOption)
         await searchButton(page).click()
@@ -78,7 +78,7 @@ test.describe('staff lists with a mocked API', () => {
         await expect(dataRows(page).first()).toContainText(list.tag)
 
         await clearButton(page).click()
-        await expect(page.getByText('No search performed')).toBeVisible()
+        await expect(page.getByText('Your search results will appear here.')).toBeVisible()
         await expect(page.getByText(/results found/)).toHaveCount(0)
         await expect(page.getByRole('combobox', { name: list.statusLabel })).toContainText('All')
       })

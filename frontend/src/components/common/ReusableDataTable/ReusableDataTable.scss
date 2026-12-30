@@ -23,13 +23,24 @@
     overflow: visible;
   }
 
-  // Every second row takes the page's own colour, a lighter stripe than Carbon's.
-  .cds--data-table--zebra tbody tr:not(:hover) td {
-    background-color: var(--cds-layer);
-  }
+  // The first of two rows is the lighter one, as in CSP: the page's own colour in the light theme and
+  // the layer's in the dark theme.
+  .cds--data-table--zebra tbody {
+    --first-row-background: var(--cds-background);
+    --second-row-background: var(--cds-layer);
 
-  .cds--data-table--zebra tbody tr:nth-child(even):not(:hover) td {
-    background-color: var(--cds-background);
+    :root[data-carbon-theme='g100'] & {
+      --first-row-background: var(--cds-layer);
+      --second-row-background: var(--cds-background);
+    }
+
+    tr:not(:hover) td {
+      background-color: var(--first-row-background);
+    }
+
+    tr:nth-child(even):not(:hover) td {
+      background-color: var(--second-row-background);
+    }
   }
 
   // overflow: visible lets dropdown menus and date pickers open over the rows below.
@@ -144,28 +155,4 @@
 
 .reusable-table-container .cds--data-table td .flatpickr-calendar {
   z-index: 9100;
-}
-
-@media (max-width: 1530px) {
-  .reusable-table-container .cds--data-table {
-    th,
-    td {
-      font-size: 0.75rem;
-    }
-  }
-}
-
-@media (max-width: 1200px) {
-  .reusable-table-container {
-    overflow-x: auto;
-
-    .cds--data-table {
-      min-width: 1350px;
-    }
-
-    .cds--data-table th,
-    .cds--data-table td {
-      font-size: revert;
-    }
-  }
 }

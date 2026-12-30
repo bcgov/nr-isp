@@ -7,7 +7,7 @@ const NoAccess = () => {
   const { user, logout } = useAuth()
   const isBusinessBceid = user?.identityProvider === 'bceidbusiness'
   return (
-    <PhotoPage title="No ISP access">
+    <PhotoPage layout="notice" title="No ISP access">
       <p className="photo-page__description">
         {isBusinessBceid
           ? 'Your Business BCeID account is not authorized to report for any forest client. Ask your ISP administrator to grant your account access for the forest clients you report for, then log in again.'
@@ -19,7 +19,7 @@ const NoAccess = () => {
         </p>
       )}
       <div className="photo-page__actions">
-        <Button kind="secondary" size="lg" renderIcon={Logout} onClick={() => void logout()}>
+        <Button kind="secondary" size="md" renderIcon={Logout} onClick={() => void logout()}>
           Log out
         </Button>
       </div>

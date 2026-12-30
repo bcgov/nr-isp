@@ -128,7 +128,7 @@ because deployments already refuse an issuer from another environment.
 | `src/components/Layout/` | Carbon header with the profile panel, side navigation and logout |
 | `src/components/common/` | Components shared by the maintenance pages (`ReusableDataTable`, `MultiSelectWithTags`, `PageNotifications`...) |
 | `src/hooks/`, `src/utils/` | Shared hooks and helpers |
-| `src/scss/` | Global styles; `_forms.scss` holds the styles of the forms in side panels |
+| `src/scss/` | Global styles; `_brand.scss` holds the BC Government colours and corners, `_search-page.scss` the layout of pages with filters above a table, and `_forms.scss` the styles of the forms in side panels |
 
 To port a page, add it under `src/pages/` and register it in `PAGES` in `src/routes/AppRoutes.tsx`
 under its navigation path, imported with `lazy()` so it loads as its own chunk; it then replaces

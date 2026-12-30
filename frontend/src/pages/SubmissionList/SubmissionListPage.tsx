@@ -573,7 +573,7 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
   const statusOptions = [{ code: '', description: 'All' }, ...statusCodes]
 
   return (
-    <div className="isp-page isp-page--wide isp-submission-list">
+    <div className="isp-page isp-page--wide search-page isp-submission-list">
       <header>
         <h1>{title}</h1>
         <p className="isp-page__lead">{subtitle}</p>
@@ -582,12 +582,12 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
       <Form
         role="search"
         aria-label={title}
-        className="isp-submission-list__form"
+        className="search-page__form"
         onSubmit={handleSearch}
         noValidate
       >
-        <div className="isp-submission-list__filters">
-          <div className="isp-submission-list__wide-filter">
+        <div className="search-page__filters">
+          <div className="search-page__wide-filter">
             <MultiSelectWithTags
               id={`${kind}-mill-select`}
               titleText="Mill"
@@ -660,7 +660,7 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
             />
           )}
         </div>
-        <div className="isp-submission-list__actions">
+        <div className="search-page__actions">
           <ClearButton onClick={handleClear} kind="tertiary" label="Clear filters" />
           <SearchButton />
         </div>
@@ -682,6 +682,7 @@ const SubmissionListPage = <Row extends SubmissionListRow>({
 
       <section
         ref={resultsRef}
+        className="search-page__results"
         aria-label={`${title} results`}
         style={{ '--table-width-before-loading': `${tableWidthBeforeLoading}px` } as CSSProperties}
       >

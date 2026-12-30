@@ -1,33 +1,44 @@
-import { DataTable, Search, type CarbonIconType } from '@carbon/icons-react'
+import {
+  DesignResearch,
+  Summit,
+  UserSearch,
+  type CarbonPictogramType,
+} from '@carbon/pictograms-react'
 import './TableEmptyState.scss'
 
 export type TableStateType = 'initial' | 'no-results' | 'error'
 
-// Icons rather than Carbon pictograms, which would need a second Carbon icon package.
-const config: Record<TableStateType, { label: string; description: string; Icon: CarbonIconType }> =
-  {
-    initial: {
-      label: 'No search performed',
-      description: 'Set your filters, then select Search.',
-      Icon: Search,
-    },
-    error: {
-      label: 'Something went wrong',
-      description: 'An error occurred while loading data. Please try again.',
-      Icon: DataTable,
-    },
-    'no-results': {
-      label: 'No results found',
-      description: 'Try adjusting your search criteria.',
-      Icon: Search,
-    },
-  }
+const config: Record<
+  TableStateType,
+  { label: string; description: string; Pictogram: CarbonPictogramType }
+> = {
+  initial: {
+    label: 'Your search results will appear here.',
+    description: 'Set your filters, then select Search.',
+    Pictogram: Summit,
+  },
+  error: {
+    label: 'Something went wrong',
+    description: 'An error occurred while loading data. Please try again.',
+    Pictogram: DesignResearch,
+  },
+  'no-results': {
+    label: 'No results found',
+    description: 'Try adjusting your search criteria.',
+    Pictogram: UserSearch,
+  },
+}
 
 const TableEmptyState = ({ tableState }: { tableState: TableStateType }) => {
-  const { label, description, Icon } = config[tableState]
+  const { label, description, Pictogram } = config[tableState]
   return (
     <div className="table-empty-state">
-      <Icon aria-hidden="true" size={48} className="table-empty-state__icon" />
+      <Pictogram
+        aria-hidden="true"
+        width={48}
+        height={48}
+        className="table-empty-state__pictogram"
+      />
       <p className="table-empty-state__label">{label}</p>
       <p className="table-empty-state__description">{description}</p>
     </div>
