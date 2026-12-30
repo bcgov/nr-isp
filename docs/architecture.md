@@ -202,7 +202,7 @@ Mill names (`/mills`) is the first ported page and the pattern for the rest.
 | DTOs | Hand-written records in `dto`, with Jakarta validation matching the column lengths. |
 | Service | `@Service @Profile("oracle")` holding the business rules, `@Transactional`. Rejected input throws `ValidationConstraintViolationException`. |
 | Repository | `@Repository @Profile("oracle")`, `NamedParameterJdbcTemplate`, SQL and row mapping in one class that returns the DTO records; no entities or mappers. |
-| Errors | `ApiExceptionHandler` returns validation failures, business rules and database constraint violations as a 400, and an edit refused because the record changed since it was read (`StaleRevisionException`) as a 409, each with a plain-text message the page shows as-is. Anything else keeps Spring Boot's JSON error body. |
+| Errors | `ApiExceptionHandler` returns validation failures, business rules and database constraint violations as a 400, an edit refused because the record changed since it was read (`StaleRevisionException`) as a 409, a report with no rows as a 404 and one over its time limit as a 504, each with a plain-text message the page shows as-is. Anything else keeps Spring Boot's JSON error body. |
 | Tests | Repositories run their SQL against H2 in Oracle mode (`db/isp-schema.sql`); services use Mockito; controllers use MockMvc with a mocked service; `MillsEndToEndTest` runs the `oracle` wiring against H2. `SecurityConfigurationTest` owns the role rules. |
 | Frontend | A page under `src/pages`, lazy-loaded from `PAGES` in `AppRoutes.tsx`; an API client in `src/service` built on `apiFetch`; and shared components under `src/components/common`. |
 
@@ -247,6 +247,35 @@ and release recovery steps.
 Backend replicas scale on CPU with an HPA, roll one pod at a time, and drain gracefully before
 shutdown. Readiness does not depend on the Oracle pool, so a slow database cannot take every replica
 out of the Service at once; startup still fails fast without Oracle.
+
+## Reports
+
+Reports are generated inside the backend with JasperReports; there is no report server. Each one is
+a `GET` under `/api/reports` that returns a download, with `format=PDF`, `CSV` or `XLSX`. Reports
+only read, so the staff `GET` rule covers them.
+
+| Part | Role |
+|---|---|
+| `resources/reports/*.jrxml` | A report's layout and the call to its Oracle procedure. A change to one is a code change, deployed with the API. |
+| The report's service | Checks the filters, turns them into the definition's parameters and names the file. It compiles its definition when the application starts, so a broken one stops the deployment. |
+| `ReportMillOrZoneSelection` | The rule that a report covers mills or zones but not both, and that each one exists, the comma-separated list the procedures take, and the names for the heading. The procedures hold a list of at most 1,500 characters, so a longer one is a 400. |
+| `JasperReportRenderer` | Runs a definition and writes the file. |
+| `jasperreports.properties` | Registers the font and the two classes that let a definition call a procedure returning a REF CURSOR, which the open-source library does not do by itself. One of them also applies the time limit. |
+
+Values reach a procedure only as bound parameters, and reach the page as text and not as markup, so
+a mill name can hold any character. A PDF embeds Liberation Sans and is refused if the font lacks a
+letter, as the table exports are. CSV and Excel files have the PDF's layout on one page, so its
+heading appears once. In CSV a value that starts like a spreadsheet formula gets a leading
+apostrophe; in Excel it is a text cell, while numbers and dates stay numbers and dates.
+
+`isp.reports.time-limit` (120 seconds) covers the procedure and all of its rows together: each wait
+for the database gets only the time that is left. That leaves room under the Route's 300 seconds for
+the rest of the request, so the user gets a 504 that says what to do.
+
+A definition's elements must not overlap and should share their horizontal positions, because the
+CSV and Excel columns come from the layout. Tests stand in for the procedure with
+`ReportProcedureStub`, since H2 has no REF CURSOR; they cover what is sent and the finished files,
+not the procedure's SQL.
 
 ## Porting status
 
@@ -306,13 +335,15 @@ Done:
   An unknown sort field returns a 400. A page holds 100 rows unless the user picks fewer.
   CSV exports write cells that could start a spreadsheet formula as text. PDF exports embed
   Liberation Sans. If the font cannot print a name, the export fails and staff can use UTF-8 CSV.
+- Mill Table Audit report (R10), API only: `GET /api/reports/r10-mill-table-audit` with a From and a
+  To month and mills or zones. It lists each new mill and each change of a mill's name, from
+  `THE.ISP_SP_RPT_10`. The heading names the first five mills or zones and counts the rest. Months
+  run from 1990 to the current year.
 
 Still to do:
 
-- Port the sales summary, the other maintenance tables, the range checks and the R10–R13 reports.
-  The sales summary needs `GET /api/mill-report-flag`.
-- Reports: embedded JasperReports for R10–R13 is in scope, in place of calls to the JCRS Jasper
-  server; add it with the first report.
+- Port the sales summary, the other maintenance tables, the range checks, the R10 page and the
+  R11–R13 reports. The sales summary needs `GET /api/mill-report-flag`.
 - Mill submission ingestion from Oracle AQ (`MOF_QUEUES.ISP_Q`) and status messages to
   `MOF_QUEUES.ESF_STATUS_Q` ("ESF lift and shift"). This needs a second, raw Oracle connection and
   a decision on how one replica consumes the queue.

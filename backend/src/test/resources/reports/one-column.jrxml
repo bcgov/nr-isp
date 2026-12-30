@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport name="one-column" language="java" pageWidth="612" pageHeight="792" columnWidth="572" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20">
+	<parameter name="REPORT_CURSOR" class="java.sql.ResultSet"/>
+	<query language="plsql"><![CDATA[{call THE.ONE_COLUMN($P{REPORT_CURSOR})}]]></query>
+	<field name="NAME" class="java.lang.String"/>
+	<detail>
+		<band height="13">
+			<element kind="textField" x="0" y="0" width="572" height="13">
+				<expression><![CDATA[$F{NAME}]]></expression>
+			</element>
+		</band>
+	</detail>
+</jasperReport>

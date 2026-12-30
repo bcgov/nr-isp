@@ -15,7 +15,7 @@ RUN java /tmp/VerifyTimezone.java && rm /tmp/VerifyTimezone.java
 ENV HOME=/tmp \
     XDG_CACHE_HOME=/tmp/.cache
 
-# DejaVu fonts give the embedded JasperReports renderer a font set once reports are ported.
+# Java cannot measure text without a system font, even though reports embed a font of their own.
 RUN apk add --no-cache font-dejavu \
     && adduser -D -s /bin/sh spring
 USER spring

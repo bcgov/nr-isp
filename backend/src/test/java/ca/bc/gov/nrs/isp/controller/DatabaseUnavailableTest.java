@@ -30,6 +30,8 @@ class DatabaseUnavailableTest {
     mvc.perform(get("/api/mills").with(approver)).andExpect(status().isServiceUnavailable());
     mvc.perform(get("/api/isp-sell-price-zone-codes").with(approver))
         .andExpect(status().isServiceUnavailable());
+    mvc.perform(get("/api/reports/r10-mill-table-audit?format=PDF").with(approver))
+        .andExpect(status().isServiceUnavailable());
   }
 
   @Test

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The font PdfFont loads for the other PDF exports. Excel gets Arial, which has the same widths. -->
+<fontFamilies>
+  <fontFamily name="Liberation Sans">
+    <normal>font-fallback/LiberationSans-Regular.ttf</normal>
+    <pdfEncoding>Identity-H</pdfEncoding>
+    <pdfEmbedded>true</pdfEmbedded>
+    <exportFonts>
+      <export key="net.sf.jasperreports.xlsx">Arial</export>
+    </exportFonts>
+  </fontFamily>
+</fontFamilies>
