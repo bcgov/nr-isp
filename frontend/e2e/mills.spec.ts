@@ -18,6 +18,11 @@ const openMills = async (page: Page): Promise<MockMillsApi> => {
   return api
 }
 
+const logOut = async (page: Page) => {
+  await page.getByRole('button', { name: 'My profile' }).click()
+  await page.getByRole('button', { name: 'Log out' }).click()
+}
+
 const millRow = (page: Page, text: string) => page.getByRole('row').filter({ hasText: text })
 
 const panel = (page: Page) => page.getByRole('complementary')
@@ -396,7 +401,7 @@ test.describe('Mills maintenance with a mocked API', () => {
     await MockSso.install(otherTab, staffAdministrator)
     await otherTab.goto('/')
     await otherTab.getByRole('button', { name: 'Log in with IDIR', exact: true }).click()
-    await expect(otherTab.getByRole('button', { name: 'Log out' })).toBeVisible()
+    await expect(otherTab.getByRole('button', { name: 'My profile' })).toBeVisible()
     await openMills(page)
     await page.getByRole('button', { name: /^Edit mill 101,/ }).click()
     await field(page, 'Mill name').fill('Unsaved name')
@@ -406,7 +411,7 @@ test.describe('Mills maintenance with a mocked API', () => {
       void dialog.dismiss()
     })
 
-    await otherTab.getByRole('button', { name: 'Log out' }).click()
+    await logOut(otherTab)
 
     for (const tab of [otherTab, page]) {
       await expect(tab.getByRole('button', { name: 'Log in with IDIR', exact: true })).toBeVisible()
@@ -426,7 +431,7 @@ test.describe('Mills maintenance with a mocked API', () => {
       void dialog.accept()
     })
 
-    await page.getByRole('button', { name: 'Log out' }).click()
+    await logOut(page)
 
     await expect(page.getByRole('button', { name: 'Log in with IDIR', exact: true })).toBeVisible()
     expect(prompts).toEqual([])

@@ -10,7 +10,8 @@ $header-block-size: 3rem;
   display: flex;
   flex-direction: column;
   inline-size: $panel-inline-size;
-  max-inline-size: 100%;
+  // On a phone the panel starts beside the side navigation's icons, which lie over it.
+  max-inline-size: calc(100% - 3rem);
   border-inline-start: 1px solid var(--cds-border-subtle);
   // Lighter than the page in the dark theme, so the panel stands out from what it covers.
   background-color: var(--cds-layer-02);

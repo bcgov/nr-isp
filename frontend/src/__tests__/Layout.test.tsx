@@ -22,6 +22,7 @@ describe('Layout', () => {
     const auth = authValue({ status: 'signed-in', user: approver, hasAnyRole: true })
     renderLayout(auth)
 
+    await userEvent.click(screen.getByRole('button', { name: 'My profile' }))
     expect(screen.getByText('Smith, Jane')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Log out' }))
 
@@ -30,7 +31,6 @@ describe('Layout', () => {
 
   it('toggles between light and dark themes', async () => {
     renderLayout()
-    await userEvent.click(screen.getByRole('button', { name: 'My profile' }))
     const darkTheme = screen.getByRole('switch', { name: 'Dark theme' })
     expect(darkTheme).not.toBeChecked()
 
@@ -67,11 +67,12 @@ describe('Layout', () => {
     const links = within(navigation).getAllByRole('link')
     expect(links.map((link) => link.textContent)).toEqual(['Upload mill reports'])
     expect(links[0]).toHaveAttribute('href', '/upload-mill-reports')
-    expect(screen.getByText('Clerk, One')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Interior Selling Price/ })).toHaveAttribute(
       'href',
       '/',
     )
+    await userEvent.click(screen.getByRole('button', { name: 'My profile' }))
+    expect(screen.getByText('Clerk, One')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Log out' }))
     expect(auth.logout).toHaveBeenCalledOnce()
   })

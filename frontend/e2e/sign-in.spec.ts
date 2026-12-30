@@ -5,7 +5,12 @@ import { expect, test } from './support/test'
 const logIn = (page: Page, provider: 'IDIR' | 'Business BCeID') =>
   page.getByRole('button', { name: `Log in with ${provider}`, exact: true }).click()
 
-const logOut = (page: Page) => page.getByRole('button', { name: 'Log out' }).click()
+const openProfile = (page: Page) => page.getByRole('button', { name: 'My profile' }).click()
+
+const logOut = async (page: Page) => {
+  await openProfile(page)
+  await page.getByRole('button', { name: 'Log out' }).click()
+}
 
 const sideNavigation = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' })
 
@@ -29,6 +34,7 @@ test.describe('sign-in and sign-out with mocked SSO', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Sales summary' })).toBeVisible()
     await expect(page).toHaveURL(/\/sales-summary\/42\?tab=lumber#lines$/)
     await expect(sideNavigation(page)).toBeVisible()
+    await openProfile(page)
     await expect(page.getByText('Smith, Jane')).toBeVisible()
     expect(sso.authorizeUrls).toHaveLength(1)
     expect(sso.authorizeUrls[0].searchParams.get('kc_idp_hint')).toMatch(/^(azure)?idir$/)

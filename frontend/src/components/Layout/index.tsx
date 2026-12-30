@@ -1,5 +1,5 @@
 import { Content } from '@carbon/react'
-import { Outlet, useLocation } from 'react-router-dom'
+import { Outlet, ScrollRestoration, useLocation } from 'react-router-dom'
 import LayoutHeader from '@/components/Layout/LayoutHeader'
 import PageErrorBoundary from '@/components/Layout/PageErrorBoundary'
 import SideNavigation from '@/components/Layout/SideNavigation'
@@ -14,17 +14,19 @@ const Layout = () => {
   const { hasAnyRole } = useAuth()
   const navigationMenu = useNavigationMenu()
   // Only staff and submitters reach the layout.
-  const sections = hasAnyRole ? NAVIGATION : SUBMITTER_NAVIGATION
+  const entries = hasAnyRole ? NAVIGATION : SUBMITTER_NAVIGATION
 
   return (
     <>
       <LayoutHeader navigationMenu={navigationMenu} />
-      <SideNavigation sections={sections} menu={navigationMenu} />
+      <SideNavigation entries={entries} menu={navigationMenu} />
       <Content id={MAIN_CONTENT_ID} className="isp-content" tabIndex={-1}>
         <PageErrorBoundary pathname={pathname}>
           <Outlet />
         </PageErrorBoundary>
       </Content>
+      {/* Opens each page at its top instead of where the last one was scrolled to. */}
+      <ScrollRestoration />
     </>
   )
 }

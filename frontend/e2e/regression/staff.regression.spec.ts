@@ -8,6 +8,7 @@ import {
   sideNavigation,
   signInWithIdir,
 } from './idir-login'
+import { chooseFromMenu } from './menu'
 import { firstListedMill } from './mills'
 
 // Read-only: these tests open pages, list and search, and never change anything on TEST.
@@ -15,7 +16,7 @@ import { firstListedMill } from './mills'
 
 /** Opens a page the way staff do, from the side navigation. */
 const openFromMenu = async (page: Page, label: string): Promise<void> => {
-  await sideNavigation(page).getByRole('link', { name: label, exact: true }).click()
+  await chooseFromMenu(sideNavigation(page), label)
   await expect(page).toHaveTitle(`${label} - ISP`)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   // What the app shows in place of a page that cannot load has a heading too.

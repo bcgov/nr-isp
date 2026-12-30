@@ -27,14 +27,14 @@ const openPanel = async () => {
 
 describe('HeaderProfile', () => {
   it.each<[string, SessionUser, string, string]>([
-    ['an approver', approver, 'Role: Approver', 'Logged in with IDIR as JSMITH'],
+    ['an approver', approver, 'Role: Approver', 'IDIR: JSMITH'],
     [
       'an administrator who is also an approver',
       { ...approver, identityProvider: 'azureidir', roles: ['ISP_ADMIN', 'ISP_APPROVER'] },
       'Role: Administrator, Approver',
-      'Logged in with IDIR as JSMITH',
+      'IDIR: JSMITH',
     ],
-    ['a submitter', submitter, 'Role: Submitter', 'Logged in with Business BCeID as CLERK1'],
+    ['a submitter', submitter, 'Role: Submitter', 'BCeID: CLERK1'],
   ])('describes %s in plain words', async (_name, user, role, signIn) => {
     renderProfile(user)
     const panel = await openPanel()
@@ -88,7 +88,7 @@ describe('HeaderProfile', () => {
     expect(profileButton()).toHaveFocus()
 
     panel = await openPanel()
-    panel.getByRole('switch', { name: 'Dark theme' }).focus()
+    panel.getByRole('button', { name: 'Log out' }).focus()
     await userEvent.keyboard('{Escape}')
     expect(queryPanel()).not.toBeInTheDocument()
     expect(profileButton()).toHaveFocus()
@@ -100,8 +100,6 @@ describe('HeaderProfile', () => {
 
     await userEvent.tab()
     expect(panel.getByRole('button', { name: 'Close profile' })).toHaveFocus()
-    await userEvent.tab()
-    expect(panel.getByRole('switch', { name: 'Dark theme' })).toHaveFocus()
     await userEvent.tab()
     expect(panel.getByRole('button', { name: 'Log out' })).toHaveFocus()
     expect(queryPanel()).toBeInTheDocument()
