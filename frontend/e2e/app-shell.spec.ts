@@ -156,6 +156,19 @@ test.describe('app shell', () => {
     await expect(page.locator('html')).toHaveAttribute('data-carbon-theme', 'white')
   })
 
+  test('the keyboard focus shows on the theme switch', async ({ page }) => {
+    await logInAs(page, staffApprover)
+    await page.getByRole('link', { name: /Interior Selling Price Application/ }).focus()
+    await page.keyboard.press('Tab')
+    await expect(themeSwitch(page)).toBeFocused()
+
+    // The switch is nearly as white as its focus ring, which shows only on the blue around it.
+    const ringOffset = await themeSwitch(page).evaluate((element) =>
+      parseFloat(getComputedStyle(element).outlineOffset),
+    )
+    expect(ringOffset).toBeGreaterThan(0)
+  })
+
   test('on a wide screen the menu closes to a rail of icons and stays closed', async ({ page }) => {
     await logInAs(page, staffApprover)
     await expectBeside(page, OPEN_MENU_WIDTH)

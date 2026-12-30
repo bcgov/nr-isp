@@ -97,6 +97,11 @@
     outline: 2px solid var(--cds-text-on-color);
     outline-offset: -2px;
   }
+
+  // The switch is nearly white in the light theme, so its white ring goes around it, on the blue.
+  .isp-theme-switch:focus-visible {
+    outline-offset: 2px;
+  }
 }
 
 @media (max-width: 30rem) {
