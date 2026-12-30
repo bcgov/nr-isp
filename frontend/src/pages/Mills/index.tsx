@@ -1,5 +1,5 @@
 import { Add } from '@carbon/icons-react'
-import { Button, Column, Form, Grid, Loading, TableCell, type DataTableHeader } from '@carbon/react'
+import { Button, Form, Loading, TableCell, type DataTableHeader } from '@carbon/react'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import ClearButton from '@/components/common/ClearButton/ClearButton'
 import ConfirmationModal from '@/components/common/ConfirmationModal/ConfirmationModal'
@@ -49,16 +49,16 @@ import { failureMessageFor } from '@/utils/notificationMessages'
 import './Mills.scss'
 
 const COLUMNS: (DataTableHeader & { isSortable?: boolean; cellType?: CellType })[] = [
-  { key: 'millNumber', header: 'Mill Number', isSortable: true, cellType: 'text' },
-  { key: 'millName', header: 'Mill Name', isSortable: true, cellType: 'text' },
+  { key: 'millNumber', header: 'Mill number', isSortable: true, cellType: 'text' },
+  { key: 'millName', header: 'Mill name', isSortable: true, cellType: 'text' },
   { key: 'ispSellPriceZoneCode', header: 'Zone', isSortable: true, cellType: 'text' },
-  { key: 'clientNumber', header: 'Client No', isSortable: true, cellType: 'text' },
-  { key: 'clientLocnCode', header: 'Client Loc', isSortable: true, cellType: 'text' },
+  { key: 'clientNumber', header: 'Client no.', isSortable: true, cellType: 'text' },
+  { key: 'clientLocnCode', header: 'Client loc.', isSortable: true, cellType: 'text' },
   { key: 'comments', header: 'Comments', isSortable: true, cellType: 'text' },
-  { key: 'effectiveDate', header: 'Effective Date', isSortable: true, cellType: 'dateDisplay' },
-  { key: 'expiryDate', header: 'Expiry Date', isSortable: true, cellType: 'dateDisplay' },
-  { key: 'updateTimestamp', header: 'Update Date', isSortable: true, cellType: 'dateDisplay' },
-  { key: 'updateUserid', header: 'Update Id', isSortable: true, cellType: 'text' },
+  { key: 'effectiveDate', header: 'Effective date', isSortable: true, cellType: 'dateDisplay' },
+  { key: 'expiryDate', header: 'Expiry date', isSortable: true, cellType: 'dateDisplay' },
+  { key: 'updateTimestamp', header: 'Update date', isSortable: true, cellType: 'dateDisplay' },
+  { key: 'updateUserid', header: 'Update ID', isSortable: true, cellType: 'text' },
 ]
 
 const ACTIONS_COLUMN = {
@@ -483,105 +483,99 @@ const MillsPage = () => {
   }
 
   return (
-    <section className="isp-page isp-page--wide isp-mills detail-side-panel-page">
-      <Grid>
-        <Column lg={16} md={8} sm={4} className="isp-mills__title">
-          <h1>Mill Table</h1>
-          <p className="isp-page__lead">
-            The mills that report sales, who owns them, and the dates each version is in effect.
-          </p>
-        </Column>
-        <Column lg={16} md={8} sm={4}>
-          <Form className="isp-mills__form" onSubmit={handleSearch}>
-            <div className="isp-mills__filters">
-              <MultiSelectWithTags
-                id="mill-number-select"
-                titleText="Mill Number"
-                items={millNumberOptions}
-                selectedIds={selectedMillNumbers}
-                onChange={setSelectedMillNumbers}
-                dropdownLabel="Filter by mill number"
-                showClearButton={false}
-                tagsLayout="inline"
-              />
-              <MultiSelectWithTags
-                id="mill-name-select"
-                titleText="Mill Name"
-                items={millNameOptions}
-                selectedIds={selectedMillNames}
-                onChange={setSelectedMillNames}
-                dropdownLabel="Filter by mill name"
-                showClearButton={false}
-                tagsLayout="inline"
-              />
-              <MultiSelectWithTags
-                id="zone-select"
-                titleText="Zone"
-                items={zoneOptions}
-                selectedIds={selectedZones}
-                onChange={setSelectedZones}
-                dropdownLabel="Filter by zone"
-                showClearButton={false}
-                tagsLayout="inline"
-              />
-              <Dropdown
-                id="active-filter-select"
-                titleText="Active?"
-                label="Select..."
-                items={ACTIVE_OPTIONS}
-                itemToString={(item) => (item ? item.text : '')}
-                selectedItem={ACTIVE_OPTIONS.find((o) => o.id === activeFilter) ?? null}
-                onChange={({ selectedItem }) => setActiveFilter(selectedItem?.id ?? '')}
-              />
-            </div>
-            <div className="isp-mills__search-actions">
-              <ClearButton onClick={handleClearFilters} kind="tertiary" label="Clear filters" />
-              <SearchButton />
-            </div>
-          </Form>
-        </Column>
-
-        <Column lg={16} md={8} sm={4}>
-          <PageNotifications
-            ref={notificationsRef}
-            errors={{ load: loadError, ...actionErrors }}
-            titleFor={(key) => ERROR_TITLES[key]}
-            notifications={outcomes}
-            onDismiss={dismissNotification}
+    <section className="isp-page isp-page--wide search-page isp-mills detail-side-panel-page">
+      <header>
+        <h1>Mill Table</h1>
+        <p className="isp-page__lead">
+          The mills that report sales, who owns them, and the dates each version is in effect.
+        </p>
+      </header>
+      <Form className="search-page__form" onSubmit={handleSearch}>
+        <div className="search-page__filters">
+          <MultiSelectWithTags
+            id="mill-number-select"
+            titleText="Mill number"
+            items={millNumberOptions}
+            selectedIds={selectedMillNumbers}
+            onChange={setSelectedMillNumbers}
+            dropdownLabel="Filter by mill number"
+            showClearButton={false}
+            tagsLayout="inline"
           />
-          <TableResultsToolbar
-            totalItems={hasSearched && loadStatus === 'loaded' ? filtered.length : undefined}
-            isLoading={isLoadingResults}
-          >
-            {filtered.length > 0 && <ExportMenu onExport={handleExport} />}
-            {canWrite && (
-              <Button
-                size="md"
-                renderIcon={Add}
-                disabled={editor !== null || loadStatus !== 'loaded'}
-                onClick={() => openEditor()}
-              >
-                Add mill
-              </Button>
-            )}
-          </TableResultsToolbar>
-          <div className="isp-mills__table">
-            <ReusableDataTable
-              headers={canWrite ? [...COLUMNS, ACTIONS_COLUMN] : COLUMNS}
-              rows={rowsToDisplay}
-              isSortable
+          <MultiSelectWithTags
+            id="mill-name-select"
+            titleText="Mill name"
+            items={millNameOptions}
+            selectedIds={selectedMillNames}
+            onChange={setSelectedMillNames}
+            dropdownLabel="Filter by mill name"
+            showClearButton={false}
+            tagsLayout="inline"
+          />
+          <MultiSelectWithTags
+            id="zone-select"
+            titleText="Zone"
+            items={zoneOptions}
+            selectedIds={selectedZones}
+            onChange={setSelectedZones}
+            dropdownLabel="Filter by zone"
+            showClearButton={false}
+            tagsLayout="inline"
+          />
+          <Dropdown
+            id="active-filter-select"
+            titleText="Active?"
+            label="Select..."
+            items={ACTIVE_OPTIONS}
+            itemToString={(item) => (item ? item.text : '')}
+            selectedItem={ACTIVE_OPTIONS.find((o) => o.id === activeFilter) ?? null}
+            onChange={({ selectedItem }) => setActiveFilter(selectedItem?.id ?? '')}
+          />
+        </div>
+        <div className="search-page__actions">
+          <ClearButton onClick={handleClearFilters} kind="tertiary" label="Clear filters" />
+          <SearchButton />
+        </div>
+      </Form>
+
+      <PageNotifications
+        ref={notificationsRef}
+        errors={{ load: loadError, ...actionErrors }}
+        titleFor={(key) => ERROR_TITLES[key]}
+        notifications={outcomes}
+        onDismiss={dismissNotification}
+      />
+      <div className="search-page__results isp-mills__results">
+        <TableResultsToolbar
+          totalItems={hasSearched && loadStatus === 'loaded' ? filtered.length : undefined}
+          isLoading={isLoadingResults}
+        >
+          {filtered.length > 0 && <ExportMenu onExport={handleExport} />}
+          {canWrite && (
+            <Button
               size="md"
-              paginationPlacement="bottom"
-              paginationItemName="mills"
-              renderCell={renderActions}
-              pinnedRowId={justAddedId}
-              onSortChange={() => clearPinned()}
-              isLoading={isLoadingResults}
-              tableState={tableState}
-            />
-          </div>
-        </Column>
-      </Grid>
+              renderIcon={Add}
+              disabled={editor !== null || loadStatus !== 'loaded'}
+              onClick={() => openEditor()}
+            >
+              Add mill
+            </Button>
+          )}
+        </TableResultsToolbar>
+        <ReusableDataTable
+          headers={canWrite ? [...COLUMNS, ACTIONS_COLUMN] : COLUMNS}
+          rows={rowsToDisplay}
+          isSortable
+          size="md"
+          paginationPlacement="bottom"
+          paginationItemName="mills"
+          renderCell={renderActions}
+          pinnedRowId={justAddedId}
+          onSortChange={() => clearPinned()}
+          isLoading={isLoadingResults}
+          tableState={tableState}
+        />
+      </div>
 
       {editor && (
         <DetailSidePanel
