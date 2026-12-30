@@ -147,6 +147,30 @@ test.describe('Mills maintenance with a mocked API', () => {
     ])
   })
 
+  test('shows the whole editor beside the open menu on a small screen', async ({ page }) => {
+    await openMills(page)
+    const sideNavigation = page.getByRole('navigation', { name: 'Side navigation' })
+    const editorOverlap = async () => {
+      const [menuBox, editorBox] = [
+        await sideNavigation.boundingBox(),
+        await panel(page).boundingBox(),
+      ]
+      return menuBox!.x + menuBox!.width - editorBox!.x
+    }
+
+    await page.setViewportSize({ width: 672, height: 900 })
+    await addMillButton(page).click()
+    await expect(page.getByRole('button', { name: 'Close menu' })).toBeVisible()
+    await expect.poll(editorOverlap).toBe(0)
+
+    // Below 672px the menu starts closed, and the user can open it beside the editor.
+    await page.setViewportSize({ width: 600, height: 900 })
+    await expect.poll(editorOverlap).toBeLessThanOrEqual(0)
+    await page.getByRole('button', { name: 'Open menu' }).click()
+    await expect.poll(async () => (await sideNavigation.boundingBox())?.width).toBe(256)
+    expect(await editorOverlap()).toBe(0)
+  })
+
   test('makes the user choose a zone for a mill recorded without one', async ({ page }) => {
     const api = await openMills(page)
     await page.getByRole('button', { name: /^Edit mill 102, in effect from Apr 1, 2015/ }).click()

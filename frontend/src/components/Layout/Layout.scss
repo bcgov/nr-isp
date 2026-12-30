@@ -3,6 +3,8 @@
 // The header is fixed. Carbon moves the page down from under it, and aside for the menu.
 .isp-content {
   --isp-page-gutter: 1.5rem;
+  // What the menu takes from the page: its rail, or all of it when it is open beside the page.
+  --isp-side-navigation-width: 3rem;
 
   min-height: calc(100vh - 3rem);
   padding: 2rem var(--isp-page-gutter);
@@ -235,6 +237,12 @@
 @media (max-width: 41.98rem) {
   .isp-content {
     --isp-page-gutter: 1rem;
+  }
+}
+
+@media (min-width: 36rem) {
+  .cds--side-nav--expanded ~ .isp-content {
+    --isp-side-navigation-width: 16rem;
   }
 }
 
