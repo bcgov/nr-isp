@@ -258,7 +258,7 @@ only read, so the staff `GET` rule covers them.
 |---|---|
 | `resources/reports/*.jrxml` | A report's layout and the call to its Oracle procedure. A change to one is a code change, deployed with the API. |
 | The report's service | Checks the filters, turns them into the definition's parameters and names the file. It compiles its definition when the application starts, so a broken one stops the deployment. |
-| `ReportMillOrZoneSelection` | The rule that a report covers mills or zones but not both, the comma-separated list the procedures take, and the names for the heading. The procedures hold a list of at most 1,500 characters, so a longer one is a 400. |
+| `ReportMillOrZoneSelection` | The rule that a report covers mills or zones but not both, and that each one exists, the comma-separated list the procedures take, and the names for the heading. The procedures hold a list of at most 1,500 characters, so a longer one is a 400. |
 | `JasperReportRenderer` | Runs a definition and writes the file. |
 | `jasperreports.properties` | Registers the font and the two classes that let a definition call a procedure returning a REF CURSOR, which the open-source library does not do by itself. One of them also applies the time limit. |
 

@@ -1,12 +1,14 @@
 package ca.bc.gov.nrs.isp.service;
 
+import ca.bc.gov.nrs.isp.dto.IspSellPriceZoneCode;
 import ca.bc.gov.nrs.isp.dto.Mill;
 import ca.bc.gov.nrs.isp.exception.ValidationConstraintViolationException;
 import ca.bc.gov.nrs.isp.repository.MillRepository;
 import ca.bc.gov.nrs.isp.repository.SellPriceZoneCodeRepository;
-import java.util.Collection;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.context.annotation.Profile;
@@ -51,13 +53,16 @@ public class ReportMillOrZoneSelection {
       throw new ValidationConstraintViolationException("Choose mills or zones, but not both.");
     }
     if (CollectionUtils.isEmpty(millIds)) {
+      Set<String> chosenZoneCodes = new LinkedHashSet<>(sellPriceZoneCodes);
       return new MillsOrZones(
-          null, procedureList(sellPriceZoneCodes), headingNames(zoneNames(sellPriceZoneCodes)));
+          null, procedureList(chosenZoneCodes), headingNames(zoneNames(chosenZoneCodes)));
     }
-    return new MillsOrZones(procedureList(millIds), null, headingNames(millNames(millIds)));
+    Set<Long> chosenMillIds = new LinkedHashSet<>(millIds);
+    return new MillsOrZones(
+        procedureList(chosenMillIds), null, headingNames(millNames(chosenMillIds)));
   }
 
-  private static String procedureList(Collection<?> values) {
+  private static String procedureList(Set<?> values) {
     String list = values.stream().map(String::valueOf).collect(Collectors.joining(","));
     if (list.length() > MAX_PROCEDURE_LIST_LENGTH) {
       throw new ValidationConstraintViolationException(
@@ -66,19 +71,36 @@ public class ReportMillOrZoneSelection {
     return list;
   }
 
-  private List<String> millNames(List<Long> millIds) {
-    return millRepository.findAll().stream()
-        .filter(mill -> millIds.contains(mill.millId()))
-        .sorted(Comparator.comparing(Mill::millNumber))
-        .map(mill -> mill.millNumber() + " - " + mill.millName())
+  private List<String> millNames(Set<Long> millIds) {
+    List<Mill> mills =
+        millRepository.findAll().stream()
+            .filter(mill -> millIds.contains(mill.millId()))
+            .sorted(Comparator.comparing(Mill::millNumber))
+            .toList();
+    requireAllFound(millIds, mills);
+    return mills.stream().map(mill -> mill.millNumber() + " - " + mill.millName()).toList();
+  }
+
+  private List<String> zoneNames(Set<String> sellPriceZoneCodes) {
+    List<IspSellPriceZoneCode> zones =
+        sellPriceZoneCodeRepository.findAll().stream()
+            .filter(zone -> sellPriceZoneCodes.contains(zone.ispSellPriceZoneCode()))
+            .toList();
+    requireAllFound(sellPriceZoneCodes, zones);
+    return zones.stream()
+        .map(zone -> zone.ispSellPriceZoneCode() + " - " + zone.description())
         .toList();
   }
 
-  private List<String> zoneNames(List<String> sellPriceZoneCodes) {
-    return sellPriceZoneCodeRepository.findAll().stream()
-        .filter(zone -> sellPriceZoneCodes.contains(zone.ispSellPriceZoneCode()))
-        .map(zone -> zone.ispSellPriceZoneCode() + " - " + zone.description())
-        .toList();
+  /**
+   * Keeps every other value from the procedures, which read an empty list or the word "all" as no
+   * restriction and would report on every mill.
+   */
+  private static void requireAllFound(Set<?> chosen, List<?> found) {
+    if (found.size() != chosen.size()) {
+      throw new ValidationConstraintViolationException(
+          "A mill or zone you chose does not exist. Reload the page and choose again.");
+    }
   }
 
   private static String headingNames(List<String> names) {

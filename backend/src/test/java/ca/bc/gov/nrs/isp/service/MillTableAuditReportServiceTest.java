@@ -29,6 +29,7 @@ import java.time.LocalDateTime;
 import java.time.Year;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
@@ -175,12 +176,42 @@ class MillTableAuditReportServiceTest {
     verify(procedure.dataSource, never()).getConnection();
   }
 
+  /**
+   * Values a request can hold but the page never offers. The procedure reads an empty list and the
+   * word "all" as no restriction, so either would report on every mill.
+   */
+  static Stream<MillTableAuditFilters> millsAndZonesThatDoNotExist() {
+    return Stream.of(
+        millsAndZones(List.of(50L, 51L), null),
+        millsAndZones(Collections.singletonList(null), null),
+        millsAndZones(null, List.of("")),
+        millsAndZones(null, Collections.singletonList(null)),
+        millsAndZones(null, List.of("all")),
+        millsAndZones(null, List.of("01,02")),
+        millsAndZones(null, List.of("01", "99")));
+  }
+
+  private static MillTableAuditFilters millsAndZones(List<Long> millIds, List<String> zoneCodes) {
+    return new MillTableAuditFilters(millIds, zoneCodes, JANUARY, MARCH);
+  }
+
+  @ParameterizedTest
+  @MethodSource("millsAndZonesThatDoNotExist")
+  void aMillOrZoneThatDoesNotExistIsRefusedBeforeTheProcedureIsCalled(
+      MillTableAuditFilters filters) throws SQLException {
+    assertThatThrownBy(() -> generate(filters, ReportFormat.CSV))
+        .isInstanceOf(ValidationConstraintViolationException.class)
+        .hasMessage("A mill or zone you chose does not exist. Reload the page and choose again.");
+    verify(procedure.dataSource, never()).getConnection();
+  }
+
   @Test
   void theProcedureGetsMillIdsAndMonthsAsBoundValues() throws SQLException {
     procedure.returns(twoRows());
 
     generate(
-        new MillTableAuditFilters(List.of(50L, 100L), null, JANUARY, MARCH), ReportFormat.CSV);
+        new MillTableAuditFilters(List.of(50L, 100L, 50L), null, JANUARY, MARCH),
+        ReportFormat.CSV);
 
     verify(procedure.connection)
         .prepareCall("{call THE.ISP_SP_RPT_10(?, ?, ?, ?, ?, ?, ?)}");
