@@ -1,4 +1,3 @@
-import { Search } from '@carbon/icons-react'
 import { Button } from '@carbon/react'
 import { useNavigate } from 'react-router-dom'
 import EmptyState from '@/components/common/EmptyState/EmptyState'
@@ -18,7 +17,6 @@ const NotFound = ({ inLayout = false }: { inLayout?: boolean }) => {
       <section className="isp-page">
         <h1>404</h1>
         <EmptyState
-          Icon={Search}
           title="Page not found"
           description="The page you are looking for does not exist."
           action={backHome}
