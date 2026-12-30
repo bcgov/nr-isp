@@ -118,6 +118,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     () =>
       onSignOutInAnotherTab(() => {
         forgetSessionSignedOutElsewhere()
+        setUser(null)
+        setStatus('signed-out')
         window.location.reload()
       }),
     [],

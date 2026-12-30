@@ -87,6 +87,17 @@ describe('Dropdown', () => {
     expect(screen.getByText('Careful now')).toBeInTheDocument()
   })
 
+  it('tells assistive technology whether it is required and invalid', () => {
+    const { unmount } = renderDropdown({ isRequired: true, invalidText: 'Pick one.' })
+    expect(screen.getByRole('combobox')).toBeRequired()
+    expect(screen.getByRole('combobox')).toBeInvalid()
+    unmount()
+
+    renderDropdown()
+    expect(screen.getByRole('combobox')).not.toBeRequired()
+    expect(screen.getByRole('combobox')).toBeValid()
+  })
+
   it('disables the trigger when disabled', () => {
     renderDropdown({ disabled: true })
     expect(screen.getByRole('combobox')).toBeDisabled()
