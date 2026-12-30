@@ -260,7 +260,7 @@ only read, so the staff `GET` rule covers them.
 | The report's service | Checks the filters, turns them into the definition's parameters and names the file. It compiles its definition when the application starts, so a broken one stops the deployment. |
 | `ReportMillOrZoneSelection` | The rule that a report covers mills or zones but not both, the comma-separated list the procedures take, and the names for the heading. The procedures hold a list of at most 1,500 characters, so a longer one is a 400. |
 | `JasperReportRenderer` | Runs a definition and writes the file. |
-| `jasperreports.properties` | Registers the two classes that let a definition call a procedure returning a REF CURSOR, which the open-source library does not do by itself, and the font. |
+| `jasperreports.properties` | Registers the font and the two classes that let a definition call a procedure returning a REF CURSOR, which the open-source library does not do by itself. One of them also applies the time limit. |
 
 Values reach a procedure only as bound parameters, and reach the page as text and not as markup, so
 a mill name can hold any character. A PDF embeds Liberation Sans and is refused if the font lacks a
@@ -268,9 +268,9 @@ letter, as the table exports are. CSV and Excel files have the PDF's layout on o
 heading appears once. In CSV a value that starts like a spreadsheet formula gets a leading
 apostrophe; in Excel it is a text cell, while numbers and dates stay numbers and dates.
 
-`isp.reports.time-limit` (120 seconds) bounds a report twice: the database connection stops waiting
-for any one answer after that long, and a report whose rows keep coming is stopped after that long.
-Together they stay under the Route's 300 seconds, so the user gets a 504 that says what to do.
+`isp.reports.time-limit` (120 seconds) covers the procedure and all of its rows together: each wait
+for the database gets only the time that is left. That leaves room under the Route's 300 seconds for
+the rest of the request, so the user gets a 504 that says what to do.
 
 A definition's elements must not overlap and should share their horizontal positions, because the
 CSV and Excel columns come from the layout. Tests stand in for the procedure with

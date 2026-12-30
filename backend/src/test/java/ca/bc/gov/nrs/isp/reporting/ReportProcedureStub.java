@@ -1,6 +1,9 @@
 package ca.bc.gov.nrs.isp.reporting;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -9,6 +12,7 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 
 /**
@@ -25,6 +29,15 @@ public final class ReportProcedureStub {
   public ReportProcedureStub() throws SQLException {
     when(dataSource.getConnection()).thenReturn(connection);
     when(connection.prepareCall(anyString())).thenReturn(statement);
+    AtomicInteger networkTimeout = new AtomicInteger();
+    doAnswer(
+            call -> {
+              networkTimeout.set(call.getArgument(1));
+              return null;
+            })
+        .when(connection)
+        .setNetworkTimeout(any(), anyInt());
+    when(connection.getNetworkTimeout()).thenAnswer(call -> networkTimeout.get());
   }
 
   public void returns(ResultSet rows) throws SQLException {

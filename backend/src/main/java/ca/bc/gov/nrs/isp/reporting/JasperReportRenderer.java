@@ -32,7 +32,6 @@ import net.sf.jasperreports.export.SimpleExporterInput;
 import net.sf.jasperreports.export.SimpleOutputStreamExporterOutput;
 import net.sf.jasperreports.export.SimpleWriterExporterOutput;
 import net.sf.jasperreports.export.SimpleXlsxReportConfiguration;
-import net.sf.jasperreports.governors.TimeoutGovernor;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
@@ -52,8 +51,6 @@ public class JasperReportRenderer {
   public JasperReportRenderer(DataSource dataSource, ReportProperties reportProperties) {
     this.dataSource = dataSource;
     this.timeLimit = reportProperties.timeLimit();
-    jasperReportsContext.setProperty(
-        TimeoutGovernor.PROPERTY_TIMEOUT, String.valueOf(timeLimit.toMillis()));
   }
 
   /**
@@ -74,7 +71,7 @@ public class JasperReportRenderer {
    * other for the second.
    *
    * @throws NoReportRowsException if no rows match the parameters
-   * @throws ReportTimeLimitException if the rows are not read within the time limit
+   * @throws ReportTimeLimitException if the procedure and its rows take longer than the time limit
    * @throws ValidationConstraintViolationException if a PDF cannot show all of the text
    */
   public byte[] render(JasperReport report, Map<String, Object> parameters, ReportFormat format) {
@@ -99,31 +96,13 @@ public class JasperReportRenderer {
     Map<String, Object> fillParameters = new HashMap<>(parameters);
     fillParameters.put(JRParameter.IS_IGNORE_PAGINATION, !format.paged());
     try (Connection connection = dataSource.getConnection()) {
-      return fillWithinTimeLimit(report, fillParameters, connection);
-    } catch (SQLException e) {
-      throw new IllegalStateException("No database connection for report " + report.getName(), e);
-    }
-  }
-
-  /**
-   * Two limits together bound a report. The connection stops waiting for an answer that does not
-   * come, which covers both the procedure and the reads from its cursor, where Oracle does most of
-   * the work. JasperReports stops a report whose rows do arrive but take too long altogether.
-   */
-  private JasperPrint fillWithinTimeLimit(
-      JasperReport report, Map<String, Object> fillParameters, Connection connection)
-      throws SQLException {
-    connection.setNetworkTimeout(Runnable::run, Math.toIntExact(timeLimit.toMillis()));
-    long startedAt = System.nanoTime();
-    try {
+      // TimeLimitedQueryExecuter takes the report's time limit from here.
+      connection.setNetworkTimeout(Runnable::run, Math.toIntExact(timeLimit.toMillis()));
       return JasperFillManager.getInstance(jasperReportsContext)
           .fill(report, fillParameters, connection);
+    } catch (SQLException e) {
+      throw new IllegalStateException("No database connection for report " + report.getName(), e);
     } catch (JRException | JRRuntimeException e) {
-      if (System.nanoTime() - startedAt >= timeLimit.toNanos()) {
-        throw new ReportTimeLimitException(
-            "The report took too long to generate. Choose a shorter period, or fewer mills or zones.",
-            e);
-      }
       throw new IllegalStateException("Cannot generate report " + report.getName(), e);
     }
   }
