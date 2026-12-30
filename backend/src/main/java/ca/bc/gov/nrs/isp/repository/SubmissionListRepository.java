@@ -89,7 +89,8 @@ public class SubmissionListRepository {
           + "mrs.CONTACT_PHONE_NUMBER, mr.REPORT_YEAR, mr.REPORT_MONTH, m.MILL_NUMBER, "
           + "m.MILL_NAME, m.ISP_SELL_PRICE_ZONE_CODE";
 
-  private static final String INBOX_COLUMNS = COMMON_COLUMNS + ", mrs.ISP_SUBMISSION_STATUS_CODE";
+  private static final String INBOX_COLUMNS =
+      COMMON_COLUMNS + ", mrs.ISP_SUBMISSION_STATUS_CODE, mrs.REVISION_COUNT";
 
   private static final String SEARCH_COLUMNS =
       COMMON_COLUMNS + ", mr.ISP_MILL_REPORT_STATUS_CODE, mr.UPDATE_USERID";
@@ -100,7 +101,7 @@ public class SubmissionListRepository {
    */
   private static final String FLAG_MESSAGES_SQL =
       """
-      SELECT flags.MILL_REPORT_SUBMISSION_ID, msg.DESCRIPTION
+      SELECT flags.MILL_REPORT_SUBMISSION_ID, msg.MESSAGE_NAME, msg.DESCRIPTION
       FROM (
           SELECT f.MILL_REPORT_SUBMISSION_ID, f.ISP_MILL_REPORT_MESSAGE_ID, f.MILL_REPORT_FLAG_ID,
               1 AS FLAG_GROUP
@@ -347,9 +348,32 @@ public class SubmissionListRepository {
     if (rows.isEmpty()) {
       return rows;
     }
-    Map<Long, List<String>> messagesBySubmission = new HashMap<>();
-    List<Long> submissionIds =
-        rows.stream().map(InboxSubmission::millReportSubmissionId).toList();
+    Map<Long, List<OpenFlag>> flagsBySubmission =
+        findOpenFlags(rows.stream().map(InboxSubmission::millReportSubmissionId).toList());
+    return rows.stream()
+        .map(
+            row ->
+                row.withFlagMessages(
+                    flagsBySubmission.getOrDefault(row.millReportSubmissionId(), List.of()).stream()
+                        .map(OpenFlag::description)
+                        .toList()))
+        .toList();
+  }
+
+  /**
+   * A flag stored for a submission or for one of its lines that is not overridden.
+   *
+   * @param messageName the kind of problem, the same as the code of the finding that raised it
+   * @param description what staff read
+   */
+  public record OpenFlag(String messageName, String description) {}
+
+  /**
+   * The open flags stored for the submissions, by submission. A submission without open flags has
+   * no entry.
+   */
+  public Map<Long, List<OpenFlag>> findOpenFlags(List<Long> submissionIds) {
+    Map<Long, List<OpenFlag>> flagsBySubmission = new HashMap<>();
     for (int start = 0; start < submissionIds.size(); start += MAX_IN_LIST_SIZE) {
       List<Long> chunk =
           submissionIds.subList(start, Math.min(start + MAX_IN_LIST_SIZE, submissionIds.size()));
@@ -357,17 +381,12 @@ public class SubmissionListRepository {
           FLAG_MESSAGES_SQL,
           Map.of("submissionIds", chunk),
           (ResultSet rs) -> {
-            messagesBySubmission
+            flagsBySubmission
                 .computeIfAbsent(rs.getLong(1), id -> new ArrayList<>())
-                .add(rs.getString(2));
+                .add(new OpenFlag(rs.getString(2), rs.getString(3)));
           });
     }
-    return rows.stream()
-        .map(
-            row ->
-                row.withFlagMessages(
-                    messagesBySubmission.getOrDefault(row.millReportSubmissionId(), List.of())))
-        .toList();
+    return flagsBySubmission;
   }
 
   private static InboxSubmission mapInboxRow(ResultSet rs, int rowNum) throws SQLException {
@@ -378,6 +397,7 @@ public class SubmissionListRepository {
         submissionId,
         SubmissionSource.fromSubmissionId(submissionId),
         rs.getString("ISP_SUBMISSION_STATUS_CODE"),
+        rs.getInt("REVISION_COUNT"),
         reportMonth(rs),
         nullableLong(rs, "MILL_NUMBER"),
         rs.getString("MILL_NAME"),
@@ -409,7 +429,7 @@ public class SubmissionListRepository {
     return year == null ? null : YearMonth.of(year.intValue(), rs.getInt("REPORT_MONTH"));
   }
 
-  private static Long nullableLong(ResultSet rs, String column) throws SQLException {
+  static Long nullableLong(ResultSet rs, String column) throws SQLException {
     long value = rs.getLong(column);
     return rs.wasNull() ? null : value;
   }

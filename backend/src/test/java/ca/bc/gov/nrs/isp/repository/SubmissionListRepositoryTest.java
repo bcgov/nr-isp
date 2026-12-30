@@ -72,6 +72,7 @@ class SubmissionListRepositoryTest {
                 777001L,
                 SubmissionSource.ESF,
                 "INB",
+                3,
                 YearMonth.of(2024, 3),
                 1001L,
                 "Alpha Sawmill",
@@ -108,6 +109,7 @@ class SubmissionListRepositoryTest {
                 777004L,
                 SubmissionSource.ESF,
                 "REJ",
+                1,
                 null,
                 null,
                 null,
@@ -150,10 +152,10 @@ class SubmissionListRepositoryTest {
     database.jdbc.update(
         "INSERT INTO THE.MILL_REPORT VALUES (1300, 50, 'DFT', 2024, 3, 'IDIR\\CLERKA')", Map.of());
     database.jdbc.update(
-        "INSERT INTO THE.MILL_REPORT_SUBMISSION VALUES (5300, 1250, 5000000, 'INB', NULL, NULL)",
+        "INSERT INTO THE.MILL_REPORT_SUBMISSION VALUES (5300, 1250, 5000000, 'INB', NULL, NULL, 1)",
         Map.of());
     database.jdbc.update(
-        "INSERT INTO THE.MILL_REPORT_SUBMISSION VALUES (5350, 1300, NULL, 'INB', NULL, NULL)",
+        "INSERT INTO THE.MILL_REPORT_SUBMISSION VALUES (5350, 1300, NULL, 'INB', NULL, NULL, 1)",
         Map.of());
     YearMonth march = YearMonth.of(2024, 3);
     InboxFilters alphaInMarch = new InboxFilters(List.of(50L), null, null, null, march, march);
@@ -225,7 +227,7 @@ class SubmissionListRepositoryTest {
   @Test
   void anExportReadsEveryRowAndKeepsFlagsPastTheInListLimit() {
     database.jdbc.batchUpdate(
-        "INSERT INTO THE.MILL_REPORT_SUBMISSION VALUES (:id, 1000, NULL, 'LOB', NULL, NULL)",
+        "INSERT INTO THE.MILL_REPORT_SUBMISSION VALUES (:id, 1000, NULL, 'LOB', NULL, NULL, 1)",
         IntStream.range(0, 1001).mapToObj(i -> Map.of("id", 10_000 + i)).toArray(Map[]::new));
     database.jdbc.batchUpdate(
         "INSERT INTO THE.MILL_REPORT_FLAG VALUES (:id, 3, NULL, NULL, :submissionId)",

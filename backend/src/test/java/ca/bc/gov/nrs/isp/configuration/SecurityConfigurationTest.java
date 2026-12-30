@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -85,7 +86,7 @@ class SecurityConfigurationTest {
 
   /**
    * Every kind of staff resource: Mills reads and exports, the zone list, internal endpoints,
-   * reports, both approval routes and a write of every method on and off Mills.
+   * reports, approve and reject, and a write of every method on and off Mills.
    */
   static Stream<Arguments> staffResources() {
     return Stream.of(
@@ -99,8 +100,8 @@ class SecurityConfigurationTest {
         Arguments.of(HttpMethod.POST, "/api/R11"),
         Arguments.of(HttpMethod.POST, "/api/R12"),
         Arguments.of(HttpMethod.POST, "/api/R13"),
-        Arguments.of(HttpMethod.PATCH, "/api/sales-summary/approval"),
-        Arguments.of(HttpMethod.PATCH, "/api/sales-summary/mill-report-approval"),
+        Arguments.of(HttpMethod.POST, "/api/mill-report-submissions/5000/approve"),
+        Arguments.of(HttpMethod.POST, "/api/mill-report-submissions/5000/reject"),
         Arguments.of(HttpMethod.POST, "/api/mills"),
         Arguments.of(HttpMethod.PUT, "/api/mills/1"),
         Arguments.of(HttpMethod.DELETE, "/api/mills/1"),
@@ -282,19 +283,46 @@ class SecurityConfigurationTest {
   }
 
   @Test
-  void approversReadReportAndApproveButDoNotMaintain() throws Exception {
+  void approversReadAndReportButDoNotMaintain() throws Exception {
     mvc.perform(get("/api/mills").with(approver())).andExpect(passesSecurity());
     mvc.perform(post("/api/R10").with(approver())).andExpect(passesSecurity());
     mvc.perform(post("/api/R13").with(approver())).andExpect(passesSecurity());
-    mvc.perform(patch("/api/sales-summary/approval").with(approver()))
-        .andExpect(passesSecurity());
-    mvc.perform(patch("/api/sales-summary/mill-report-approval").with(approver()))
-        .andExpect(passesSecurity());
 
     mvc.perform(post("/api/mills").with(approver())).andExpect(status().isForbidden());
     mvc.perform(put("/api/mills/1").with(approver())).andExpect(status().isForbidden());
     mvc.perform(patch("/api/sales-summary/other").with(approver())).andExpect(status().isForbidden());
     mvc.perform(delete("/api/mills/1?revisionCount=1").with(approver())).andExpect(status().isForbidden());
+  }
+
+  /** Without the oracle profile a decision answers 503 once security lets the request through. */
+  @ParameterizedTest
+  @ValueSource(strings = {"approve", "reject"})
+  void onlyApproversAndAdministratorsDecideOnASubmission(String decision) throws Exception {
+    String path = "/api/mill-report-submissions/5000/" + decision;
+    String body =
+        """
+        {"revisionCount": 1, "reason": "Wrong month"}
+        """;
+
+    for (JwtRequestPostProcessor staff : List.of(approver(), admin())) {
+      mvc.perform(post(path).with(staff).contentType(MediaType.APPLICATION_JSON).content(body))
+          .andExpect(status().isServiceUnavailable());
+    }
+    mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body))
+        .andExpect(status().isUnauthorized());
+    for (JwtRequestPostProcessor other :
+        List.of(submitter(), user(), industryUserWithoutRole())) {
+      mvc.perform(post(path).with(other).contentType(MediaType.APPLICATION_JSON).content(body))
+          .andExpect(status().isForbidden());
+    }
+
+    // The rule opens these two paths to approvers, and nothing around them.
+    for (HttpMethod method : List.of(HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE)) {
+      mvc.perform(request(method, path).with(approver())).andExpect(status().isForbidden());
+    }
+    for (String nearby : List.of("/api/mill-report-submissions/5000", path + "/1")) {
+      mvc.perform(post(nearby).with(approver())).andExpect(status().isForbidden());
+    }
   }
 
   @Test

@@ -1,5 +1,6 @@
 package ca.bc.gov.nrs.isp.controller;
 
+import ca.bc.gov.nrs.isp.exception.MillReportProblemsException;
 import ca.bc.gov.nrs.isp.exception.StaleRevisionException;
 import ca.bc.gov.nrs.isp.exception.ValidationConstraintViolationException;
 import ca.bc.gov.nrs.isp.millreportxml.MillReportXmlProperties;
@@ -56,6 +57,13 @@ public class ApiExceptionHandler {
   @ExceptionHandler(ValidationConstraintViolationException.class)
   public ResponseEntity<String> businessRule(ValidationConstraintViolationException exception) {
     log.warn("Validation constraint violation: {}", exception.getMessage());
+    return badRequest(exception.getMessage());
+  }
+
+  /** The message describes the mill's sales, so it goes to the user and not to the log. */
+  @ExceptionHandler(MillReportProblemsException.class)
+  public ResponseEntity<String> millReportProblems(MillReportProblemsException exception) {
+    log.warn("Approval refused: the mill report has errors or open flags");
     return badRequest(exception.getMessage());
   }
 
